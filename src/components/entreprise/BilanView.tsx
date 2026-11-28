@@ -1,4 +1,4 @@
-import { CONTACT_STUDIA, type BilanEntreprise, type BilanTheme } from '@/lib/entreprise/bilan'
+import { CONTACT_STUDIA, type BilanEntreprise, type BilanFormation, type BilanTheme } from '@/lib/entreprise/bilan'
 import { entier, jourLong, noteSur, pct } from '@/lib/studia-live/suivi-regles'
 
 /**
@@ -44,10 +44,20 @@ function Themes({ titre, themes, couleur, vide }: { titre: string; themes: Bilan
   )
 }
 
-export function BilanView({ bilan, expireLe }: { bilan: BilanEntreprise; expireLe?: string | null }) {
+export function BilanView({
+  bilan,
+  expireLe,
+  actions,
+}: {
+  bilan: BilanEntreprise
+  expireLe?: string | null
+  /**
+   * Boutons de la direction sous une formation (retenir, écarter, sonder
+   * l'équipe), désignée par sa position dans le bilan. Absents de l'aperçu admin.
+   */
+  actions?: (index: number, formation: BilanFormation) => React.ReactNode
+}) {
   const i = bilan.indicateurs
-  const catalogue = bilan.formations.filter((f) => f.type === 'catalogue')
-  const surMesure = bilan.formations.filter((f) => f.type === 'sur_mesure')
 
   return (
     <article className="mx-auto max-w-4xl bg-white text-gray-900 print:max-w-none">
@@ -124,8 +134,13 @@ export function BilanView({ bilan, expireLe }: { bilan: BilanEntreprise; expireL
             <h2 id="bilan-formations" className="mb-1 text-lg font-bold">Les formations que nous vous proposons</h2>
             <p className="mb-4 text-sm text-gray-600">Choisies à partir des résultats ci-dessus, pour prolonger ce qui a été engagé.</p>
             <ul className="space-y-3">
-              {[...catalogue, ...surMesure].map((f, n) => (
-                <li key={n} className="flex flex-wrap gap-4 rounded-2xl border p-4 sm:flex-nowrap print:break-inside-avoid">
+              {/* L'ordre est celui du bilan : la position sert d'identifiant aux boutons de l'e-mail. */}
+              {bilan.formations.map((f, n) => (
+                <li
+                  key={n}
+                  id={`formation-${n}`}
+                  className="flex scroll-mt-6 flex-wrap gap-4 rounded-2xl border p-4 sm:flex-nowrap print:break-inside-avoid"
+                >
                   {f.cover && (
                     // eslint-disable-next-line @next/next/no-img-element -- couverture hébergée hors du domaine d'images configuré
                     <img
@@ -163,6 +178,7 @@ export function BilanView({ bilan, expireLe }: { bilan: BilanEntreprise; expireL
                       {f.disponible ? 'Formation conçue pour vos équipes, prête à démarrer.' : 'Formation conçue pour vos équipes, en cours de préparation.'}
                     </p>
                   )}
+                  {actions?.(n, f)}
                   </div>
                 </li>
               ))}

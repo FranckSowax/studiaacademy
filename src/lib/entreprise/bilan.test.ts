@@ -67,11 +67,11 @@ describe('construireBilan', () => {
       {
         type: 'catalogue', titre: 'Data & tableaux de bord : piloter par les chiffres', justification: 'Thème à 30 %.',
         format: 'Hybride', duree: '12 h / 2 sem.', niveau: 'Intermédiaire', disponible: true, objectifs: [], public: null,
-        cover: '/covers/data.jpg',
+        cover: '/covers/data.jpg', proposition_id: null,
       },
       {
         type: 'sur_mesure', titre: 'Copilot logistique', justification: null, format: null, duree: null, niveau: null, disponible: false,
-        objectifs: ['Rédiger un rapport de quart'], public: 'Chefs de quart', cover: null,
+        objectifs: ['Rédiger un rapport de quart'], public: 'Chefs de quart', cover: null, proposition_id: null,
       },
     ])
     expect(b.synthese).toEqual({ synthese: 'Les équipes ont bien participé.', points_forts: ['Satisfaction de 4,6 sur 5.'], axes_de_progres: [] })

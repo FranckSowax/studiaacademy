@@ -46,7 +46,7 @@ export async function preparerBilan(
   if (!dossier) return null
   const retenues = await admin
     .from('company_proposals')
-    .select('type, catalogue_ref, titre, justification, formation_id, details, score')
+    .select('id, type, catalogue_ref, titre, justification, formation_id, details, score')
     .eq('company_id', companyId)
     .eq('statut', 'retenue')
     .order('score', { ascending: false })
@@ -86,21 +86,21 @@ export async function lireBilanPublic(
   admin: Admin,
   jeton: unknown,
   maintenant = Date.now(),
-): Promise<{ bilan: BilanEntreprise; expire_le: string } | null> {
+): Promise<{ bilan: BilanEntreprise; expire_le: string; company_id: string } | null> {
   const empreinte = empreinteJeton(jeton)
   if (!empreinte) return null
   const { data, error } = await admin
     .from('company_reports')
-    .select('contenu, envoye, expire_le, revoque_le')
+    .select('company_id, contenu, envoye, expire_le, revoque_le')
     .eq('jeton_hash', empreinte)
     .maybeSingle()
   if (error) console.error(`[entreprises] bilan illisible (${error.code})`)
-  const ligne = data as { contenu: unknown; envoye: boolean; expire_le: string; revoque_le: string | null } | null
+  const ligne = data as { company_id: string; contenu: unknown; envoye: boolean; expire_le: string; revoque_le: string | null } | null
   if (!ligne || !ligne.envoye || ligne.revoque_le) return null
   const expiration = Date.parse(ligne.expire_le)
   if (Number.isNaN(expiration) || expiration <= maintenant) return null
   const bilan = lireBilanConserve(ligne.contenu)
-  return bilan ? { bilan, expire_le: ligne.expire_le } : null
+  return bilan ? { bilan, expire_le: ligne.expire_le, company_id: ligne.company_id } : null
 }
 
 /** Historique des bilans d'une entreprise, du plus récent au plus ancien. */

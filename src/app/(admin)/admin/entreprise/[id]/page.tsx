@@ -10,6 +10,7 @@ import { requireAdmin } from '@/lib/auth/require-admin'
 import { lireDossier, lireSessionsDisponibles } from '@/lib/entreprise/dossier'
 import { estUuid, initiales } from '@/lib/entreprise/dossier-regles'
 import { lireDerniereAnalyse, lireFormationsLiables, lirePropositions } from '@/lib/entreprise/propositions'
+import { lireEtatFormations } from '@/lib/entreprise/sondage-acces'
 import { EntreprisePropositions } from '@/components/admin/EntreprisePropositions'
 import { EntrepriseBilan } from '@/components/admin/EntrepriseBilan'
 import { EntrepriseDevis } from '@/components/admin/EntrepriseDevis'
@@ -51,6 +52,8 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
     lireDerniereAnalyse(admin, id),
   ])
   if (!dossier) notFound()
+  // Décisions de la direction et sondages des équipes, par proposition.
+  const etats = await lireEtatFormations(admin, propositions.propositions.map((p) => p.id))
 
   const { entreprise: e, sessions, indicateurs: i, participants, etiquetes, diagnostics, analyse } = dossier
   const responsable = responsables.find((r) => r.id === e.responsable_id)?.nom
@@ -122,6 +125,7 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
         entrepriseId={id}
         analyse={analyse}
         synthese={synthese}
+        etats={etats}
         propositions={propositions.propositions}
         formations={formations}
         erreur={propositions.erreur}
