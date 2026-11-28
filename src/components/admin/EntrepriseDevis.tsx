@@ -397,7 +397,7 @@ export function EntrepriseDevis({
                               ))}
                               <option value={SUR_MESURE}>Séance sur mesure (prix selon la durée)</option>
                             </optgroup>
-                            <optgroup label="PC Express">
+                            <optgroup label="Clavier Express">
                               {PRESTATIONS.filter((p) => p.famille === 'pc_express').map((p) => (
                                 <option key={p.code} value={p.code}>{p.libelle} ({p.duree}) · {fcfa(p.prix)}</option>
                               ))}

@@ -12,9 +12,9 @@
  *  R2  plancher : aucune séance sur mesure sous 450 000 ;
  *  R3  taille maximale par format → nombre de groupes ;
  *  R4  préparation 500 000, une fois par mission ;
- *  R5  pas de préparation pour PC Express ;
+ *  R5  pas de préparation pour Clavier Express ;
  *  R6  séance IA répétée à l'identique : −30 % dès le 2e groupe ;
- *  R7  PC Express : −15 % par groupe supplémentaire ;
+ *  R7  Clavier Express : −15 % par groupe supplémentaire ;
  *  R8  remise de programme : 10 % au plus.
  * Les remises R6 et R7 se décochent ligne par ligne (contenu différent,
  * ou programme déjà remisé).
@@ -58,9 +58,9 @@ export const PRESTATIONS: readonly Prestation[] = [
   { code: 'journee_referents', libelle: 'Journée référents IA', duree: '6 h', famille: 'ia', mode: 'seance', prix: 1_350_000, tailleMax: 6, remiseGroupes: 0.3, aide: '3 à 6 référents par groupe.' },
   { code: 'clinique', libelle: 'Clinique de suivi à distance', duree: '1 h 30', famille: 'ia', mode: 'unite', prix: 175_000, tailleMax: null, remiseGroupes: 0, aide: 'Une par groupe : indiquez le nombre de cliniques.' },
   { code: 'mesure_impact', libelle: 'Mesure d’impact et rapport direction', duree: null, famille: 'ia', mode: 'unite', prix: 250_000, tailleMax: null, remiseGroupes: 0, aide: 'Nouvelle mesure auprès des participants, rapport avant / après.' },
-  { code: 'pc_express_1h', libelle: 'PC Express, format Express', duree: '1 h', famille: 'pc_express', mode: 'seance', prix: 250_000, tailleMax: 15, remiseGroupes: 0.15, aide: 'Groupes de 12 à 15, préparation comprise.' },
-  { code: 'pc_soiree', libelle: 'PC Express Soirée', duree: '2 h', famille: 'pc_express', mode: 'seance', prix: 450_000, tailleMax: 15, remiseGroupes: 0.15, aide: 'Groupes de 12 à 15, préparation comprise.' },
-  { code: 'pc_soiree_suivi', libelle: 'PC Express Soirée + suivi coaché J+7 et J+21 + rapport', duree: '2 h + 2 × 20 min', famille: 'pc_express', mode: 'seance', prix: 600_000, tailleMax: 15, remiseGroupes: 0.15, aide: 'Groupes de 12 à 15, préparation comprise.' },
+  { code: 'pc_express_1h', libelle: 'Clavier Express, format Express', duree: '1 h', famille: 'pc_express', mode: 'seance', prix: 250_000, tailleMax: 15, remiseGroupes: 0.15, aide: 'Groupes de 12 à 15, préparation comprise.' },
+  { code: 'pc_soiree', libelle: 'Clavier Express Soirée', duree: '2 h', famille: 'pc_express', mode: 'seance', prix: 450_000, tailleMax: 15, remiseGroupes: 0.15, aide: 'Groupes de 12 à 15, préparation comprise.' },
+  { code: 'pc_soiree_suivi', libelle: 'Clavier Express Soirée + suivi coaché J+7 et J+21 + rapport', duree: '2 h + 2 × 20 min', famille: 'pc_express', mode: 'seance', prix: 600_000, tailleMax: 15, remiseGroupes: 0.15, aide: 'Groupes de 12 à 15, préparation comprise.' },
   { code: 'pc_clavier', libelle: 'Clavier à 6 doigts', duree: '1 h 30 + 3 semaines', famille: 'pc_express', mode: 'seance', prix: 350_000, tailleMax: 15, remiseGroupes: 0.15, aide: 'Groupes de 12 à 15, préparation comprise.' },
 ]
 
@@ -224,7 +224,7 @@ export function calculerDevis(saisie: DevisSaisie): DevisCalcule {
   const prestations = codes.map((c) => (c === SUR_MESURE ? { famille: 'ia', mode: 'seance' } : getPrestation(c))).filter(Boolean)
   const seancesIa = prestations.some((p) => p?.famille === 'ia' && p.mode === 'seance')
   const preparations = codes.filter((c) => c === 'preparation').length
-  if (preparations > 0 && !seancesIa) alertes.push('La préparation ne se facture pas pour PC Express seul : elle est comprise dans le prix de la soirée.')
+  if (preparations > 0 && !seancesIa) alertes.push('La préparation ne se facture pas pour Clavier Express seul : elle est comprise dans le prix de la soirée.')
   if (preparations > 1) alertes.push('La préparation se facture une fois par mission.')
   if (preparations === 0 && seancesIa) alertes.push('Pas de préparation : à ajouter si les exercices sont écrits sur les cas du client.')
 
@@ -281,7 +281,7 @@ export const FORMULES: readonly Formule[] = [
     ],
   },
   {
-    code: 'pc_express', libelle: 'PC Express', description: 'Soirées de 2 h, groupes de 12 à 15',
+    code: 'pc_express', libelle: 'Clavier Express', description: 'Soirées de 2 h, groupes de 12 à 15',
     lignes: (p) => [{ code: 'pc_soiree', participants: p }],
   },
 ]

@@ -95,7 +95,7 @@ describe('chapitre 7 : exemples de devis', () => {
     expect(devis.par_personne).toBe(53_250)
   })
 
-  it('C. administration, 40 agents en PC Express : 1 215 000, soit 30 375 par personne', () => {
+  it('C. administration, 40 agents en Clavier Express : 1 215 000, soit 30 375 par personne', () => {
     const devis = calculerDevis({ participants: 40, lignes: [{ code: 'pc_soiree', participants: 40 }] })
     expect(devis.total_ht).toBe(1_215_000)
     expect(devis.par_personne).toBe(30_375)
@@ -103,10 +103,10 @@ describe('chapitre 7 : exemples de devis', () => {
 })
 
 describe('chapitre 8 : phase 2 SOBRAGA', () => {
-  it('PC Express sans remise par groupe : 3 × 450 000 = 1 350 000', () => {
+  it('Clavier Express sans remise par groupe : 3 × 450 000 = 1 350 000', () => {
     const ligne = calculerLigne({ code: 'pc_soiree', participants: 38, remise_groupes: false })
     expect(ligne.lignes).toEqual([
-      { libelle: 'PC Express Soirée (2 h)', detail: '3 groupes, 15 participants au plus par groupe', quantite: 3, prix_unitaire: 450_000, montant: 1_350_000 },
+      { libelle: 'Clavier Express Soirée (2 h)', detail: '3 groupes, 15 participants au plus par groupe', quantite: 3, prix_unitaire: 450_000, montant: 1_350_000 },
     ])
   })
 
@@ -145,7 +145,7 @@ describe('garde-fous', () => {
   })
 
   it('signale la préparation mal placée, en double ou absente (R4, R5)', () => {
-    expect(calculerDevis({ lignes: [{ code: 'preparation' }, { code: 'pc_soiree', participants: 15 }] }).alertes[0]).toContain('PC Express seul')
+    expect(calculerDevis({ lignes: [{ code: 'preparation' }, { code: 'pc_soiree', participants: 15 }] }).alertes[0]).toContain('Clavier Express seul')
     expect(calculerDevis({ lignes: [{ code: 'preparation' }, { code: 'preparation' }, { code: 'journee', participants: 10 }] }).alertes).toContain(
       'La préparation se facture une fois par mission.',
     )
