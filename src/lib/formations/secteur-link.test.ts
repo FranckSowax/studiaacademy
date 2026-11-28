@@ -61,7 +61,7 @@ describe('indexerParSecteur', () => {
     const index = indexerParSecteur([
       ligne({ slug: 'courriers-a0oa', titre: 'Courriers, notes et dossiers en deux fois moins de temps' }),
       ligne({ slug: 'assistant-2ew0', titre: "L’ASSISTANT(E) AUGMENTÉ(E) : e-mails, comptes rendus, agenda " }),
-      ligne({ slug: 'pc-express', titre: 'PC Express' }),
+      ligne({ slug: 'pc-express', titre: 'Clavier Express' }),
     ])
     expect(index.get('administration')?.slug).toBe('courriers-a0oa')
     expect(index.get('secretariat')?.slug).toBe('assistant-2ew0')

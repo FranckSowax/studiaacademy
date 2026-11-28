@@ -53,8 +53,8 @@ function formation(surcharge: Formation = {}): Formation {
     id: 'f1',
     slug: 'pc-express-209h',
     live_code: 'pc-express',
-    titre: 'PC EXPRESS',
-    sous_titre: 'Des raccourcis pour raccourcir votre temps',
+    titre: 'Clavier Express',
+    sous_titre: 'Les raccourcis essentiels',
     cover_image: COUVERTURE,
     is_published: true,
     ordre: 1,
@@ -94,8 +94,8 @@ describe('GET /api/integrations/studia-live/formations', () => {
       formations: [
         {
           live_code: 'pc-express',
-          titre: 'PC EXPRESS',
-          sous_titre: 'Des raccourcis pour raccourcir votre temps',
+          titre: 'Clavier Express',
+          sous_titre: 'Les raccourcis essentiels',
           couverture_url: COUVERTURE,
         },
       ],

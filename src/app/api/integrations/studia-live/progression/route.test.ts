@@ -84,7 +84,7 @@ function corps(surcharge: Record<string, unknown> = {}, progression: Record<stri
     prenom: 'Awa',
     progression: {
       formation_code: 'pc-express',
-      formation_label: 'PC Express',
+      formation_label: 'Clavier Express',
       points: 145,
       niveau: 'Débutant',
       exercices_reussis: 12,
