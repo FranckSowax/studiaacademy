@@ -26,6 +26,8 @@ export const analyseIaConfiguree = () => Boolean(process.env.OPENROUTER_API_KEY)
 const MAX_REPONSES_PAR_ACTIVITE = 30
 const MAX_CARACTERES_REPONSE = 240
 const BUDGET_CONTEXTE = 60_000
+const MAX_TOKENS_REPONSE = 8000
+const DELAI_ANALYSE_MS = 100_000
 
 // ---------- Anonymisation ----------
 
@@ -260,16 +262,49 @@ const texte = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\
 const liste = (v: unknown, max: number, taille: number) =>
   (Array.isArray(v) ? v : []).map((x) => texte(x, taille)).filter(Boolean).slice(0, max)
 
-/** Extrait l'objet JSON d'une réponse, même entourée de texte ou d'un bloc de code. */
+/**
+ * Extrait l'objet JSON d'une réponse, même entourée de texte ou d'un bloc
+ * de code. Si la réponse a été coupée en cours de route (limite de
+ * longueur), on récupère ce qui était complet : on referme le tableau et
+ * l'objet après la dernière formation entière.
+ */
 function extraireJson(contenu: string): unknown {
   const debut = contenu.indexOf('{')
-  const fin = contenu.lastIndexOf('}')
-  if (debut === -1 || fin <= debut) return null
-  try {
-    return JSON.parse(contenu.slice(debut, fin + 1))
-  } catch {
-    return null
+  if (debut === -1) return null
+  const corps = contenu.slice(debut)
+  const fin = corps.lastIndexOf('}')
+  if (fin > 0) {
+    try {
+      return JSON.parse(corps.slice(0, fin + 1))
+    } catch {
+      // réponse coupée ou suivie de texte : on tente la réparation ci-dessous
+    }
   }
+  let coupe = corps.length
+  for (let essai = 0; essai < 12; essai++) {
+    coupe = corps.lastIndexOf('}', coupe - 1)
+    if (coupe <= 0) break
+    for (const fermeture of [']}', '}']) {
+      try {
+        return JSON.parse(corps.slice(0, coupe + 1) + fermeture)
+      } catch {
+        // on recule encore
+      }
+    }
+  }
+  return null
+}
+
+/** Premier champ renseigné parmi plusieurs noms possibles : un modèle ne respecte pas toujours les clés demandées. */
+const champ = (o: Record<string, unknown>, ...noms: string[]) => noms.map((n) => o[n]).find((v) => v !== undefined && v !== null)
+
+/** Pourquoi une réponse est inutilisable, sans rien révéler de son contenu. */
+export function diagnostiquerReponse(contenu: string): 'vide' | 'json_illisible' | 'sans_formation' | 'ok' {
+  if (contenu.trim() === '') return 'vide'
+  const brut = extraireJson(contenu)
+  if (!brut || typeof brut !== 'object') return 'json_illisible'
+  const r = brut as Record<string, unknown>
+  return Array.isArray(champ(r, 'formations', 'propositions', 'recommandations')) ? 'ok' : 'sans_formation'
 }
 
 /**
@@ -282,23 +317,27 @@ export function lireReponseIA(contenu: string, references: Map<string, Formation
   const brut = extraireJson(contenu)
   if (!brut || typeof brut !== 'object') return null
   const r = brut as Record<string, unknown>
-  const synthese = texte(r.synthese, 1200)
-  if (!synthese || !Array.isArray(r.formations)) return null
+  // La synthèse peut manquer (réponse coupée) : les formations restent utilisables.
+  const synthese = texte(champ(r, 'synthese', 'synthèse', 'bilan'), 1200)
+  const formations = champ(r, 'formations', 'propositions', 'recommandations')
+  if (!Array.isArray(formations)) return null
 
   const vues = new Set<string>()
   const propositions: PropositionIA[] = []
-  for (const f of r.formations.slice(0, 8)) {
+  for (const f of formations.slice(0, 8)) {
     if (!f || typeof f !== 'object') continue
     const p = f as Record<string, unknown>
-    const ref = texte(p.ref, 20).toUpperCase()
-    const justification = texte(p.pourquoi, 600)
+    const ref = texte(champ(p, 'ref', 'reference', 'référence'), 20).toUpperCase()
+    const justification = texte(champ(p, 'pourquoi', 'justification', 'raison'), 600)
     const priorite = typeof p.priorite === 'number' && p.priorite >= 1 && p.priorite <= 3 ? Math.round(p.priorite) : 2
     const format = FORMATS.has(texte(p.format, 40)) ? texte(p.format, 40) : null
     const details = { objectifs: liste(p.objectifs, 4, 200), format, public: texte(p.public, 200) || null }
     const score = (4 - priorite) * 10
 
-    const enLigne = p.type === 'en_ligne' ? references.get(ref) : undefined
-    const entreprise = p.type === 'entreprise' ? CATALOGUE_B2B.find((c) => c.ref === ref) : undefined
+    // WHY: on se fie à la référence, pas au « type » annoncé — c'est elle qui prouve
+    // que la formation existe. Les deux catalogues n'ont aucune référence commune (A… / F…).
+    const enLigne = references.get(ref)
+    const entreprise = enLigne ? undefined : CATALOGUE_B2B.find((c) => c.ref === ref)
     let proposition: PropositionIA | null = null
     if (enLigne) {
       proposition = {
@@ -321,8 +360,8 @@ export function lireReponseIA(contenu: string, references: Map<string, Formation
 
   return {
     synthese,
-    points_forts: liste(r.points_forts, 4, 300),
-    axes_de_progres: liste(r.axes_de_progres, 4, 300),
+    points_forts: liste(champ(r, 'points_forts', 'forces'), 4, 300),
+    axes_de_progres: liste(champ(r, 'axes_de_progres', 'axes_de_progrès', 'axes'), 4, 300),
     propositions: propositions.slice(0, 6),
   }
 }
@@ -339,10 +378,24 @@ export async function analyserParIA(
   if (contexte.sessions === 0) return { analyse: null, raison: 'aucune_session' }
   const modele = modeleAnalyse()
   try {
-    const reponse = await openRouterChat({ model: modele, messages: construireMessages(contexte.contexte), temperature: 0.3, maxTokens: 2500 })
+    const reponse = await openRouterChat({
+      model: modele,
+      messages: construireMessages(contexte.contexte),
+      temperature: 0.3,
+      // WHY: un modèle « flash » qui raisonne compte son raisonnement dans la limite ;
+      // trop basse, elle laisse une réponse vide ou coupée au milieu du JSON.
+      maxTokens: MAX_TOKENS_REPONSE,
+      jsonObject: true,
+      reasoning: { effort: 'low', exclude: true },
+      timeoutMs: DELAI_ANALYSE_MS,
+    })
     const analyse = lireReponseIA(reponse.content, contexte.references)
     if (!analyse) {
-      console.error('[entreprises] analyse IA : réponse hors contrat')
+      // Diagnostic sans contenu : nature du défaut, raison de fin et taille de la réponse.
+      console.error(
+        `[entreprises] analyse IA : réponse hors contrat (${diagnostiquerReponse(reponse.content)}, fin=${reponse.finishReason ?? 'inconnue'}, ` +
+          `${reponse.content.length} caractères, ${reponse.usage?.completionTokens ?? '?'} jetons)`,
+      )
       return { analyse: null, raison: 'reponse' }
     }
     return { analyse, modele }

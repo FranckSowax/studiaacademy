@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DonneesSessionLive } from '@/lib/studia-live/pilotage'
 import {
-  analyserParIA, anonymiserTexte, construireContexteIA, construireMessages, lireReponseIA, MODELE_PAR_DEFAUT, PROMPT_SYSTEME,
+  analyserParIA, anonymiserTexte, construireContexteIA, construireMessages, diagnostiquerReponse, lireReponseIA, MODELE_PAR_DEFAUT,
+  PROMPT_SYSTEME,
   type FormationCatalogue,
 } from './analyse-ia'
 
@@ -158,10 +159,54 @@ describe('lireReponseIA', () => {
   it.each([
     ['pas du JSON', 'Désolé, je ne peux pas.'],
     ['JSON cassé', '{ "synthese": "x", "formations": [ '],
-    ['sans synthèse', JSON.stringify({ formations: reponseValide.formations })],
+    ['sans liste de formations', JSON.stringify({ synthese: 'x' })],
     ['sans formation exploitable', JSON.stringify({ synthese: 'x', formations: [{ type: 'sur_mesure', titre: '', pourquoi: 'y' }] })],
   ])('refuse une réponse %s', (_cas, contenu) => {
     expect(lireReponseIA(contenu, refs)).toBeNull()
+  })
+
+  it('récupère une réponse coupée par la limite de longueur : les formations complètes sont gardées', () => {
+    const complet = JSON.stringify(reponseValide)
+    // Coupure au milieu de la 3e formation : les deux premières sont entières.
+    const coupe = complet.slice(0, complet.indexOf('Rapports de quart') + 10)
+    expect(() => JSON.parse(coupe)).toThrow()
+    const a = lireReponseIA(coupe, refs)
+    expect(a?.synthese).toContain('Les équipes ont bien participé')
+    expect(a?.propositions.map((p) => p.catalogue_ref)).toEqual([`formation:${F1}`, 'F4'])
+    expect(diagnostiquerReponse(coupe)).toBe('ok')
+  })
+
+  it('accepte des formations sans synthèse, et des clés voisines de celles demandées', () => {
+    const variante = {
+      propositions: [{ type: 'catalogue', reference: 'F5', justification: 'Mots de passe partagés dans le groupe.', objectifs: ['Créer un mot de passe solide'] }],
+      forces: ['Bonne participation.'],
+      axes: ['Sécurité à reprendre.'],
+    }
+    const a = lireReponseIA(JSON.stringify(variante), refs)
+    expect(a).toMatchObject({ synthese: '', points_forts: ['Bonne participation.'], axes_de_progres: ['Sécurité à reprendre.'] })
+    expect(a?.propositions[0]).toMatchObject({ type: 'catalogue', catalogue_ref: 'F5', justification: 'Mots de passe partagés dans le groupe.' })
+  })
+
+  it('se fie à la référence, pas au type annoncé', () => {
+    const a = lireReponseIA(
+      JSON.stringify({
+        synthese: 's',
+        formations: [
+          { type: 'sur_mesure', ref: 'A2', titre: 'x', pourquoi: 'Reporting.' },
+          { type: 'en_ligne', ref: 'F1', titre: 'y', pourquoi: 'Initiation.' },
+        ],
+      }),
+      refs,
+    )
+    expect(a?.propositions.map((p) => [p.type, p.catalogue_ref])).toEqual([['catalogue', `formation:${F2}`], ['catalogue', 'F1']])
+  })
+
+  it('diagnostique une réponse inutilisable sans en révéler le contenu', () => {
+    expect(diagnostiquerReponse('')).toBe('vide')
+    expect(diagnostiquerReponse('   \n')).toBe('vide')
+    expect(diagnostiquerReponse('Désolé, je ne peux pas.')).toBe('json_illisible')
+    expect(diagnostiquerReponse('{"synthese":"x"}')).toBe('sans_formation')
+    expect(diagnostiquerReponse(JSON.stringify(reponseValide))).toBe('ok')
   })
 
   it('borne les longueurs et le nombre de propositions', () => {
@@ -210,6 +255,10 @@ describe('analyserParIA', () => {
     const corps = JSON.parse(init.body)
     expect(corps.model).toBe('z-ai/glm-5.3-flash')
     expect(init.body).not.toMatch(/Awa|Jean|sobraga\.ga/)
+    // Assez de place pour répondre, JSON demandé, raisonnement réduit et exclu de la réponse.
+    expect(corps.max_tokens).toBe(8000)
+    expect(corps.response_format).toEqual({ type: 'json_object' })
+    expect(corps.reasoning).toEqual({ effort: 'low', exclude: true })
   })
 
   it('respecte ENTREPRISE_ANALYSIS_MODEL', async () => {
@@ -234,6 +283,8 @@ describe('analyserParIA', () => {
     expect(await analyserParIA(contexte())).toEqual({ analyse: null, raison: 'appel' })
     fauxFetch.mockResolvedValue(openRouter('Je ne peux pas répondre.'))
     expect(await analyserParIA(contexte())).toEqual({ analyse: null, raison: 'reponse' })
+    // Le journal dit pourquoi, sans le contenu.
+    expect(String(erreurs.mock.calls.at(-1)?.[0])).toMatch(/hors contrat \(json_illisible, fin=inconnue, 24 caractères, 5 jetons\)/)
     expect(JSON.stringify(erreurs.mock.calls)).not.toMatch(/rapports de quart|Très concret|Je ne peux pas/)
   })
 })

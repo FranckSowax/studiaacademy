@@ -109,7 +109,8 @@ export async function lancerAnalyse(
   const origine: 'ia' | 'regles' = ia.analyse ? 'ia' : 'regles'
   const modele = ia.analyse ? ia.modele : null
   const propositions = ia.analyse ? ia.analyse.propositions : regles.propositions
-  const synthese = ia.analyse
+  // Réponse du modèle coupée avant la synthèse : on garde ses formations et la synthèse par règles.
+  const synthese = ia.analyse?.synthese
     ? { synthese: ia.analyse.synthese, points_forts: ia.analyse.points_forts, axes_de_progres: ia.analyse.axes_de_progres }
     : syntheseParRegles(regles)
 
