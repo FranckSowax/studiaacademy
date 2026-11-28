@@ -8,9 +8,12 @@ import {
 
 const F1 = '99999999-9999-4999-8999-999999999999'
 const F2 = '88888888-8888-4888-8888-888888888888'
+const ANCIENNE = '77777777-7777-4777-8777-777777777777'
 const FORMATIONS: FormationCatalogue[] = [
   { id: F1, titre: 'Copilot au quotidien', description: 'Rédiger, résumer, préparer ses réunions.', niveau: 'Initiation', duree: '4 h', secteur: null, studia_live: true },
-  { id: F2, titre: 'Excel pour le reporting', description: null, niveau: 'Intermédiaire', duree: '6 h', secteur: 'industrie', studia_live: false },
+  { id: F2, titre: 'Excel pour le reporting', description: null, niveau: 'Intermédiaire', duree: '6 h', secteur: 'industrie', studia_live: true },
+  // Sans code Studia Live : ancienne formation, jamais proposée.
+  { id: ANCIENNE, titre: 'Ancienne formation bureautique', description: null, niveau: null, duree: null, secteur: null, studia_live: false },
 ]
 
 const donnees = () =>
@@ -55,7 +58,8 @@ const reponseValide = {
   axes_de_progres: ['Thème « Rédiger un prompt » à 38 %.'],
   formations: [
     { type: 'en_ligne', ref: 'a1', titre: 'x', pourquoi: 'Les prompts sont à 38 %.', objectifs: ['Structurer un prompt'], format: 'journee', public: 'Tous les cadres', priorite: 1 },
-    { type: 'entreprise', ref: 'F4', titre: 'ignoré', pourquoi: 'Le reporting prend du temps.', objectifs: [], format: 'atelier_metier', public: 'Production', priorite: 2 },
+    { type: 'catalogue', ref: 'A2', titre: 'ignoré', pourquoi: 'Le reporting prend du temps.', objectifs: [], format: 'atelier_metier', public: 'Production', priorite: 2 },
+    { type: 'entreprise', ref: 'F4', titre: 'Data & tableaux de bord', pourquoi: 'Ancien catalogue.', objectifs: [], format: null, public: null, priorite: 2 },
     { type: 'sur_mesure', ref: null, titre: 'Sur mesure : Rapports de quart avec Copilot', pourquoi: 'Perte de temps citée par le groupe.', objectifs: ['Gagner du temps'], format: 'demi_journee', public: 'Chefs de quart', priorite: 1 },
     { type: 'en_ligne', ref: 'A99', titre: 'Formation inventée', pourquoi: 'Référence inconnue.', objectifs: [], format: 'format_inconnu', public: null, priorite: 9 },
     { type: 'en_ligne', ref: 'A1', titre: 'doublon', pourquoi: 'Doublon.', objectifs: [], format: null, public: null, priorite: 3 },
@@ -108,9 +112,13 @@ describe('construireContexteIA', () => {
     expect(json).toContain('Très concret')
   })
 
-  it('fournit le secteur, les catalogues et les formats Studia Live', () => {
+  it('ne fournit que les formations qui portent un code Studia Live, plus les formats en présentiel', () => {
     expect(json).toContain('Copilot au quotidien')
-    expect(json).toContain('"ref":"F4"')
+    expect(json).toContain('Excel pour le reporting')
+    expect(json).not.toContain('Ancienne formation bureautique')
+    expect(c.references.size).toBe(2)
+    // L'ancien catalogue entreprise (F1…F8) n'est plus envoyé.
+    expect(json).not.toMatch(/"ref":"F\d"|catalogue_formations_entreprise|piloter par les chiffres/)
     expect(json).toContain('"code":"atelier_metier"')
     expect(json).not.toMatch(/prix|fcfa/i)
   })
@@ -146,14 +154,16 @@ describe('lireReponseIA', () => {
     expect(a?.synthese).toContain('Les équipes ont bien participé')
     expect(a?.propositions.map((p) => [p.type, p.catalogue_ref, p.titre, p.score])).toEqual([
       ['catalogue', `formation:${F1}`, 'Copilot au quotidien', 30],
-      ['catalogue', 'F4', 'Data & tableaux de bord : piloter par les chiffres', 20],
+      ['catalogue', `formation:${F2}`, 'Excel pour le reporting', 20],
+      // Référence de l'ancien catalogue : requalifiée en sur mesure.
+      ['sur_mesure', null, 'Sur mesure : Data & tableaux de bord', 20],
       ['sur_mesure', null, 'Sur mesure : Rapports de quart avec Copilot', 30],
       // Référence inconnue : jamais une formation du catalogue, requalifiée en sur mesure.
       ['sur_mesure', null, 'Sur mesure : Formation inventée', 20],
     ])
-    expect(a?.propositions[0]).toMatchObject({ formation_id: F1, details: { format: null, objectifs: ['Structurer un prompt'], public: 'Tous les cadres' } })
+    expect(a?.propositions[0]).toMatchObject({ formation_id: F1, details: { format: 'journee', objectifs: ['Structurer un prompt'], public: 'Tous les cadres' } })
     expect(a?.propositions[1].details.format).toBe('atelier_metier')
-    expect(a?.propositions[3].details.format).toBeNull()
+    expect(a?.propositions[4].details.format).toBeNull()
   })
 
   it.each([
@@ -172,19 +182,19 @@ describe('lireReponseIA', () => {
     expect(() => JSON.parse(coupe)).toThrow()
     const a = lireReponseIA(coupe, refs)
     expect(a?.synthese).toContain('Les équipes ont bien participé')
-    expect(a?.propositions.map((p) => p.catalogue_ref)).toEqual([`formation:${F1}`, 'F4'])
+    expect(a?.propositions.map((p) => p.catalogue_ref)).toEqual([`formation:${F1}`, `formation:${F2}`, null])
     expect(diagnostiquerReponse(coupe)).toBe('ok')
   })
 
   it('accepte des formations sans synthèse, et des clés voisines de celles demandées', () => {
     const variante = {
-      propositions: [{ type: 'catalogue', reference: 'F5', justification: 'Mots de passe partagés dans le groupe.', objectifs: ['Créer un mot de passe solide'] }],
+      propositions: [{ type: 'catalogue', reference: 'A2', justification: 'Mots de passe partagés dans le groupe.', objectifs: ['Créer un mot de passe solide'] }],
       forces: ['Bonne participation.'],
       axes: ['Sécurité à reprendre.'],
     }
     const a = lireReponseIA(JSON.stringify(variante), refs)
     expect(a).toMatchObject({ synthese: '', points_forts: ['Bonne participation.'], axes_de_progres: ['Sécurité à reprendre.'] })
-    expect(a?.propositions[0]).toMatchObject({ type: 'catalogue', catalogue_ref: 'F5', justification: 'Mots de passe partagés dans le groupe.' })
+    expect(a?.propositions[0]).toMatchObject({ type: 'catalogue', catalogue_ref: `formation:${F2}`, justification: 'Mots de passe partagés dans le groupe.' })
   })
 
   it('se fie à la référence, pas au type annoncé', () => {
@@ -198,7 +208,7 @@ describe('lireReponseIA', () => {
       }),
       refs,
     )
-    expect(a?.propositions.map((p) => [p.type, p.catalogue_ref])).toEqual([['catalogue', `formation:${F2}`], ['catalogue', 'F1']])
+    expect(a?.propositions.map((p) => [p.type, p.catalogue_ref])).toEqual([['catalogue', `formation:${F2}`], ['sur_mesure', null]])
   })
 
   it('diagnostique une réponse inutilisable sans en révéler le contenu', () => {
@@ -247,7 +257,7 @@ describe('analyserParIA', () => {
   it('appelle OpenRouter avec le modèle Z.ai flash et un contexte sans identité', async () => {
     fauxFetch.mockResolvedValue(openRouter(JSON.stringify(reponseValide)))
     const r = await analyserParIA(contexte())
-    expect(r.analyse?.propositions).toHaveLength(4)
+    expect(r.analyse?.propositions).toHaveLength(5)
     expect('modele' in r && r.modele).toBe(MODELE_PAR_DEFAUT)
 
     const [url, init] = fauxFetch.mock.calls[0]

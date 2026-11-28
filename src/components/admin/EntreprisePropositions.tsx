@@ -9,7 +9,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { SEUIL_A_RENFORCER, SEUIL_MAITRISE, type AnalyseEntreprise, type ThemeAgrege } from '@/lib/entreprise/analyse'
-import { CATALOGUE_B2B } from '@/lib/entreprise/catalogue'
 import { ajouterProposition, deciderProposition, lancerAnalyse, lierFormation } from '@/lib/entreprise/proposition-actions'
 import {
   estACreer, estFormationEnLigne, REF_FORMATION, type AnalyseConservee, type FormationLiable, type Proposition, type StatutProposition,
@@ -94,9 +93,10 @@ export function EntreprisePropositions({
       if (!r.ok) return setInfo({ ok: false, texte: r.error })
       const s = (n: number) => (n > 1 ? 's' : '')
       const bilan =
-        r.ajoutees === 0 && r.mises_a_jour === 0
+        (r.ajoutees === 0 && r.mises_a_jour === 0
           ? 'aucune nouvelle proposition'
-          : `${r.ajoutees} nouvelle${s(r.ajoutees)} proposition${s(r.ajoutees)}, ${r.mises_a_jour} mise${s(r.mises_a_jour)} à jour`
+          : `${r.ajoutees} nouvelle${s(r.ajoutees)} proposition${s(r.ajoutees)}, ${r.mises_a_jour} mise${s(r.mises_a_jour)} à jour`) +
+        (r.retirees > 0 ? `, ${r.retirees} ancienne${s(r.retirees)} suggestion${s(r.retirees)} retirée${s(r.retirees)}` : '')
       setInfo(
         r.origine === 'ia'
           ? { ok: true, texte: `Analyse par IA de ${r.sessions} session${s(r.sessions)} : ${bilan}.` }
@@ -241,6 +241,10 @@ export function EntreprisePropositions({
             const reliee = p.formation_id ? titresFormations.get(p.formation_id) : undefined
             return (
               <li key={p.id} className={`flex flex-wrap items-start gap-3 px-4 py-3 ${p.statut === 'ecartee' ? 'opacity-60' : ''}`}>
+                {reliee?.cover && (
+                  // eslint-disable-next-line @next/next/no-img-element -- couverture hébergée hors du domaine d'images configuré
+                  <img src={reliee.cover} alt="" loading="lazy" className="h-16 w-28 flex-shrink-0 rounded-lg border object-cover" />
+                )}
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2">
                     <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ${p.type === 'catalogue' ? 'bg-teal-50 text-teal-700' : 'bg-violet-50 text-violet-700'}`}>
@@ -329,7 +333,7 @@ export function EntreprisePropositions({
           <DialogHeader>
             <DialogTitle>Ajouter une proposition</DialogTitle>
             <DialogDescription>
-              Choisissez une formation en ligne du catalogue Studia Academy, une formation entreprise, ou décrivez un besoin sur mesure.
+              Choisissez une formation du catalogue (celles qui portent un code Studia Live), ou décrivez un besoin sur mesure.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -342,17 +346,12 @@ export function EntreprisePropositions({
                 onChange={(e) => setForm((f) => ({ ...f, choix: e.target.value }))}
               >
                 <option value="">Aucune : formation sur mesure</option>
-                <optgroup label="Formations en ligne Studia Academy">
+                <optgroup label="Formations Studia Live">
                   {formations
-                    .filter((f) => f.publiee && !dejaAuCatalogue.has(`${REF_FORMATION}${f.id}`))
+                    .filter((f) => f.publiee && f.studia_live && !dejaAuCatalogue.has(`${REF_FORMATION}${f.id}`))
                     .map((f) => (
                       <option key={f.id} value={`${REF_FORMATION}${f.id}`}>{f.titre}</option>
                     ))}
-                </optgroup>
-                <optgroup label="Formations entreprise">
-                  {CATALOGUE_B2B.filter((f) => !dejaAuCatalogue.has(f.ref)).map((f) => (
-                    <option key={f.ref} value={f.ref}>{f.ref} · {f.titre}</option>
-                  ))}
                 </optgroup>
               </select>
             </div>

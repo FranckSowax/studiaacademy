@@ -2,6 +2,7 @@ import { jourLong, noteSur, pct } from '@/lib/studia-live/suivi-regles'
 import type { AnalyseEntreprise } from './analyse'
 import { getCatalogueByRef } from './catalogue'
 import type { Entreprise, IndicateursEntreprise, SessionEntreprise } from './dossier-regles'
+import { coverAbsolue, coverSure } from './propositions'
 
 /**
  * Bilan envoyé à la direction d'une entreprise : contenu de la page
@@ -43,6 +44,8 @@ export interface BilanFormation {
   /** Objectifs et public visé, rédigés par l'analyse. */
   objectifs: string[]
   public: string | null
+  /** Vignette de couverture d'une formation du catalogue (adresse https ou chemin du site). */
+  cover: string | null
 }
 
 /** Synthèse rédigée par l'analyse, reprise en tête du bilan. */
@@ -80,6 +83,8 @@ export interface PropositionRetenue {
   justification: string | null
   formation_id: string | null
   details?: { objectifs?: unknown; public?: unknown; format?: unknown } | null
+  /** Couverture de la formation reliée, lue dans le catalogue. */
+  cover?: string | null
 }
 
 const arrondi = (v: number | null) => (v === null ? null : Math.round(v))
@@ -149,6 +154,7 @@ export function construireBilan(
           ? p.details.objectifs.filter((o): o is string => typeof o === 'string' && o.trim() !== '').slice(0, 4)
           : [],
         public: typeof p.details?.public === 'string' && p.details.public.trim() !== '' ? p.details.public : null,
+        cover: coverSure(p.cover),
       }
     }),
   }
@@ -170,6 +176,7 @@ export function lireBilanConserve(v: unknown): BilanEntreprise | null {
       ...f,
       objectifs: Array.isArray(f.objectifs) ? f.objectifs : [],
       public: typeof f.public === 'string' ? f.public : null,
+      cover: coverSure(f.cover),
     })),
     synthese:
       b.synthese && typeof b.synthese.synthese === 'string'
@@ -206,11 +213,14 @@ export function composerEmailBilan({
   directionNom,
   lien,
   expireLe,
+  siteUrl = null,
 }: {
   bilan: BilanEntreprise
   directionNom: string | null
   lien: string | null
   expireLe: string | null
+  /** Adresse du site (https), pour rendre absolues les vignettes de couverture. */
+  siteUrl?: string | null
 }): ContenuEmailBilan {
   const entreprise = uneLigne(bilan.entreprise, 160)
   const nom = uneLigne(directionNom, 120)
@@ -232,9 +242,34 @@ export function composerEmailBilan({
   const jusquAu = expireLe ? ` (jusqu’au ${jourLong(expireLe)})` : ''
   const validite = `Ce lien est personnel et valable ${VALIDITE_JOURS} jours${jusquAu}. La page se consulte sans compte et s’imprime en PDF.`
 
+  // Formations proposées, avec la vignette de couverture pour celles du catalogue.
+  const proposees = bilan.formations.slice(0, 6)
+  const lignesFormations = proposees
+    .map((f) => {
+      const cover = coverAbsolue(f.cover, siteUrl)
+      const vignette = cover
+        ? `<img src="${html(cover)}" width="112" height="63" alt="" style="display:block;width:112px;height:63px;object-fit:cover;border-radius:6px;border:0;" />`
+        : `<div style="width:112px;height:63px;border-radius:6px;background:#fdf6f1;"></div>`
+      return (
+        `<tr><td width="112" valign="top" style="padding:8px 12px 8px 0;">${vignette}</td>` +
+        `<td valign="top" style="padding:8px 0;">` +
+        `<div style="font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:${GRIS};">${f.type === 'catalogue' ? 'Catalogue' : 'Sur mesure'}</div>` +
+        `<div style="font-size:15px;font-weight:700;line-height:1.35;color:${ENCRE};">${html(uneLigne(f.titre, 160))}</div>` +
+        (f.public ? `<div style="font-size:13px;color:${GRIS};margin-top:2px;">${html(uneLigne(f.public, 160))}</div>` : '') +
+        `</td></tr>`
+      )
+    })
+    .join('')
+  const blocFormations =
+    proposees.length > 0
+      ? `<p style="margin:20px 0 4px;font-size:13px;font-weight:700;color:${ENCRE};">Les formations que nous vous proposons</p>` +
+        `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${lignesFormations}</table>`
+      : ''
+
   const texte = [
     salut, '', intro, suite, '',
     ...indicateurs.map(([libelle, valeur]) => `- ${libelle} : ${valeur}`),
+    ...(proposees.length > 0 ? ['', 'Formations proposées :', ...proposees.map((f) => `- ${f.titre}${f.type === 'sur_mesure' ? ' (sur mesure)' : ''}`)] : []),
     '', 'Votre bilan :', lien ?? LIEN_A_VENIR, '', validite, '',
     'Nous restons à votre disposition pour en parler.', '', 'L’équipe Studia Academy', CONTACT_STUDIA,
   ].join('\n')
@@ -264,6 +299,7 @@ export function composerEmailBilan({
     `<h1 style="margin:0 0 20px;font-size:22px;line-height:1.3;color:${ENCRE};">${html(entreprise)}</h1>` +
     p(salut) + p(intro) + p(suite) +
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="margin:16px 0;"><tr>${cartes}</tr></table>` +
+    blocFormations +
     bouton +
     `<p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:${GRIS};">${html(validite)}</p>` +
     p('Nous restons à votre disposition pour en parler.') +

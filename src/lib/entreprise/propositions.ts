@@ -20,6 +20,26 @@ type Admin = ReturnType<typeof createAdminClient>
 export const REF_FORMATION = 'formation:'
 export const estFormationEnLigne = (ref: string | null | undefined) => !!ref && ref.startsWith(REF_FORMATION)
 
+/**
+ * Image de couverture affichable : une adresse https, ou un chemin du
+ * site (« /covers/x.jpg »). Tout le reste (javascript:, data:, //hôte…)
+ * est écarté.
+ */
+export function coverSure(v: unknown): string | null {
+  if (typeof v !== 'string') return null
+  const c = v.trim()
+  if (c.length === 0 || c.length > 1000 || /\s/.test(c)) return null
+  return /^https:\/\//.test(c) || /^\/[^/\\]/.test(c) ? c : null
+}
+
+/** Adresse absolue d'une couverture, pour un e-mail : les chemins du site sont préfixés par son adresse. */
+export function coverAbsolue(cover: string | null | undefined, site: string | null | undefined): string | null {
+  const c = coverSure(cover)
+  if (!c) return null
+  if (c.startsWith('https://')) return c
+  return site && /^https:\/\//.test(site) ? `${site.replace(/\/+$/, '')}${c}` : null
+}
+
 export type StatutProposition = 'proposee' | 'retenue' | 'ecartee'
 export const STATUTS_PROPOSITION: readonly StatutProposition[] = ['proposee', 'retenue', 'ecartee']
 
@@ -152,11 +172,31 @@ export async function enregistrerAnalyse(
   companyId: string,
   calculees: PropositionAEnregistrer[],
   userId: string,
-): Promise<{ ok: true; ajoutees: number; mises_a_jour: number } | { ok: false; code: string | undefined }> {
-  const existantes = await admin.from('company_proposals').select('id, type, catalogue_ref, titre, statut').eq('company_id', companyId)
+): Promise<{ ok: true; ajoutees: number; mises_a_jour: number; retirees: number } | { ok: false; code: string | undefined }> {
+  const existantes = await admin.from('company_proposals').select('id, type, catalogue_ref, titre, statut, origine').eq('company_id', companyId)
   if (existantes.error) return { ok: false, code: existantes.error.code }
-  type Courte = Pick<Proposition, 'id' | 'type' | 'catalogue_ref' | 'titre' | 'statut'>
+  type Courte = Pick<Proposition, 'id' | 'type' | 'catalogue_ref' | 'titre' | 'statut' | 'origine'>
   const parCle = new Map(((existantes.data ?? []) as Courte[]).map((p) => [cleProposition(p), p]))
+
+  // Une nouvelle analyse remplace les suggestions de la précédente restées sans décision :
+  // celles qu'elle ne reprend pas disparaissent. Les propositions retenues, écartées ou
+  // ajoutées à la main ne sont jamais retirées.
+  const reprises = new Set(calculees.map(cleProposition))
+  const perimees = [...parCle.entries()]
+    .filter(([cle, p]) => p.origine === 'analyse' && p.statut === 'proposee' && !reprises.has(cle))
+    .map(([, p]) => p.id)
+  let retirees = 0
+  if (perimees.length > 0) {
+    const { error } = await admin
+      .from('company_proposals')
+      .delete()
+      .eq('company_id', companyId)
+      .eq('origine', 'analyse')
+      .eq('statut', 'proposee')
+      .in('id', perimees)
+    if (error) console.error(`[entreprises] anciennes suggestions non retirées (${error.code})`)
+    else retirees = perimees.length
+  }
 
   const nouvelles = calculees.filter((p) => !parCle.has(cleProposition(p)))
   if (nouvelles.length > 0) {
@@ -181,21 +221,35 @@ export async function enregistrerAnalyse(
       .eq('statut', 'proposee')
     if (!error) misesAJour++
   }
-  return { ok: true, ajoutees: nouvelles.length, mises_a_jour: misesAJour }
+  return { ok: true, ajoutees: nouvelles.length, mises_a_jour: misesAJour, retirees }
 }
 
 export interface FormationLiable {
   id: string
   titre: string
   publiee: boolean
+  /** La formation porte un code Studia Live : elle fait partie du catalogue que l'on propose. */
+  studia_live: boolean
+  /** Image de couverture (adresse https ou chemin du site), ou null. */
+  cover: string | null
 }
 
-/** Formations Academy que l'on peut relier à une proposition sur mesure. */
+/**
+ * Formations Academy : toutes peuvent être reliées à une proposition sur
+ * mesure une fois créées ; seules celles qui portent un code Studia Live
+ * sont proposées au catalogue.
+ */
 export async function lireFormationsLiables(admin: Admin): Promise<FormationLiable[]> {
-  const { data, error } = await admin.from('formations').select('id, titre, is_published').order('created_at', { ascending: false }).limit(500)
+  const { data, error } = await admin
+    .from('formations')
+    .select('id, titre, is_published, live_code, cover_image')
+    .order('created_at', { ascending: false })
+    .limit(500)
   if (error) console.error(`[entreprises] formations illisibles (${error.code})`)
-  return ((data ?? []) as { id: string; titre: string; is_published: boolean | null }[]).map((f) => ({
-    id: f.id, titre: f.titre, publiee: f.is_published === true,
+  type Lue = { id: string; titre: string; is_published: boolean | null; live_code: string | null; cover_image: string | null }
+  return ((data ?? []) as Lue[]).map((f) => ({
+    id: f.id, titre: f.titre, publiee: f.is_published === true, studia_live: typeof f.live_code === 'string' && f.live_code.trim() !== '',
+    cover: coverSure(f.cover_image),
   }))
 }
 
