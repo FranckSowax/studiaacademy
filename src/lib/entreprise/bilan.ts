@@ -292,14 +292,14 @@ export function composerEmailBilan({
     .join('')
   const blocFormations =
     proposees.length > 0
-      ? `<p style="margin:20px 0 4px;font-size:13px;font-weight:700;color:${ENCRE};">Les formations que nous vous proposons</p>` +
+      ? `<p style="margin:16px 0 4px;font-size:13px;font-weight:700;color:${ENCRE};">Les formations que nous vous proposons</p>` +
         `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${lignesFormations}</table>`
       : ''
 
   const texte = [
     salut, '', intro, suite, '',
+    ...(proposees.length > 0 ? ['Formations proposées :', ...proposees.map((f) => `- ${f.titre}${f.type === 'sur_mesure' ? ' (sur mesure)' : ''}`), ''] : []),
     ...indicateurs.map(([libelle, valeur]) => `- ${libelle} : ${valeur}`),
-    ...(proposees.length > 0 ? ['', 'Formations proposées :', ...proposees.map((f) => `- ${f.titre}${f.type === 'sur_mesure' ? ' (sur mesure)' : ''}`)] : []),
     '', 'Votre bilan :', lien ?? LIEN_A_VENIR, '', validite, '',
     'Nous restons à votre disposition pour en parler.', '', 'L’équipe Studia Academy', CONTACT_STUDIA,
   ].join('\n')
@@ -328,8 +328,10 @@ export function composerEmailBilan({
     `<p style="margin:0 0 4px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:${GRIS};">Bilan de formation</p>` +
     `<h1 style="margin:0 0 20px;font-size:22px;line-height:1.3;color:${ENCRE};">${html(entreprise)}</h1>` +
     p(salut) + p(intro) + p(suite) +
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="margin:16px 0;"><tr>${cartes}</tr></table>` +
+    // WHY: les formations et leurs boutons passent avant les chiffres — c'est ce sur quoi la
+    // direction doit agir, et cela doit se voir sans faire défiler l'e-mail.
     blocFormations +
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="6" style="margin:16px 0;"><tr>${cartes}</tr></table>` +
     bouton +
     `<p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:${GRIS};">${html(validite)}</p>` +
     p('Nous restons à votre disposition pour en parler.') +
