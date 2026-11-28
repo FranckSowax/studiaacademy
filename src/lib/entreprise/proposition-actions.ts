@@ -73,7 +73,10 @@ function syntheseParRegles(a: AnalyseEntreprise): { synthese: string; points_for
  */
 export async function lancerAnalyse(
   id: string,
-): Promise<{ ok: true; sessions: number; ajoutees: number; mises_a_jour: number; origine: 'ia' | 'regles'; modele: string | null } | Echec> {
+): Promise<
+  | { ok: true; sessions: number; ajoutees: number; mises_a_jour: number; retirees: number; origine: 'ia' | 'regles'; modele: string | null }
+  | Echec
+> {
   const { userId } = await requireAdmin()
   if (!estUuid(id)) return { ok: false, error: 'Entreprise introuvable.' }
   const admin = createAdminClient()
@@ -108,7 +111,9 @@ export async function lancerAnalyse(
   const ia = await analyserParIA(contexte)
   const origine: 'ia' | 'regles' = ia.analyse ? 'ia' : 'regles'
   const modele = ia.analyse ? ia.modele : null
-  const propositions = ia.analyse ? ia.analyse.propositions : regles.propositions
+  // En repli, les règles ne proposent que du sur-mesure : leur catalogue (F1…F8) est
+  // l'ancien catalogue entreprise, que l'on ne recommande plus.
+  const propositions = ia.analyse ? ia.analyse.propositions : regles.propositions.filter((p) => p.type === 'sur_mesure')
   // Réponse du modèle coupée avant la synthèse : on garde ses formations et la synthèse par règles.
   const synthese = ia.analyse?.synthese
     ? { synthese: ia.analyse.synthese, points_forts: ia.analyse.points_forts, axes_de_progres: ia.analyse.axes_de_progres }
@@ -121,7 +126,9 @@ export async function lancerAnalyse(
   }
   await conserverAnalyse(admin, { companyId: id, ...synthese, origine, modele, sessions: regles.sessions_analysees, userId })
   revalider(id)
-  return { ok: true, sessions: regles.sessions_analysees, ajoutees: r.ajoutees, mises_a_jour: r.mises_a_jour, origine, modele }
+  return {
+    ok: true, sessions: regles.sessions_analysees, ajoutees: r.ajoutees, mises_a_jour: r.mises_a_jour, retirees: r.retirees, origine, modele,
+  }
 }
 
 /**
@@ -185,9 +192,12 @@ export async function ajouterProposition(
   if (saisie?.formation_id) {
     if (!estUuid(saisie.formation_id)) return { ok: false, error: 'Formation inconnue.' }
     const admin = createAdminClient()
-    const lue = await admin.from('formations').select('id, titre').eq('id', saisie.formation_id).maybeSingle()
-    const enLigne = lue.data as { id: string; titre: string } | null
+    const lue = await admin.from('formations').select('id, titre, live_code').eq('id', saisie.formation_id).maybeSingle()
+    const enLigne = lue.data as { id: string; titre: string; live_code: string | null } | null
     if (!enLigne) return { ok: false, error: 'Cette formation n’existe plus au catalogue.' }
+    if (typeof enLigne.live_code !== 'string' || enLigne.live_code.trim() === '') {
+      return { ok: false, error: 'Seules les formations qui portent un code Studia Live peuvent être proposées.' }
+    }
     const { error } = await admin.from('company_proposals').insert({
       company_id: id,
       type: 'catalogue',

@@ -125,7 +125,18 @@ export function BilanView({ bilan, expireLe }: { bilan: BilanEntreprise; expireL
             <p className="mb-4 text-sm text-gray-600">Choisies à partir des résultats ci-dessus, pour prolonger ce qui a été engagé.</p>
             <ul className="space-y-3">
               {[...catalogue, ...surMesure].map((f, n) => (
-                <li key={n} className="rounded-2xl border p-4 print:break-inside-avoid">
+                <li key={n} className="flex flex-wrap gap-4 rounded-2xl border p-4 sm:flex-nowrap print:break-inside-avoid">
+                  {f.cover && (
+                    // eslint-disable-next-line @next/next/no-img-element -- couverture hébergée hors du domaine d'images configuré
+                    <img
+                      src={f.cover}
+                      alt=""
+                      loading="lazy"
+                      className="h-24 w-40 flex-shrink-0 rounded-xl border object-cover"
+                      style={{ printColorAdjust: 'exact', WebkitPrintColorAdjust: 'exact' }}
+                    />
+                  )}
+                  <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2">
                     <span
                       className={`rounded-full px-2 py-0.5 text-xs font-medium ${f.type === 'catalogue' ? 'bg-teal-50 text-teal-700' : 'bg-violet-50 text-violet-700'}`}
@@ -152,6 +163,7 @@ export function BilanView({ bilan, expireLe }: { bilan: BilanEntreprise; expireL
                       {f.disponible ? 'Formation conçue pour vos équipes, prête à démarrer.' : 'Formation conçue pour vos équipes, en cours de préparation.'}
                     </p>
                   )}
+                  </div>
                 </li>
               ))}
             </ul>

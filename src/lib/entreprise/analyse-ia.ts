@@ -2,7 +2,6 @@ import { openRouterChat, type OpenRouterMessage } from '@/lib/ai/openrouter'
 import type { DonneesSessionLive } from '@/lib/studia-live/pilotage'
 import { enTexte, groupesVerbatims } from '@/lib/studia-live/suivi-regles'
 import { normaliser } from './analyse'
-import { CATALOGUE_B2B } from './catalogue'
 import { PRESTATIONS } from './tarifs'
 
 /**
@@ -157,12 +156,14 @@ export function construireContexteIA(source: {
   formations: FormationCatalogue[]
 }): ContexteIA {
   const references = new Map<string, FormationCatalogue>()
-  const enLigne = source.formations.slice(0, 80).map((f, n) => {
+  // WHY: seules les formations reliées à Studia Live (code renseigné) sont au catalogue
+  // proposé ; les autres sont d'anciennes formations que l'on ne veut plus recommander.
+  const catalogue = source.formations.filter((f) => f.studia_live).slice(0, 80).map((f, n) => {
     const ref = `A${n + 1}`
     references.set(ref, f)
     return {
       ref, titre: f.titre, description: (f.description ?? '').replace(/\s+/g, ' ').slice(0, 220) || null, niveau: f.niveau, duree: f.duree,
-      secteur: f.secteur, animee_sur_studia_live: f.studia_live,
+      secteur: f.secteur,
     }
   })
   const assembler = (plafond: number) => {
@@ -170,8 +171,7 @@ export function construireContexteIA(source: {
     return {
       entreprise: { secteur: source.entreprise.secteur, effectif: source.entreprise.effectif_estime, ville: source.entreprise.ville },
       sessions,
-      catalogue_studia_academy_en_ligne: enLigne,
-      catalogue_formations_entreprise: CATALOGUE_B2B.map((f) => ({ ref: f.ref, titre: f.titre, format: f.format, duree: f.duree, niveau: f.niveau })),
+      catalogue_formations_studia_live: catalogue,
       formats_studia_live_en_presentiel: PRESTATIONS.filter((p) => p.mode === 'seance').map((p) => ({
         code: p.code, libelle: p.libelle, duree: p.duree, participants_max_par_groupe: p.tailleMax,
       })),
@@ -189,9 +189,9 @@ export function construireContexteIA(source: {
 
 // ---------- Prompt ----------
 
-export const PROMPT_SYSTEME = `Tu es conseiller pédagogique chez Studia Academy, organisme de formation à Libreville (Gabon), spécialisé dans l'IA au travail et les outils numériques. Studia Academy anime des formations en présentiel avec Studia Live (quiz, exercices chronométrés avec et sans IA, questions ouvertes) et propose des formations en ligne.
+export const PROMPT_SYSTEME = `Tu es conseiller pédagogique chez Studia Academy, organisme de formation à Libreville (Gabon), spécialisé dans l'IA au travail et les outils numériques. Studia Academy anime ses formations avec Studia Live (quiz, exercices chronométrés avec et sans IA, questions ouvertes).
 
-On te donne, en JSON : le secteur d'activité d'une entreprise cliente, les résultats de ses sessions de formation passées (indicateurs, taux de réussite par thème, réponses des participants sans identité, commentaires) et nos catalogues.
+On te donne, en JSON : le secteur d'activité d'une entreprise cliente, les résultats de ses sessions de formation passées (indicateurs, taux de réussite par thème, réponses des participants sans identité, commentaires) et notre catalogue de formations Studia Live.
 
 Ta mission : dresser un bilan honnête pour la direction de l'entreprise, puis proposer les formations qui feront le plus progresser ses équipes.
 
@@ -199,13 +199,12 @@ Méthode :
 1. Lis les réponses ouvertes et les exercices : ils montrent les vrais usages, les blocages et les attentes, mieux que les seuls taux.
 2. Repère ce qui est acquis et ce qui ne l'est pas, en t'appuyant sur des chiffres du JSON.
 3. Propose 3 à 6 formations, de la plus utile à la moins utile. Pour chacune, choisis :
-   - "en_ligne" : une formation de catalogue_studia_academy_en_ligne, avec sa "ref" exacte ;
-   - "entreprise" : une formation de catalogue_formations_entreprise, avec sa "ref" exacte ;
-   - "sur_mesure" : une formation à créer, quand aucun catalogue ne répond au besoin. Elle doit être concrète et pensée pour le métier du secteur (cas d'usage, documents et situations réels de ce secteur), pas un intitulé générique.
-4. Pour chaque formation en présentiel ou sur mesure, indique le "format" le plus adapté parmi les codes de formats_studia_live_en_presentiel.
+   - "catalogue" : une formation de catalogue_formations_studia_live, avec sa "ref" exacte. C'est notre seul catalogue : ne propose aucune autre formation existante ;
+   - "sur_mesure" : une formation à créer, quand le catalogue ne répond pas au besoin ou qu'il est vide. Elle doit être concrète et pensée pour le métier du secteur (cas d'usage, documents et situations réels de ce secteur), pas un intitulé générique.
+4. Pour chaque formation, indique le "format" le plus adapté parmi les codes de formats_studia_live_en_presentiel.
 
 Règles strictes :
-- N'invente aucune référence : une "ref" absente des catalogues est interdite.
+- N'invente aucune référence : une "ref" absente du catalogue est interdite.
 - Ne cite jamais une réponse mot pour mot et ne désigne jamais une personne : parle des équipes, des participants, d'une partie du groupe.
 - N'invente aucun chiffre : n'utilise que ceux du JSON.
 - Si les sessions sont peu nombreuses ou peu remplies, dis-le dans la synthèse plutôt que de sur-interpréter.
@@ -218,12 +217,12 @@ Réponds uniquement par un objet JSON de cette forme, sans texte autour :
   "axes_de_progres": ["2 à 4 constats appuyés sur un chiffre"],
   "formations": [
     {
-      "type": "en_ligne | entreprise | sur_mesure",
+      "type": "catalogue | sur_mesure",
       "ref": "référence du catalogue, ou null pour sur_mesure",
       "titre": "titre de la formation",
       "pourquoi": "1 à 2 phrases reliant la formation aux résultats observés",
       "objectifs": ["2 à 4 objectifs concrets, commençant par un verbe"],
-      "format": "code de format, ou null pour une formation en ligne",
+      "format": "code de format",
       "public": "qui dans l'entreprise est concerné",
       "priorite": 1
     }
@@ -334,18 +333,16 @@ export function lireReponseIA(contenu: string, references: Map<string, Formation
     const details = { objectifs: liste(p.objectifs, 4, 200), format, public: texte(p.public, 200) || null }
     const score = (4 - priorite) * 10
 
-    // WHY: on se fie à la référence, pas au « type » annoncé — c'est elle qui prouve
-    // que la formation existe. Les deux catalogues n'ont aucune référence commune (A… / F…).
-    const enLigne = references.get(ref)
-    const entreprise = enLigne ? undefined : CATALOGUE_B2B.find((c) => c.ref === ref)
+    // WHY: on se fie à la référence, pas au « type » annoncé — c'est elle qui prouve que la
+    // formation existe au catalogue Studia Live. Toute autre référence (ancienne formation,
+    // référence inventée) donne une proposition sur mesure, jamais une formation existante.
+    const auCatalogue = references.get(ref)
     let proposition: PropositionIA | null = null
-    if (enLigne) {
+    if (auCatalogue) {
       proposition = {
-        type: 'catalogue', catalogue_ref: `formation:${enLigne.id}`, formation_id: enLigne.id, titre: enLigne.titre.slice(0, 200),
-        justification, score, details: { ...details, format: null },
+        type: 'catalogue', catalogue_ref: `formation:${auCatalogue.id}`, formation_id: auCatalogue.id, titre: auCatalogue.titre.slice(0, 200),
+        justification, score, details,
       }
-    } else if (entreprise) {
-      proposition = { type: 'catalogue', catalogue_ref: entreprise.ref, formation_id: null, titre: entreprise.titre, justification, score, details }
     } else {
       const titre = texte(p.titre, 180).replace(/^sur mesure\s*:\s*/i, '')
       if (titre) proposition = { type: 'sur_mesure', catalogue_ref: null, formation_id: null, titre: `Sur mesure : ${titre}`, justification, score, details }

@@ -52,6 +52,15 @@ export async function preparerBilan(
     .order('score', { ascending: false })
   if (retenues.error) console.error(`[entreprises] formations retenues illisibles (${retenues.error.code})`)
   const synthese = await lireDerniereAnalyse(admin, companyId)
+
+  // Vignettes de couverture des formations du catalogue retenues.
+  const lignes = (retenues.data ?? []) as PropositionRetenue[]
+  const idsFormations = [...new Set(lignes.map((p) => p.formation_id).filter((v): v is string => !!v))]
+  const covers = new Map<string, string | null>()
+  if (idsFormations.length > 0) {
+    const lues = await admin.from('formations').select('id, cover_image').in('id', idsFormations)
+    for (const f of (lues.data ?? []) as { id: string; cover_image: string | null }[]) covers.set(f.id, f.cover_image)
+  }
   return {
     entreprise: dossier.entreprise,
     bilan: construireBilan(
@@ -60,7 +69,7 @@ export async function preparerBilan(
         sessions: dossier.sessions,
         indicateurs: dossier.indicateurs,
         analyse: dossier.analyse,
-        retenues: (retenues.data ?? []) as PropositionRetenue[],
+        retenues: lignes.map((p) => ({ ...p, cover: p.formation_id ? (covers.get(p.formation_id) ?? null) : null })),
         synthese,
       },
       maintenant,

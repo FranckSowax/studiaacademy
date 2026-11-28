@@ -12,6 +12,7 @@ const P_DATA = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const P_SECU = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
 const P_MESURE = 'ffffffff-ffff-4fff-8fff-ffffffffffff'
 const FORMATION = '99999999-9999-4999-8999-999999999999'
+const ANCIENNE = '77777777-7777-4777-8777-777777777777'
 
 const etat = { user: null as { id: string } | null, role: null as string | null }
 
@@ -38,7 +39,7 @@ vi.mock('@/lib/whatsapp', () => ({
 
 interface Operation {
   table: string
-  type: 'select' | 'insert' | 'update'
+  type: 'select' | 'insert' | 'update' | 'delete'
   valeurs?: unknown
   filtres: Record<string, unknown>
 }
@@ -83,6 +84,10 @@ vi.mock('@/lib/supabase/admin', () => ({
           update(valeurs: unknown) {
             op.type = 'update'
             op.valeurs = valeurs
+            return requete
+          },
+          delete() {
+            op.type = 'delete'
             return requete
           },
           maybeSingle: async () => {
@@ -136,11 +141,17 @@ beforeEach(() => {
       },
     ],
     company_proposals: [
-      { id: P_DATA, company_id: ENTREPRISE, type: 'catalogue', catalogue_ref: 'F4', titre: 'Data', statut: 'proposee', formation_id: null },
-      { id: P_SECU, company_id: ENTREPRISE, type: 'catalogue', catalogue_ref: 'F5', titre: 'Cybersécurité', statut: 'ecartee', formation_id: null },
-      { id: P_MESURE, company_id: ENTREPRISE, type: 'sur_mesure', catalogue_ref: null, titre: 'Copilot logistique', statut: 'proposee', formation_id: null },
+      // Suggestion d'une ancienne analyse, sans décision : une nouvelle analyse peut la retirer.
+      { id: P_DATA, company_id: ENTREPRISE, type: 'catalogue', catalogue_ref: 'F4', titre: 'Data', statut: 'proposee', origine: 'analyse', formation_id: null },
+      // Écartée par l'admin : conservée.
+      { id: P_SECU, company_id: ENTREPRISE, type: 'catalogue', catalogue_ref: 'F5', titre: 'Cybersécurité', statut: 'ecartee', origine: 'analyse', formation_id: null },
+      // Ajoutée à la main : conservée.
+      { id: P_MESURE, company_id: ENTREPRISE, type: 'sur_mesure', catalogue_ref: null, titre: 'Copilot logistique', statut: 'proposee', origine: 'manuelle', formation_id: null },
     ],
-    formations: [{ id: FORMATION, titre: 'Copilot pour la logistique' }],
+    formations: [
+      { id: FORMATION, titre: 'Copilot pour la logistique', live_code: 'copilot', is_published: true },
+      { id: ANCIENNE, titre: 'Ancienne formation', live_code: null, is_published: true },
+    ],
   }
   etat.user = { id: ADMIN }
   etat.role = 'admin'
@@ -169,13 +180,13 @@ describe('refus par rôle', () => {
 })
 
 describe('lancerAnalyse', () => {
-  it('ajoute les nouvelles propositions et ne touche pas aux décisions prises', async () => {
+  it('en repli par règles : seulement du sur-mesure, et les anciennes suggestions sans décision sont retirées', async () => {
     const r = await actions.lancerAnalyse(ENTREPRISE)
-    // Sans clé OpenRouter : repli sur l'analyse par règles.
-    expect(r).toEqual({ ok: true, sessions: 1, ajoutees: 1, mises_a_jour: 1, origine: 'regles', modele: null })
+    // Sans clé OpenRouter : repli sur l'analyse par règles, qui ne propose plus l'ancien catalogue F1…F8.
+    expect(r).toEqual({ ok: true, sessions: 1, ajoutees: 1, mises_a_jour: 0, retirees: 1, origine: 'regles', modele: null })
     expect(base.operations.find((o) => o.table === 'company_analyses')?.valeurs).toMatchObject({ origine: 'regles', modele: null, sessions: 1 })
 
-    // Nouvelle : le thème hors catalogue devient du sur-mesure. F4 et F5 existent déjà.
+    // Nouvelle : le thème hors catalogue devient du sur-mesure.
     const insertion = base.operations.find((o) => o.table === 'company_proposals' && o.type === 'insert')
     expect(insertion?.valeurs).toEqual([
       expect.objectContaining({
@@ -183,11 +194,12 @@ describe('lancerAnalyse', () => {
         origine: 'analyse', cree_par: ADMIN,
       }),
     ])
-    // F4 encore « proposée » : justification et score rafraîchis. F5 écartée : intacte.
-    const majs = base.operations.filter((o) => o.type === 'update')
-    expect(majs).toHaveLength(1)
-    expect(majs[0].filtres).toEqual({ id: P_DATA, statut: 'proposee' })
-    expect(majs[0].valeurs).toMatchObject({ score: 30 })
+    // Seule la suggestion F4 de l'ancienne analyse, restée sans décision, est retirée :
+    // ni la proposition écartée (F5), ni celle ajoutée à la main.
+    const retraits = base.operations.filter((o) => o.table === 'company_proposals' && o.type === 'delete')
+    expect(retraits).toHaveLength(1)
+    expect(retraits[0].filtres).toEqual({ company_id: ENTREPRISE, origine: 'analyse', statut: 'proposee', id: [P_DATA] })
+    expect(base.operations.filter((o) => o.type === 'update')).toEqual([])
   })
 
   it('avec OpenRouter : analyse par IA, propositions détaillées et synthèse conservée, sans identité envoyée', async () => {
@@ -307,6 +319,13 @@ describe('ajouterProposition et lierFormation', () => {
       company_id: ENTREPRISE, type: 'catalogue', catalogue_ref: `formation:${FORMATION}`, titre: 'Copilot pour la logistique',
       justification: 'Demandée par la DRH', origine: 'manuelle', formation_id: FORMATION, cree_par: ADMIN,
     })
+  })
+
+  it('refuse une formation sans code Studia Live', async () => {
+    expect(await actions.ajouterProposition(ENTREPRISE, { formation_id: ANCIENNE })).toEqual({
+      ok: false, error: 'Seules les formations qui portent un code Studia Live peuvent être proposées.',
+    })
+    expect(ecritures()).toEqual([])
   })
 
   it('refuse une formation en ligne inconnue ou mal formée', async () => {

@@ -66,7 +66,9 @@ export async function apercuBilan(
     ok: true,
     destinataire,
     formations: prepare.bilan.formations.length,
-    apercu: composerEmailBilan({ bilan: prepare.bilan, directionNom: texte(saisie.nom, 120), lien: null, expireLe: null }),
+    apercu: composerEmailBilan({
+      bilan: prepare.bilan, directionNom: texte(saisie.nom, 120), lien: null, expireLe: null, siteUrl: await adresseSite(),
+    }),
   }
 }
 
@@ -108,8 +110,9 @@ export async function envoyerBilan(
   const reportId = (creation.data as { id: string }).id
 
   const nom = texte(saisie.nom, 120)
-  const lien = `${await adresseSite()}/bilan/${jeton}`
-  const mail = composerEmailBilan({ bilan: prepare.bilan, directionNom: nom, lien, expireLe })
+  const site = await adresseSite()
+  const lien = `${site}/bilan/${jeton}`
+  const mail = composerEmailBilan({ bilan: prepare.bilan, directionNom: nom, lien, expireLe, siteUrl: site })
   const envoye = await sendEmail({ to: destinataire, subject: mail.sujet, text: mail.texte, html: mail.html })
   if (!envoye) {
     // Le bilan reste en base avec envoye = false : son lien n'est jamais servi.

@@ -31,10 +31,14 @@ function bilan() {
         themes_maitrises: [{ titre: 'Rédiger un prompt', taux: 88, sessions: 1, domaines: ['ia_generative'] }],
       },
       retenues: [
-        { type: 'catalogue', catalogue_ref: 'F4', titre: 'Data & tableaux de bord : piloter par les chiffres', justification: 'Thème à 30 %.', formation_id: null },
+        {
+          type: 'catalogue', catalogue_ref: 'F4', titre: 'Data & tableaux de bord : piloter par les chiffres', justification: 'Thème à 30 %.',
+          formation_id: null, cover: '/covers/data.jpg',
+        },
         {
           type: 'sur_mesure', catalogue_ref: null, titre: 'Sur mesure : Copilot logistique', justification: null, formation_id: null,
           details: { objectifs: ['Rédiger un rapport de quart', '', 42], format: 'demi_journee', public: 'Chefs de quart' },
+          cover: 'javascript:alert(1)',
         },
       ],
       synthese: { synthese: 'Les équipes ont bien participé.', points_forts: ['Satisfaction de 4,6 sur 5.'], axes_de_progres: [] },
@@ -63,10 +67,11 @@ describe('construireBilan', () => {
       {
         type: 'catalogue', titre: 'Data & tableaux de bord : piloter par les chiffres', justification: 'Thème à 30 %.',
         format: 'Hybride', duree: '12 h / 2 sem.', niveau: 'Intermédiaire', disponible: true, objectifs: [], public: null,
+        cover: '/covers/data.jpg',
       },
       {
         type: 'sur_mesure', titre: 'Copilot logistique', justification: null, format: null, duree: null, niveau: null, disponible: false,
-        objectifs: ['Rédiger un rapport de quart'], public: 'Chefs de quart',
+        objectifs: ['Rédiger un rapport de quart'], public: 'Chefs de quart', cover: null,
       },
     ])
     expect(b.synthese).toEqual({ synthese: 'Les équipes ont bien participé.', points_forts: ['Satisfaction de 4,6 sur 5.'], axes_de_progres: [] })
@@ -96,7 +101,7 @@ describe('lireBilanConserve', () => {
       version: 1, entreprise: 'X', genere_le: '2026-11-28T12:00:00Z', indicateurs: bilan().indicateurs,
       formations: [{ type: 'catalogue', titre: 'Data', justification: null, format: null, duree: null, niveau: null, disponible: true }],
     })
-    expect(ancien?.formations[0]).toMatchObject({ objectifs: [], public: null })
+    expect(ancien?.formations[0]).toMatchObject({ objectifs: [], public: null, cover: null })
   })
 })
 
@@ -116,6 +121,18 @@ describe('composerEmailBilan', () => {
     expect(mail.html).toContain('Mme &lt;Obame&gt;')
     expect(mail.html).toContain('href="https://www.studia.academy/bilan/abc?x=1&amp;y=2"')
     expect(mail.html).not.toContain('<SA>')
+  })
+
+  it('liste les formations proposées avec la vignette de couverture, en adresse absolue', () => {
+    const avecSite = composerEmailBilan({ bilan: bilan(), directionNom: null, lien, expireLe: null, siteUrl: 'https://www.studia.academy/' })
+    expect(avecSite.html).toContain('Les formations que nous vous proposons')
+    expect(avecSite.html).toContain('<img src="https://www.studia.academy/covers/data.jpg" width="112" height="63"')
+    expect(avecSite.html).toContain('Copilot logistique')
+    expect(avecSite.html).not.toContain('javascript:')
+    expect(avecSite.texte).toContain('- Data & tableaux de bord : piloter par les chiffres')
+    expect(avecSite.texte).toContain('- Copilot logistique (sur mesure)')
+    // Sans adresse de site, un chemin relatif ne donne aucune image (elle serait cassée dans un e-mail).
+    expect(mail.html).not.toContain('<img')
   })
 
   it('aperçu sans lien : le dit clairement', () => {
@@ -151,7 +168,7 @@ describe('BilanView', () => {
       'Sobraga &lt;SA&gt;', 'Les résultats de vos équipes', 'Sessions animées', 'Atelier IA copilot', 'Acquis par thème',
       'Lire un tableau de bord', 'Les formations que nous vous proposons', 'Copilot logistique', 'en cours de préparation',
       'Prochaines sessions', 'contact@studia.academy', '28 décembre 2026', 'Les équipes ont bien participé.',
-      'Rédiger un rapport de quart', 'Pour : Chefs de quart',
+      'Rédiger un rapport de quart', 'Pour : Chefs de quart', 'src="/covers/data.jpg"',
     ]) {
       expect(page).toContain(attendu)
     }
