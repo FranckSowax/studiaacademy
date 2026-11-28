@@ -131,6 +131,9 @@ describe('composerEmailBilan', () => {
     expect(avecSite.html).not.toContain('javascript:')
     expect(avecSite.texte).toContain('- Data & tableaux de bord : piloter par les chiffres')
     expect(avecSite.texte).toContain('- Copilot logistique (sur mesure)')
+    // Les formations passent avant les chiffres, dans le HTML comme dans le texte.
+    expect(avecSite.html.indexOf('Les formations que nous vous proposons')).toBeLessThan(avecSite.html.indexOf('Indice global'))
+    expect(avecSite.texte.indexOf('Formations proposées :')).toBeLessThan(avecSite.texte.indexOf('- Participations'))
     // Sans adresse de site, un chemin relatif ne donne aucune image (elle serait cassée dans un e-mail).
     expect(mail.html).not.toContain('<img')
   })
