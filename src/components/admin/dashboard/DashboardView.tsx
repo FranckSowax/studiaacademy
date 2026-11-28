@@ -221,7 +221,7 @@ export function DashboardView({
             data={t.serie}
             unite="fcfa"
             series={[
-              { cle: 'airtel', label: 'Airtel Money', couleur: COULEURS.vertEau },
+              { cle: 'airtel', label: 'Mobile Money', couleur: COULEURS.vertEau },
               { cle: 'especes', label: 'Espèces', couleur: COULEURS.violet },
             ]}
           />

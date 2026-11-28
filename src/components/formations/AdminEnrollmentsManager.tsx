@@ -51,7 +51,9 @@ export function AdminEnrollmentsManager({ initial }: { initial: EnrollmentRow[] 
           ? `Avez-vous bien encaissé ${amountOf(r)} en espèces ?`
           : r.payment_method === 'airtel_money'
             ? `Avez-vous bien vérifié la réception de ${amountOf(r)} sur le compte Airtel Money ?`
-            : `Confirmez-vous le paiement de ${amountOf(r)} ?`
+            : r.payment_method === 'mobile_money'
+              ? `Ce paiement Mobile Money de ${amountOf(r)} n’a pas été confirmé automatiquement. Avez-vous vérifié qu’il a bien été reçu ?`
+              : `Confirmez-vous le paiement de ${amountOf(r)} ?`
       if (!window.confirm(`${paiement}\n\n${r.user_name} aura accès à « ${r.formation_titre} ».`)) return
     }
     setBusy(r.id)

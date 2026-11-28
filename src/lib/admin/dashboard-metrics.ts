@@ -225,8 +225,9 @@ export function calculerTableauDeBord(donnees: DonneesBrutes, periode: Periode, 
     comptes: compter(comptes, c.debut, c.fin),
     enLigne: compter(demandes.map((d) => d.t), c.debut, c.fin),
     presentiel: compter(resas.filter((x) => x.r.status !== 'cancelled').map((x) => x.t), c.debut, c.fin),
-    airtel: encaissements.filter((e) => e.mode === 'airtel_money' && dans(e.t, c.debut, c.fin)).reduce((s, e) => s + e.montant, 0),
-    especes: encaissements.filter((e) => e.mode !== 'airtel_money' && dans(e.t, c.debut, c.fin)).reduce((s, e) => s + e.montant, 0),
+    // « airtel » regroupe tout le Mobile Money : ancien transfert manuel et paiement intégré.
+    airtel: encaissements.filter((e) => estMobileMoney(e.mode) && dans(e.t, c.debut, c.fin)).reduce((s, e) => s + e.montant, 0),
+    especes: encaissements.filter((e) => !estMobileMoney(e.mode) && dans(e.t, c.debut, c.fin)).reduce((s, e) => s + e.montant, 0),
   }))
 
   // Paiements en attente de validation
@@ -306,4 +307,9 @@ export function calculerTableauDeBord(donnees: DonneesBrutes, periode: Periode, 
 export function estVide(t: TableauDeBord): boolean {
   const i = t.indicateurs
   return i.revenus.valeur + i.comptes.valeur + i.inscriptions.valeur + i.reservations.valeur + i.contacts.valeur === 0
+}
+
+/** Mobile Money : ancien transfert manuel (`airtel_money`) ou paiement intégré (`mobile_money`). */
+function estMobileMoney(mode: string | null | undefined): boolean {
+  return mode === 'airtel_money' || mode === 'mobile_money'
 }

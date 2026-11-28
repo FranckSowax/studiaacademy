@@ -12,8 +12,13 @@ import {
   paymentSummary,
   PROOF_BUCKET,
   PROOF_MAX_BYTES,
+  peutRelancerPaiement,
   proofContentType,
 } from '@/lib/formations/enrollment-payment'
+import { isEbillingConfigured } from '@/lib/ebilling/client'
+import { PAYMENT_RATE_LIMITS } from '@/lib/ebilling/fia-paiement'
+import { startTargetPayment } from '@/lib/ebilling/paiement-cible'
+import { guessMethod, toLocalMsisdn, type MobileMoneyMethod } from '@/lib/ebilling/rules'
 import { dateEvenement } from '@/lib/events/rules'
 
 export const dynamic = 'force-dynamic'
@@ -31,12 +36,14 @@ function refuse(error: string, status = 400) {
  * présentiel (multipart/form-data), avec ou sans compte.
  *
  * Champs : session_id, prenom, nom, phone, email?, et pour un événement
- * payant : method ('cash' | 'airtel_money'), reference?, proof (image,
- * obligatoire pour Airtel Money).
+ * payant : method ('cash' | 'mobile_money' | 'airtel_money'), et selon le
+ * mode : payer_phone? et operateur? (Mobile Money intégré), ou reference? et
+ * proof (ancien transfert avec capture d'écran).
  *
  * La place est retenue tout de suite (décompte atomique). Pour un événement
- * payant, la réservation reste « reserved » jusqu'à la validation du paiement
- * par un admin (/admin/evenements). Le montant vient de la base.
+ * payant, la réservation reste « reserved » jusqu'au paiement : confirmé
+ * automatiquement en Mobile Money intégré, validé par un admin sinon
+ * (/admin/evenements). Le montant vient de la base.
  */
 export async function POST(request: Request) {
   let form: FormData
@@ -54,6 +61,8 @@ export async function POST(request: Request) {
   const method = form.get('method')
   const reference = cleanReference(form.get('reference'))
   const proof = form.get('proof')
+  const payerPhone = String(form.get('payer_phone') ?? '')
+  const operateurBrut = form.get('operateur')
 
   if (!UUID_RE.test(sessionId)) return refuse('Événement introuvable.', 404)
   if (!prenom || !nom) return refuse('Nom et prénom requis.')
@@ -86,13 +95,54 @@ export async function POST(request: Request) {
   const payant = prix > 0
   if (payant && !isPaymentMethod(method)) return refuse('Choisissez un mode de paiement.')
 
+  // Paiement intégré : numéro à débiter (par défaut le WhatsApp) et opérateur.
+  let mobile: { msisdn: string; operateur: MobileMoneyMethod } | null = null
+  if (payant && method === 'mobile_money') {
+    if (!isEbillingConfigured()) {
+      return refuse('Le paiement Mobile Money n’est pas disponible pour le moment. Choisissez les espèces.', 503)
+    }
+    const msisdn = toLocalMsisdn(payerPhone.trim() || phone)
+    if (!msisdn) return refuse('Numéro Mobile Money invalide.')
+    const operateur =
+      operateurBrut === 'airtel_money' || operateurBrut === 'moov_money' ? operateurBrut : guessMethod(msisdn)
+    if (!operateur) return refuse('Choisissez votre opérateur Mobile Money.')
+    mobile = { msisdn, operateur }
+  }
+
+  /** Demande de paiement sur le téléphone, pour une réservation déjà enregistrée. */
+  const lancerPaiement = async (reservationId: string) => {
+    if (!mobile) return NextResponse.json({ success: true, payant })
+    if (!(await consumeRateLimit(`ebilling:push:${mobile.msisdn}`, PAYMENT_RATE_LIMITS.pushPerMsisdn))) {
+      return refuse('Trop de demandes de paiement sur ce numéro. Réessayez plus tard.', 429)
+    }
+    const paiement = await startTargetPayment({
+      cibleType: 'presentiel_reservation',
+      cibleId: reservationId,
+      montant: prix,
+      description: String(session.titre),
+      payerMsisdn: mobile.msisdn,
+      method: mobile.operateur,
+      payerLastName: nom,
+      payerFirstName: prenom,
+      payerEmail: emailBrut || null,
+    })
+    // La place reste retenue : la personne peut relancer le paiement.
+    if (!paiement.ok) return refuse(paiement.error, 502)
+    return NextResponse.json({ success: true, payant, paiementId: paiement.paiementId, paye: paiement.statut === 'paye' })
+  }
+
   // Une seule réservation active par numéro et par événement.
   const { data: existantes } = await admin
     .from('presentiel_reservations')
-    .select('id, status')
+    .select('id, status, payment_method')
     .eq('session_id', sessionId)
     .eq('phone', phone)
-  if ((existantes ?? []).some((r) => r.status !== 'cancelled')) {
+  const actives = (existantes ?? []).filter((r) => r.status !== 'cancelled')
+  // Une réservation Mobile Money restée sans paiement : on relance le paiement
+  // sur la même place au lieu de refuser ou d'en retenir une seconde.
+  const aRelancer = mobile ? actives.find((r) => peutRelancerPaiement(r.status as string, r.payment_method)) : undefined
+  if (aRelancer) return lancerPaiement(aRelancer.id as string)
+  if (actives.length > 0) {
     return refuse('Ce numéro a déjà une réservation pour cet événement.', 409)
   }
 
@@ -135,7 +185,7 @@ export async function POST(request: Request) {
         payment_proof_path: path,
       }
     : {}
-  const { error } = await admin.from('presentiel_reservations').insert({
+  const { data: saved, error } = await admin.from('presentiel_reservations').insert({
     session_id: sessionId,
     user_id: user?.id ?? null,
     prenom,
@@ -144,9 +194,9 @@ export async function POST(request: Request) {
     phone,
     status: 'reserved',
     ...paiement,
-  })
-  if (error) {
-    console.error('[evenements] réservation:', error.code)
+  }).select('id').single()
+  if (error || !saved) {
+    console.error('[evenements] réservation:', error?.code)
     await liberer()
     if (path) await admin.storage.from(PROOF_BUCKET).remove([path])
     return refuse('Réservation impossible pour le moment. Écrivez-nous sur WhatsApp.', 500)
@@ -165,5 +215,5 @@ export async function POST(request: Request) {
   revalidatePath('/formations/presentiel')
   revalidatePath('/admin/evenements')
   revalidatePath('/')
-  return NextResponse.json({ success: true, payant })
+  return lancerPaiement(saved.id as string)
 }
