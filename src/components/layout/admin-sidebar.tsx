@@ -18,8 +18,10 @@ import {
   MessageCircle,
   UserCog,
   GalleryHorizontalEnd,
+  Radio,
 } from 'lucide-react'
 import { InboxNavBadge } from '@/components/inbox/InboxNavBadge'
+import { OuvrirStudiaLiveButton } from '@/components/studia-live/OuvrirStudiaLiveButton'
 
 interface AdminSidebarProps extends React.HTMLAttributes<HTMLDivElement> {}
 
@@ -68,9 +70,14 @@ export function AdminSidebar({ className }: AdminSidebarProps) {
       icon: Inbox,
     },
     {
-      title: 'Présentiel',
-      href: '/admin/presentiel',
+      title: 'Événements',
+      href: '/admin/evenements',
       icon: MapPin,
+    },
+    {
+      title: 'Sessions Studia Live',
+      href: '/admin/studia-live',
+      icon: Radio,
     },
     {
       title: 'Entreprise',
@@ -101,6 +108,7 @@ export function AdminSidebar({ className }: AdminSidebarProps) {
           <h2 className="mb-2 px-4 text-lg font-semibold tracking-tight text-red-600">
             Administration
           </h2>
+          <OuvrirStudiaLiveButton className="mb-3 px-1" />
           <div className="space-y-1">
             {sidebarItems.map((item) => (
               <Button

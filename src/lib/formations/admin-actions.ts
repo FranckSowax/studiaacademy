@@ -3,6 +3,11 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { sendWhatsApp } from '@/lib/whatsapp'
+import { LIVE_CODE_FORMAT } from '@/lib/studia-live/lancement'
+import { resoudreVideoIntro } from '@/lib/formations/intro-video'
+import { estSecteurValide } from '@/lib/formations/secteur-link'
+import { canDecide, cleanMessage } from '@/lib/formations/enrollment-payment'
+import { lirePlacesMax } from '@/lib/formations/places'
 import type { LessonType } from '@/types/formation'
 
 async function assertAdmin() {
@@ -83,12 +88,153 @@ export async function saveFormation(input: {
   return { success: true, id: data.id }
 }
 
+/**
+ * Modifie une formation existante (écran d'administration). Seuls les
+ * champs fournis changent ; le slug et l'état de publication ne sont
+ * jamais touchés ici.
+ */
+export async function updateFormation(
+  id: string,
+  input: {
+    titre?: string
+    sous_titre?: string
+    description?: string
+    cover_image?: string
+    categorie?: string
+    niveau?: string
+    duree_estimee?: string
+    prix_fcfa?: number
+    objectifs?: string[]
+    prerequis?: string[]
+    formateur_nom?: string
+    formateur_bio?: string
+    /** Vidéo de présentation (YouTube, Vimeo, .mp4/.webm) ; chaîne vide pour la retirer. */
+    intro_video_url?: string
+    /** Secteur dont c'est la formation métier ; chaîne vide pour la détacher. */
+    secteur_slug?: string
+    /** Nombre maximal d'inscriptions ; null pour retirer la limite. */
+    places_max?: number | null
+  }
+): Promise<{ success: boolean; error?: string }> {
+  const { ok, supabase } = await assertAdmin()
+  if (!ok) return { success: false, error: 'Accès admin requis' }
+
+  const texte = (v: string, max: number) => v.trim().slice(0, max) || null
+  const liste = (v: string[]) => v.map((s) => s.trim().slice(0, 300)).filter(Boolean).slice(0, 30)
+  const maj: Record<string, unknown> = {}
+
+  if (input.titre !== undefined) {
+    const titre = input.titre.trim().slice(0, 160)
+    if (!titre) return { success: false, error: 'Le titre est obligatoire.' }
+    maj.titre = titre
+  }
+  if (input.prix_fcfa !== undefined) {
+    if (!Number.isInteger(input.prix_fcfa) || input.prix_fcfa < 0 || input.prix_fcfa > 100_000_000) {
+      return { success: false, error: 'Prix invalide : nombre entier positif attendu.' }
+    }
+    maj.prix_fcfa = input.prix_fcfa
+  }
+  if (input.cover_image !== undefined) {
+    const url = input.cover_image.trim()
+    if (url && !/^https:\/\/\S{1,1000}$/.test(url)) {
+      return { success: false, error: "Adresse d'image invalide : elle doit commencer par https://" }
+    }
+    maj.cover_image = url || null
+  }
+  if (input.intro_video_url !== undefined) {
+    const url = input.intro_video_url.trim()
+    if (url && !resoudreVideoIntro(url)) {
+      return {
+        success: false,
+        error: 'Vidéo non prise en charge : collez un lien YouTube, Vimeo, ou un fichier .mp4 / .webm en https://',
+      }
+    }
+    maj.intro_video_url = url || null
+  }
+  if (input.secteur_slug !== undefined) {
+    const secteur = input.secteur_slug.trim()
+    if (secteur && !estSecteurValide(secteur)) return { success: false, error: 'Secteur inconnu.' }
+    if (secteur) {
+      // WHY: une seule formation par secteur (index unique) — l'ancienne est détachée d'abord.
+      const { error: detachError } = await supabase
+        .from('formations')
+        .update({ secteur_slug: null })
+        .eq('secteur_slug', secteur)
+        .neq('id', id)
+      if (detachError) {
+        return {
+          success: false,
+          error: 'Rattachement au secteur impossible : la migration « formations_secteur » doit être appliquée.',
+        }
+      }
+    }
+    maj.secteur_slug = secteur || null
+  }
+  if (input.places_max !== undefined) {
+    const places = lirePlacesMax(input.places_max)
+    if (places === undefined) {
+      return { success: false, error: 'Nombre de places invalide : entier supérieur à 0, ou vide pour ne pas limiter.' }
+    }
+    maj.places_max = places
+  }
+  if (input.sous_titre !== undefined) maj.sous_titre = texte(input.sous_titre, 240)
+  if (input.description !== undefined) maj.description = texte(input.description, 10_000)
+  if (input.categorie !== undefined) maj.categorie = texte(input.categorie, 80)
+  if (input.niveau !== undefined) maj.niveau = texte(input.niveau, 60) ?? 'Tous niveaux'
+  if (input.duree_estimee !== undefined) maj.duree_estimee = texte(input.duree_estimee, 60)
+  if (input.formateur_nom !== undefined) maj.formateur_nom = texte(input.formateur_nom, 120)
+  if (input.formateur_bio !== undefined) maj.formateur_bio = texte(input.formateur_bio, 1000)
+  if (input.objectifs !== undefined) maj.objectifs = liste(input.objectifs)
+  if (input.prerequis !== undefined) maj.prerequis = liste(input.prerequis)
+
+  if (Object.keys(maj).length === 0) return { success: true }
+
+  const { data, error } = await supabase.from('formations').update(maj).eq('id', id).select('slug').maybeSingle()
+  if (error) {
+    return {
+      success: false,
+      error: /places_max/.test(error.message)
+        ? 'Limite de places impossible à enregistrer : la migration « formations_places_limitees » doit être appliquée.'
+        : error.message,
+    }
+  }
+  if (!data) return { success: false, error: 'Formation introuvable' }
+
+  revalidatePath('/admin/formations')
+  revalidatePath(`/admin/formations/${id}`)
+  revalidatePath('/formations/en-ligne')
+  revalidatePath(`/formations/en-ligne/${data.slug}`)
+  return { success: true }
+}
+
 export async function togglePublishFormation(id: string, publish: boolean) {
   const { ok, supabase } = await assertAdmin()
   if (!ok) return { success: false }
   await supabase.from('formations').update({ is_published: publish }).eq('id', id)
   revalidatePath('/admin/formations')
   revalidatePath('/formations/en-ligne')
+  return { success: true }
+}
+
+/**
+ * Relie (ou délie, code vide) une formation à son parcours Studia Live.
+ * Avec un code, les élèves la suivent sur Studia Live ; sans, sur le
+ * lecteur Academy.
+ */
+export async function setFormationLiveCode(
+  id: string,
+  liveCode: string
+): Promise<{ success: boolean; error?: string }> {
+  const { ok, supabase } = await assertAdmin()
+  if (!ok) return { success: false, error: 'Accès admin requis' }
+  const code = liveCode.trim().toLowerCase()
+  if (code && !LIVE_CODE_FORMAT.test(code)) {
+    return { success: false, error: 'Code invalide : 2 à 60 caractères, minuscules, chiffres et tirets.' }
+  }
+  const { error } = await supabase.from('formations').update({ live_code: code || null }).eq('id', id)
+  if (error) return { success: false, error: error.message }
+  revalidatePath('/admin/formations')
+  revalidatePath(`/admin/formations/${id}`)
   return { success: true }
 }
 
@@ -148,10 +294,20 @@ export async function deleteLesson(id: string, formationId: string) {
 
 // ── Validation des inscriptions ─────────────
 
+/**
+ * Valide ou refuse une demande d'inscription payante. La validation confirme
+ * le paiement (espèces encaissées ou capture Airtel Money vérifiée) et ouvre
+ * l'accès ; le refus garde un motif que l'élève voit sur la fiche.
+ * `notified` indique si le message WhatsApp est bien parti.
+ *
+ * @example
+ * await decideEnrollment(id, 'rejected', 'Montant reçu incomplet')
+ */
 export async function decideEnrollment(
   enrollmentId: string,
-  decision: 'active' | 'rejected'
-): Promise<{ success: boolean; error?: string }> {
+  decision: 'active' | 'rejected',
+  note?: string
+): Promise<{ success: boolean; error?: string; notified?: boolean }> {
   const { ok, supabase, user } = await assertAdmin()
   if (!ok || !user) return { success: false, error: 'Accès admin requis' }
 
@@ -159,36 +315,53 @@ export async function decideEnrollment(
     .from('formation_enrollments')
     .select('*, formations(titre, slug), profiles!formation_enrollments_user_id_fkey(full_name)')
     .eq('id', enrollmentId)
-    .single()
+    .maybeSingle()
+  if (!enr) return { success: false, error: 'Demande introuvable' }
+  if (!canDecide(enr.status, decision)) {
+    return { success: false, error: 'Cette demande a déjà été traitée. Actualisez la page.' }
+  }
 
-  const { error } = await supabase
+  const adminNote = decision === 'rejected' ? cleanMessage(note) : null
+  // WHY: le filtre sur le statut lu évite une double décision si deux admins
+  // cliquent en même temps (la seconde mise à jour ne touche aucune ligne).
+  const { data: updated, error } = await supabase
     .from('formation_enrollments')
     .update({
       status: decision,
       granted_at: decision === 'active' ? new Date().toISOString() : null,
       granted_by: user.id,
+      admin_note: adminNote,
     })
     .eq('id', enrollmentId)
+    .eq('status', enr.status)
+    .select('id')
   if (error) return { success: false, error: error.message }
+  if (!updated?.length) {
+    return { success: false, error: 'Cette demande a déjà été traitée. Actualisez la page.' }
+  }
 
-  // Notifier l'élève
-  if (enr?.phone) {
-    const baseUrl = process.env.NEXT_PUBLIC_APP_URL ?? 'https://studiaacademy-production.up.railway.app'
+  // Notifier l'élève (l'inscription reste décidée même si WhatsApp est indisponible)
+  let notified = false
+  const titre = enr.formations?.titre ?? ''
+  const slug = enr.formations?.slug ?? ''
+  if (enr.phone) {
+    const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.studia.academy').replace(/\/+$/, '')
     if (decision === 'active') {
-      await sendWhatsApp(
+      notified = await sendWhatsApp(
         enr.phone,
-        `🎉 Accès accordé !\nVotre formation *${enr.formations?.titre ?? ''}* est disponible.\n▶️ Commencez ici : ${baseUrl}/apprendre/${enr.formations?.slug ?? ''}\n— Studia Academy`
+        `🎉 Paiement confirmé, accès ouvert !\nVotre formation *${titre}* est disponible.\n▶️ Commencez ici : ${baseUrl}/formations/${slug}/suivre\n— Studia Academy`
       )
     } else {
-      await sendWhatsApp(
+      notified = await sendWhatsApp(
         enr.phone,
-        `Bonjour, concernant votre demande pour *${enr.formations?.titre ?? ''}*, contactez-nous pour finaliser votre inscription. — Studia Academy`
+        `Bonjour, votre inscription à *${titre}* n'a pas pu être validée.${adminNote ? `\nMotif : ${adminNote}` : ''}\nVous pouvez refaire votre demande ici : ${baseUrl}/formations/en-ligne/${slug}\n— Studia Academy`
       )
     }
   }
 
   revalidatePath('/admin/formations/inscriptions')
-  return { success: true }
+  if (slug) revalidatePath(`/formations/en-ligne/${slug}`)
+  return { success: true, notified }
 }
 
 // ── Sessions présentiel CRUD ────────────────

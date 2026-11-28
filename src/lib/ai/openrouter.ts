@@ -24,6 +24,8 @@ export interface OpenRouterResult {
   usage: { promptTokens: number; completionTokens: number } | null
   /** Coût exact de l'appel en crédits OpenRouter, null si absent de la réponse. */
   cost: number | null
+  /** Raison de fin renvoyée par le modèle (« stop », « length » si la réponse est coupée…), null si absente. */
+  finishReason: string | null
 }
 
 export class OpenRouterError extends Error {}
@@ -39,6 +41,12 @@ export async function openRouterChat(options: {
   messages: OpenRouterMessage[]
   temperature?: number
   maxTokens?: number
+  /** Demande au modèle un objet JSON (response_format json_object), s'il le prend en charge. */
+  jsonObject?: boolean
+  /** Raisonnement des modèles qui « réfléchissent » : effort réduit et raisonnement exclu de la réponse. */
+  reasoning?: { effort?: 'low' | 'medium' | 'high'; exclude?: boolean }
+  /** Délai d'attente ; 60 s par défaut. */
+  timeoutMs?: number
 }): Promise<OpenRouterResult> {
   const key = process.env.OPENROUTER_API_KEY
   if (!key) throw new OpenRouterError('OPENROUTER_API_KEY non configurée')
@@ -59,8 +67,10 @@ export async function openRouterChat(options: {
         messages: options.messages,
         temperature: options.temperature ?? 0.1,
         max_tokens: options.maxTokens ?? 700,
+        ...(options.jsonObject ? { response_format: { type: 'json_object' } } : {}),
+        ...(options.reasoning ? { reasoning: options.reasoning } : {}),
       }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(options.timeoutMs ?? TIMEOUT_MS),
     })
   } catch {
     throw new OpenRouterError('OpenRouter injoignable')
@@ -69,7 +79,7 @@ export async function openRouterChat(options: {
   if (!res.ok) throw new OpenRouterError(`OpenRouter a répondu ${res.status}`)
 
   const data = (await res.json().catch(() => null)) as {
-    choices?: { message?: { content?: unknown } }[]
+    choices?: { message?: { content?: unknown }; finish_reason?: unknown }[]
     usage?: { prompt_tokens?: unknown; completion_tokens?: unknown; cost?: unknown }
   } | null
   const content = typeof data?.choices?.[0]?.message?.content === 'string' ? data.choices[0].message.content : ''
@@ -79,5 +89,6 @@ export async function openRouterChat(options: {
       ? { promptTokens: u.prompt_tokens, completionTokens: u.completion_tokens }
       : null
   const cost = typeof u?.cost === 'number' && Number.isFinite(u.cost) ? u.cost : null
-  return { content, usage, cost }
+  const fin = data?.choices?.[0]?.finish_reason
+  return { content, usage, cost, finishReason: typeof fin === 'string' ? fin : null }
 }

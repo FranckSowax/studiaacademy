@@ -2,62 +2,13 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-import { createAdminClient } from '@/lib/supabase/admin'
-import { isValidPhone, normalizePhone } from '@/lib/whatsapp'
-import { consumeRateLimit, currentClientIp, RATE_LIMITS } from '@/lib/security/rate-limit'
-import { acknowledgeSiteRequest } from '@/lib/inbox/site-request'
+import { accesFormationAutorise } from '@/lib/formations/free-access'
+import { estErreurComplet, MESSAGE_COMPLET } from '@/lib/formations/places'
 
 // ── Côté élève ──────────────────────────────
 
-/**
- * L'élève demande l'accès à une formation en ligne.
- * Notifie l'équipe Studia via WhatsApp.
- */
-export async function requestEnrollment(input: {
-  formation_id: string
-  phone: string
-  message?: string
-}): Promise<{ success: boolean; error?: string }> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return { success: false, error: 'Connectez-vous pour demander l\'accès' }
-
-  const { data: formation } = await supabase
-    .from('formations')
-    .select('titre')
-    .eq('id', input.formation_id)
-    .single()
-
-  const { error } = await supabase.from('formation_enrollments').upsert(
-    {
-      formation_id: input.formation_id,
-      user_id: user.id,
-      phone: input.phone,
-      message: input.message ?? null,
-      status: 'pending',
-    },
-    { onConflict: 'formation_id,user_id' }
-  )
-  if (error) return { success: false, error: error.message }
-
-  // Accusé WhatsApp au client : la demande apparaît dans /messagerie
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('full_name')
-    .eq('id', user.id)
-    .single()
-  await acknowledgeSiteRequest(input.phone, {
-    kind: 'formation',
-    name: profile?.full_name,
-    title: formation?.titre,
-    details: input.message,
-  })
-
-  revalidatePath('/dashboard/formations')
-  return { success: true }
-}
+// L'inscription à une formation PAYANTE (mode de paiement, preuve Airtel Money)
+// passe par POST /api/formations/inscription : voir src/app/api/formations/inscription/route.ts.
 
 /**
  * Inscription immédiate à une formation gratuite (compte Studia suffisant).
@@ -80,6 +31,10 @@ export async function enrollFree(
     .single()
   if (!formation) return { success: false, error: 'Formation introuvable' }
   if ((formation.prix_fcfa ?? 0) > 0) return { success: false, error: 'Cette formation est payante' }
+  // Formations gratuites pas encore ouvertes au public : comptes autorisés uniquement.
+  if (!accesFormationAutorise(formation, user.email)) {
+    return { success: false, error: "Cette formation n'est pas encore ouverte aux inscriptions." }
+  }
 
   const { error } = await supabase.from('formation_enrollments').upsert(
     {
@@ -89,7 +44,7 @@ export async function enrollFree(
     },
     { onConflict: 'formation_id,user_id' }
   )
-  if (error) return { success: false, error: error.message }
+  if (error) return { success: false, error: estErreurComplet(error.message) ? MESSAGE_COMPLET : error.message }
 
   revalidatePath('/dashboard/formations')
   return { success: true }
@@ -170,71 +125,5 @@ export async function saveFinalQuizResult(input: {
   return { success: true }
 }
 
-/**
- * Réservation d'une place pour une session présentiel.
- * Fonctionne avec ou sans compte (user_id facultatif).
- */
-export async function reserveSession(input: {
-  session_id: string
-  prenom: string
-  nom: string
-  email?: string
-  phone: string
-}): Promise<{ success: boolean; error?: string }> {
-  const prenom = String(input.prenom ?? '').trim().slice(0, 60)
-  const nom = String(input.nom ?? '').trim().slice(0, 60)
-  const phone = normalizePhone(String(input.phone ?? ''))
-  if (!prenom || !nom) return { success: false, error: 'Nom et prénom requis' }
-  if (!isValidPhone(phone)) return { success: false, error: 'Numéro de téléphone invalide' }
-
-  if (!(await consumeRateLimit(`reserve:ip:${await currentClientIp()}`, RATE_LIMITS.reservationPerIp))) {
-    return { success: false, error: 'Trop de réservations. Réessayez plus tard.' }
-  }
-
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  // Réservation possible sans compte → client admin (RLS contournée côté serveur)
-  const admin = createAdminClient()
-
-  const { data: session } = await admin
-    .from('presentiel_sessions')
-    .select('titre, date_debut, lieu')
-    .eq('id', input.session_id)
-    .single()
-  if (!session) return { success: false, error: 'Session introuvable' }
-
-  // WHY: décrément atomique — deux réservations simultanées ne peuvent pas
-  // dépasser places_total.
-  const { data: seatOk, error: seatError } = await admin.rpc('reserve_presentiel_seat', {
-    p_session_id: input.session_id,
-  })
-  if (seatError) return { success: false, error: 'Réservation indisponible' }
-  if (seatOk !== true) return { success: false, error: 'Session complète' }
-
-  const { error } = await admin.from('presentiel_reservations').insert({
-    session_id: input.session_id,
-    user_id: user?.id ?? null,
-    prenom,
-    nom,
-    email: input.email ? String(input.email).slice(0, 200) : null,
-    phone,
-    status: 'reserved',
-  })
-  if (error) {
-    await admin.rpc('release_presentiel_seat', { p_session_id: input.session_id })
-    return { success: false, error: 'Réservation impossible' }
-  }
-
-  // Confirmation WhatsApp à l'élève : la réservation apparaît dans /messagerie
-  const date = new Date(session.date_debut).toLocaleDateString('fr-FR', { dateStyle: 'long' })
-  await acknowledgeSiteRequest(phone, {
-    kind: 'presentiel',
-    name: `${prenom} ${nom}`,
-    title: `${session.titre} — ${date}, ${session.lieu ?? 'Libreville'}`,
-  })
-
-  revalidatePath('/formations/presentiel')
-  return { success: true }
-}
+// La réservation d'un événement en présentiel (payant ou non) passe par
+// POST /api/evenements/inscription : voir src/app/api/evenements/inscription/route.ts.

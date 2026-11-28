@@ -28,7 +28,7 @@ describe('openRouterChat', () => {
     expect(url).toBe('https://openrouter.ai/api/v1/chat/completions')
     expect(init.headers.Authorization).toBe('Bearer test-key')
     expect(JSON.parse(init.body).model).toBe('fournisseur/modele')
-    expect(r).toEqual({ content: '{"intent_score":80}', usage: { promptTokens: 900, completionTokens: 120 }, cost: 0.00042 })
+    expect(r).toEqual({ content: '{"intent_score":80}', usage: { promptTokens: 900, completionTokens: 120 }, cost: 0.00042, finishReason: null })
   })
 
   it('coût absent → null (jamais 0)', async () => {

@@ -9,9 +9,18 @@ import { createClient } from '@/lib/supabase/server'
 import { formatNumber } from '@/lib/utils'
 import {
   ArrowLeft, CheckCircle, Clock, BarChart, PlayCircle, Lock, FileText,
-  Video, Award, Target,
+  Video, Award, Target, MousePointerClick, Trophy, Flame, LineChart,
 } from 'lucide-react'
+import { codeLiveActif } from '@/lib/studia-live/lancement'
 import { EnrollCTA } from '@/components/formations/EnrollCTA'
+import { accesFormationAutorise } from '@/lib/formations/free-access'
+import { FormationIntroVideo } from '@/components/formations/FormationIntroVideo'
+import { UpgradeMetierSticker } from '@/components/formations/UpgradeMetierSticker'
+import { estFormationMetier } from '@/lib/formations/secteur-link'
+import { getAppConfig } from '@/lib/config/app-config'
+import { PlacesLimiteesBandeau } from '@/components/formations/PlacesLimiteesBandeau'
+import { detailPlaces, etatPlaces } from '@/lib/formations/places'
+import { getPlacesFormations } from '@/lib/formations/places-data'
 import type { Formation, FormationLesson, FormationEnrollment } from '@/types/formation'
 
 export default async function FormationDetailPage({
@@ -53,16 +62,53 @@ export default async function FormationDetailPage({
     enrollment = data as FormationEnrollment | null
   }
 
+  // Formation suivie sur Studia Live : son contenu n'est pas fait de
+  // leçons Academy, la fiche ne doit donc ni les compter ni les lister.
+  const surLive = codeLiveActif(f) !== null
+  const deroulement = [
+    { icon: MousePointerClick, titre: 'Des exercices pratiques', texte: 'Vous apprenez en faisant, un exercice interactif après l’autre.' },
+    { icon: Trophy, titre: 'Des points et des niveaux', texte: 'Chaque exercice réussi rapporte des points et vous fait monter de niveau.' },
+    { icon: Flame, titre: 'Une série de jours', texte: 'Revenez chaque jour pour garder votre série et ancrer les acquis.' },
+    { icon: LineChart, titre: 'Votre avancement suivi', texte: 'Points, niveau et exercices réussis s’affichent dans votre tableau de bord Studia Academy.' },
+  ]
+
+  // Formation à places limitées : bandeau sur la couverture et blocage quand c'est complet.
+  const placesFormation = (await getPlacesFormations(supabase))[f.id]
+  const places = etatPlaces(placesFormation?.max, placesFormation?.prises)
+
+  // Numéro Airtel Money affiché dans le parcours de paiement (NEXT_PUBLIC_AIRTEL_MONEY).
+  const airtelNumber =
+    getAppConfig().payment.methods.find((m) => m.id === 'airtel_money')?.merchantNumber ?? null
+
   const totalMin = lessons.reduce((s, l) => s + (l.duree_minutes || 0), 0)
   const lessonIcon = (t: string) =>
     t === 'video' ? Video : t === 'pdf' ? FileText : t === 'quiz' ? Target : FileText
 
+  // Rendue à deux endroits selon la largeur d'écran (sous la carte / en fin de fiche).
+  const formateur = f.formateur_nom ? (
+    <div className="bg-white rounded-2xl border border-[#f0ebe3] p-6">
+      <h2 className="text-lg font-bold font-heading text-gray-900 mb-4">Votre formateur</h2>
+      <div className="flex items-center gap-3 mb-3">
+        <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#e97e42] to-[#d56a2e] flex items-center justify-center text-white text-lg font-bold">
+          {f.formateur_nom[0]}
+        </div>
+        <p className="font-semibold text-gray-800">{f.formateur_nom}</p>
+      </div>
+      {f.formateur_bio && <p className="text-sm text-gray-500 leading-relaxed">{f.formateur_bio}</p>}
+    </div>
+  ) : null
+
   return (
     <div className="relative flex min-h-screen flex-col">
       <Header />
-      <main className="flex-1 pt-24">
-        {/* Hero */}
-        <section className="bg-gradient-to-b from-[#fff7ed] to-white py-10">
+      <main className="relative flex-1 pt-24">
+        {/* Fond dégradé du haut de page (décoratif) */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-gradient-to-b from-[#fff7ed] to-white" />
+
+        {/* WHY: une seule grille pour toute la fiche. La carte d'inscription, plus
+            haute que le titre, occupe la colonne de droite sur deux rangées : le
+            contenu (vidéo, description…) remonte ainsi juste sous le titre. */}
+        <div className="relative py-10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <Link href="/formations/en-ligne" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-[#e97e42] mb-6">
               <ArrowLeft className="w-4 h-4" />
@@ -78,16 +124,17 @@ export default async function FormationDetailPage({
                 <h1 className="text-3xl md:text-4xl font-extrabold font-heading text-gray-900 mb-3">{f.titre}</h1>
                 {f.sous_titre && <p className="text-lg text-gray-600 mb-4">{f.sous_titre}</p>}
                 <div className="flex flex-wrap items-center gap-4 text-sm text-gray-500">
-                  <span className="inline-flex items-center gap-1.5"><Clock className="w-4 h-4 text-[#e97e42]" />{f.duree_estimee || `${totalMin} min`}</span>
+                  <span className="inline-flex items-center gap-1.5"><Clock className="w-4 h-4 text-[#e97e42]" />{f.duree_estimee || (surLive ? 'À votre rythme' : `${totalMin} min`)}</span>
                   <span className="inline-flex items-center gap-1.5"><BarChart className="w-4 h-4 text-[#e97e42]" />{f.niveau}</span>
-                  <span className="inline-flex items-center gap-1.5"><PlayCircle className="w-4 h-4 text-[#e97e42]" />{lessons.length} leçons</span>
+                  <span className="inline-flex items-center gap-1.5"><PlayCircle className="w-4 h-4 text-[#e97e42]" />{surLive ? 'Exercices interactifs' : `${lessons.length} leçons`}</span>
                   <span className="inline-flex items-center gap-1.5"><Award className="w-4 h-4 text-[#e97e42]" />Certificat</span>
                 </div>
               </div>
 
               {/* Carte CTA */}
               <div className="lg:row-span-2">
-                <div className="bg-white rounded-3xl border border-[#f0ebe3] shadow-lg overflow-hidden sticky top-24">
+                <div className="lg:sticky lg:top-24">
+                <div className="bg-white rounded-3xl border border-[#f0ebe3] shadow-lg overflow-hidden">
                   <div className="relative h-44 w-full bg-[#fbf8f3]">
                     {f.cover_image ? (
                       <Image src={f.cover_image} alt={f.titre} fill sizes="400px" className="object-cover" />
@@ -96,17 +143,28 @@ export default async function FormationDetailPage({
                         <PlayCircle className="w-12 h-12 text-[#e97e42]" />
                       </div>
                     )}
+                    {estFormationMetier(f) && <UpgradeMetierSticker className="absolute left-3 top-3" />}
+                    <PlacesLimiteesBandeau etat={places} />
                   </div>
                   <div className="p-6">
                     <div className="text-3xl font-extrabold font-heading text-gray-900 mb-4">
                       {f.prix_fcfa > 0 ? <>{formatNumber(f.prix_fcfa)} <span className="text-base font-medium text-gray-400">FCFA</span></> : 'Gratuit'}
                     </div>
+                    {places && (
+                      <p className={`mb-3 text-sm font-semibold ${places.complet ? 'text-gray-700' : 'text-[#c2410c]'}`}>{detailPlaces(places)}</p>
+                    )}
                     <EnrollCTA
                       formationId={f.id}
                       formationSlug={f.slug}
                       isLoggedIn={!!user}
                       enrollmentStatus={enrollment?.status ?? null}
                       isFree={(f.prix_fcfa ?? 0) === 0}
+                      accessClosed={!accesFormationAutorise(f, user?.email)}
+                      prixFcfa={f.prix_fcfa ?? 0}
+                      paymentMethod={enrollment?.payment_method ?? null}
+                      adminNote={enrollment?.admin_note ?? null}
+                      airtelNumber={airtelNumber}
+                      complet={places?.complet ?? false}
                     />
                     <ul className="mt-5 space-y-2">
                       {['Accès à vie au contenu', 'Supports téléchargeables', 'Certificat de réussite', 'Support par l\'équipe'].map((b) => (
@@ -117,13 +175,15 @@ export default async function FormationDetailPage({
                     </ul>
                   </div>
                 </div>
+                {/* Formateur : sous la carte sur grand écran */}
+                {formateur && <div className="mt-6 hidden lg:block">{formateur}</div>}
+                </div>
               </div>
-            </div>
-          </div>
-        </section>
 
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 grid grid-cols-1 lg:grid-cols-3 gap-8">
           <div className="lg:col-span-2 space-y-8">
+            {/* Vidéo de présentation (si renseignée dans l'admin) */}
+            <FormationIntroVideo url={f.intro_video_url} titre={f.titre} />
+
             {/* Description */}
             {f.description && (
               <div>
@@ -146,7 +206,28 @@ export default async function FormationDetailPage({
               </div>
             )}
 
+            {/* Déroulement (formation suivie sur Studia Live) */}
+            {surLive && (
+              <div>
+                <h2 className="text-xl font-bold font-heading text-gray-900 mb-4">Comment se déroule la formation</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {deroulement.map((d) => (
+                    <div key={d.titre} className="flex items-start gap-3 rounded-2xl border border-[#f0ebe3] bg-white p-4">
+                      <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-[#fff7ed]">
+                        <d.icon className="w-4 h-4 text-[#e97e42]" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900">{d.titre}</p>
+                        <p className="mt-0.5 text-sm text-gray-600">{d.texte}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Curriculum */}
+            {!surLive && (
             <div>
               <h2 className="text-xl font-bold font-heading text-gray-900 mb-4">Programme · {lessons.length} leçons</h2>
               <div className="border border-[#f0ebe3] rounded-2xl overflow-hidden divide-y divide-[#f0ebe3]">
@@ -171,22 +252,12 @@ export default async function FormationDetailPage({
                 )}
               </div>
             </div>
-          </div>
-
-          {/* Formateur */}
-          <div>
-            {f.formateur_nom && (
-              <div className="bg-white rounded-2xl border border-[#f0ebe3] p-6">
-                <h2 className="text-lg font-bold font-heading text-gray-900 mb-4">Votre formateur</h2>
-                <div className="flex items-center gap-3 mb-3">
-                  <div className="w-12 h-12 rounded-full bg-gradient-to-br from-[#e97e42] to-[#d56a2e] flex items-center justify-center text-white text-lg font-bold">
-                    {f.formateur_nom[0]}
-                  </div>
-                  <p className="font-semibold text-gray-800">{f.formateur_nom}</p>
-                </div>
-                {f.formateur_bio && <p className="text-sm text-gray-500 leading-relaxed">{f.formateur_bio}</p>}
-              </div>
             )}
+
+            {/* Formateur : en fin de fiche sur mobile */}
+            {formateur && <div className="lg:hidden">{formateur}</div>}
+          </div>
+            </div>
           </div>
         </div>
       </main>

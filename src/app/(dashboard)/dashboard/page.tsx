@@ -6,6 +6,9 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuthContext } from '@/contexts/AuthContext'
 import { DashboardFormations } from '@/components/dashboard/DashboardFormations'
+import { DashboardLiveSessions } from '@/components/dashboard/DashboardLiveSessions'
+import { DashboardLiveProgressions } from '@/components/dashboard/DashboardLiveProgressions'
+import { LienEspaceFormateur } from '@/components/dashboard/LienEspaceFormateur'
 import { getUserStudiaStats, type UserStudiaStats } from '@/lib/dashboard/stats'
 import {
   Clock,
@@ -92,6 +95,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-4 sm:space-y-6">
+      <LienEspaceFormateur />
       {/* Quick Links - Horizontal scroll on mobile */}
       <div className="flex gap-2 sm:gap-3 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-hide">
         {quickLinks.map((link) => {
@@ -193,6 +197,12 @@ export default function DashboardPage() {
         <div className="lg:col-span-2 space-y-4 sm:space-y-6 order-1 lg:order-2">
           {/* Mes formations — covers en cours ou suggestions */}
           <DashboardFormations />
+
+          {/* Sessions présentielles Studia Live reliées au compte */}
+          <DashboardLiveSessions />
+
+          {/* Formations en ligne Studia Live : progression par formation */}
+          <DashboardLiveProgressions />
 
           {/* Bottom Row - Study Progress & AI Assistant */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">

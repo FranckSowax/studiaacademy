@@ -23,15 +23,20 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { FAQSection } from '@/components/sections/FAQSection'
-import { SecteursSection } from '@/components/sections/SecteursSection'
+import { MetiersIASection } from '@/components/sections/MetiersIASection'
+import { getFormationsParSecteur } from '@/lib/formations/secteur-formations'
+import { horsCollectionMetier } from '@/lib/formations/secteur-link'
 import { CourseCatalog, type CatalogFormation } from '@/components/home/CourseCatalog'
+import { getPlacesFormations } from '@/lib/formations/places-data'
 import { HomeHeroSlider } from '@/components/home/HomeHeroSlider'
+import { StudiaLiveSection } from '@/components/home/StudiaLiveSection'
 import { createClient } from '@/lib/supabase/server'
 import { formationsIA, WHATSAPP_NUMBER } from '@/lib/formations-ia'
 import { getSessionsBySlug } from '@/lib/formations-ia-data'
+import { COLONNES_REGLAGES, estAfficheAccueil, normaliserReglages } from '@/lib/home/event-settings'
 import { MAX_HOME_SLIDES, type HomeSlide } from '@/lib/home/slides'
-import { modules } from '@/lib/modules'
 import { formatNumber } from '@/lib/utils'
+import { EVENT_TYPE_LABELS, lienEvenement, typeEvenement } from '@/lib/events/rules'
 import type { PresentielSession } from '@/types/formation'
 
 // ─── Types & helpers ─────────────────────────────────────────────────
@@ -49,7 +54,8 @@ interface HomeEvent {
 }
 
 const TZ = 'Africa/Libreville'
-const MAX_EVENTS = 5
+// Lus en base avant le tri « affiché sur l'accueil » ; le nombre affiché vient des réglages.
+const MAX_SESSIONS_LUES = 50
 
 /** Borne basse de l'agenda : une session commencée depuis moins de 24 h reste affichée. */
 const sinceYesterdayIso = () => new Date(Date.now() - 86400000).toISOString()
@@ -237,7 +243,7 @@ function EventRow({ event }: { event: HomeEvent }) {
 export default async function HomePage() {
   const supabase = await createClient()
 
-  const [slidesRes, formationsRes, sessionsRes, fiaSessions] = await Promise.all([
+  const [slidesRes, formationsRes, sessionsRes, fiaSessions, reglagesRes] = await Promise.all([
     supabase
       .from('home_slides')
       .select('id, ordre, titre, sous_titre, texte, cta_label, cta_href, image_url, is_active')
@@ -257,14 +263,22 @@ export default async function HomePage() {
       .eq('is_published', true)
       .gte('date_debut', sinceYesterdayIso())
       .order('date_debut', { ascending: true })
-      .limit(MAX_EVENTS),
+      .limit(MAX_SESSIONS_LUES),
     getSessionsBySlug(),
+    supabase.from('home_settings').select(COLONNES_REGLAGES).maybeSingle(),
   ])
+
+  // Réglages de /admin/accueil ; valeurs par défaut si la table n'existe pas encore.
+  const reglages = normaliserReglages(reglagesRes.data)
 
   // Table absente ou vide → hero par défaut (recherche) plutôt qu'une page cassée.
   const slides = (slidesRes.data ?? []) as HomeSlide[]
-  const formations = (formationsRes.data ?? []) as CatalogFormation[]
-  const sessions = (sessionsRes.data ?? []) as PresentielSession[]
+  // La collection « Upgrade Métier » ne se montre que dans sa section, pas dans le catalogue.
+  const formations = horsCollectionMetier(
+    (formationsRes.data ?? []) as CatalogFormation[],
+    await getFormationsParSecteur(),
+  )
+  const sessions = ((sessionsRes.data ?? []) as PresentielSession[]).filter((s) => estAfficheAccueil(s))
   const featured = formations[0]
   const popularCategories = [...new Set(formations.map((f) => f.categorie).filter(Boolean) as string[])].slice(0, 4)
 
@@ -276,13 +290,13 @@ export default async function HomePage() {
     date: new Date(s.date_debut),
     showTime: true,
     titre: s.titre,
-    tag: s.categorie ?? 'Session en salle',
+    tag: EVENT_TYPE_LABELS[typeEvenement(s)],
     lieu: s.lieu || s.ville,
     placesLeft: s.places_total - s.places_reservees,
     prixLabel: prixLabel(s.prix_fcfa),
-    href: '/formations/presentiel',
+    href: lienEvenement(s.id),
   }))
-  for (const f of formationsIA) {
+  for (const f of reglages.journeesIa ? formationsIA : []) {
     // Le repli statique (base injoignable) peut contenir des dates passées : on les écarte.
     const list = (fiaSessions[f.slug] ?? []).filter((s) => s.date >= todayIso)
     if (list[0]) nextFiaDate[f.slug] = new Date(list[0].date)
@@ -301,7 +315,7 @@ export default async function HomePage() {
     }
   }
   events.sort((a, b) => a.date.getTime() - b.date.getTime())
-  const agenda = events.slice(0, MAX_EVENTS)
+  const agenda = events.slice(0, reglages.max)
   const nextEvent = agenda[0]
 
   const pillars = [
@@ -500,6 +514,9 @@ export default async function HomePage() {
         </div>
       </section>
 
+      {/* ─── STUDIA LIVE : la pédagogie interactive ────────────────── */}
+      <StudiaLiveSection />
+
       {/* ─── PARTENAIRES ───────────────────────────────────────────── */}
       <section className="w-full py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -546,26 +563,29 @@ export default async function HomePage() {
               </Link>
             </div>
           ) : (
-            <CourseCatalog formations={formations} />
+            <CourseCatalog formations={formations} places={await getPlacesFormations(supabase)} />
           )}
         </div>
       </section>
+
+      {/* ─── COLLECTION UPGRADE MÉTIER : une formation par métier ──── */}
+      <MetiersIASection />
 
       {/* ─── 2 · ÉVÉNEMENTS EN PRÉSENTIEL ──────────────────────────── */}
       <section id="evenements" className="w-full scroll-mt-20 py-20 md:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <SectionHeader
-            eyebrow="02 · Événements en présentiel"
+            eyebrow="02 · Agenda Studia Academy"
             title={
               <>
                 Rendez-vous <span className="text-[#e97e42]">en salle</span>, à Libreville
               </>
             }
-            description="Journées de formation 100 % pratiques et ateliers Studia Academy, en petit groupe avec un formateur."
-            action={{ href: '/formations/presentiel', label: 'Tout le planning' }}
+            description="Formations en présentiel, masterclass, présentations et événements : réservez votre place en ligne, les places sont limitées."
+            action={{ href: '/formations/presentiel', label: 'Tout l’agenda' }}
           />
 
-          <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
+          <div className={`grid gap-8 ${reglages.journeesIa ? 'lg:grid-cols-[1.1fr_0.9fr]' : ''}`}>
             {/* Agenda */}
             <div>
               <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-gray-500">
@@ -588,7 +608,8 @@ export default async function HomePage() {
               )}
             </div>
 
-            {/* Programmes des journées IA */}
+            {/* Programmes des journées IA (masquables depuis /admin/accueil) */}
+            {reglages.journeesIa && (
             <div>
               <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-gray-500">
                 <Users className="h-4 w-4 text-[#e97e42]" />
@@ -637,6 +658,7 @@ export default async function HomePage() {
                 <ArrowRight className="ml-3 h-5 w-5 flex-shrink-0 text-[#e97e42]" />
               </Link>
             </div>
+            )}
           </div>
         </div>
       </section>
@@ -764,9 +786,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ─── SECTEURS D'ACTIVITÉ ───────────────────────────────────── */}
-      <SecteursSection />
-
       {/* ─── TÉMOIGNAGES ───────────────────────────────────────────── */}
       <section className="w-full bg-white py-20 md:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -798,36 +817,6 @@ export default async function HomePage() {
                 </figcaption>
               </figure>
             ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ─── AUSSI CHEZ STUDIA (outils IA + accompagnements) ───────── */}
-      <section id="modules" className="w-full scroll-mt-20 py-14">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-6 rounded-3xl border border-[#ece4d8] bg-white p-6 md:p-8 lg:flex-row lg:items-center lg:gap-10">
-            <div className="lg:w-72 lg:flex-shrink-0">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#a84d16]">Aussi chez Studia</p>
-              <h2 className="mt-1 font-heading text-xl font-extrabold text-gray-900">Outils IA & accompagnements</h2>
-              <Link
-                href="/outils"
-                className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-[#a84d16] hover:underline"
-              >
-                <Sparkles className="h-4 w-4" />
-                Découvrir les outils IA
-              </Link>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {modules.map((m) => (
-                <Link
-                  key={m.slug}
-                  href={`/modules/${m.slug}`}
-                  className="rounded-full border border-[#ece4d8] bg-[#fbf8f3] px-4 py-2 text-sm font-medium text-gray-700 transition-colors hover:border-[#e97e42] hover:text-[#a84d16]"
-                >
-                  {m.titre}
-                </Link>
-              ))}
-            </div>
           </div>
         </div>
       </section>

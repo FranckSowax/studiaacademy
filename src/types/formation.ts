@@ -26,6 +26,14 @@ export interface Formation {
   ordre: number
   final_quiz: LessonQuizQuestion[]
   final_quiz_generated_at: string | null
+  /** Code de la formation sur Studia Live ; null → lecteur Academy. */
+  live_code: string | null
+  /** Vidéo de présentation de la fiche publique (YouTube, Vimeo, .mp4) ; absente tant que la migration n'est pas appliquée. */
+  intro_video_url?: string | null
+  /** Secteur dont c'est la formation métier (slug de `SECTEURS`) ; absent tant que la migration n'est pas appliquée. */
+  secteur_slug?: string | null
+  /** Nombre maximal d'inscriptions ; null ou absent = illimité (migration formations_places_limitees). */
+  places_max?: number | null
   created_at: string
   updated_at: string
 }
@@ -75,6 +83,14 @@ export interface FormationEnrollment {
   granted_at: string | null
   granted_by: string | null
   completed_at: string | null
+  /** Paiement (absents tant que la migration enrollment_payments n'est pas appliquée). */
+  payment_method?: 'cash' | 'airtel_money' | null
+  payment_amount_fcfa?: number | null
+  payment_reference?: string | null
+  /** Chemin dans le bucket privé `payment-proofs`. */
+  payment_proof_path?: string | null
+  /** Motif laissé par l'admin lors d'un refus. */
+  admin_note?: string | null
 }
 
 export interface PresentielSession {
@@ -89,9 +105,17 @@ export interface PresentielSession {
   ville: string
   places_total: number
   places_reservees: number
+  /** Affiché dans l'agenda de la page d'accueil ; absent tant que la migration n'est pas appliquée (= affiché). */
+  afficher_accueil?: boolean
   prix_fcfa: number
   formateur_nom: string | null
   is_published: boolean
+  /** formation | masterclass | presentation | evenement ; absent avant la migration events_types_payments. */
+  type?: string | null
+  /** Formation en ligne dont l'événement est la version en présentiel. */
+  formation_id?: string | null
+  /** Identifiant commun aux dates d'un événement récurrent. */
+  serie_id?: string | null
   created_at: string
 }
 
@@ -104,5 +128,11 @@ export interface PresentielReservation {
   email: string | null
   phone: string
   status: ReservationStatus
+  /** Paiement (absents avant la migration events_types_payments). */
+  payment_method?: 'cash' | 'airtel_money' | null
+  payment_amount_fcfa?: number | null
+  payment_reference?: string | null
+  payment_proof_path?: string | null
+  admin_note?: string | null
   created_at: string
 }
