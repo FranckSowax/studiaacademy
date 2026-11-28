@@ -16,6 +16,8 @@ import {
   FlaskConical,
   Building2,
   MessageCircle,
+  UserCog,
+  GalleryHorizontalEnd,
 } from 'lucide-react'
 import { InboxNavBadge } from '@/components/inbox/InboxNavBadge'
 
@@ -31,6 +33,11 @@ export function AdminSidebar({ className }: AdminSidebarProps) {
       icon: LayoutDashboard,
     },
     {
+      title: 'Page d\'accueil',
+      href: '/admin/accueil',
+      icon: GalleryHorizontalEnd,
+    },
+    {
       title: 'Utilisateurs',
       href: '/admin/users',
       icon: Users,
@@ -44,6 +51,11 @@ export function AdminSidebar({ className }: AdminSidebarProps) {
       title: 'Messagerie',
       href: '/messagerie',
       icon: MessageCircle,
+    },
+    {
+      title: 'Collaborateurs',
+      href: '/admin/collaborateurs',
+      icon: UserCog,
     },
     {
       title: 'Formations en ligne',
