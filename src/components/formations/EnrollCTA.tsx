@@ -17,6 +17,10 @@ import {
   PROOF_MAX_BYTES,
   type PaymentMethod,
 } from '@/lib/formations/enrollment-payment'
+import { AttentePaiementMobile } from '@/components/paiement/AttentePaiementMobile'
+import {
+  ChampsMobileMoney, MOBILE_MONEY_INITIAL, operateurEffectif, type MobileMoneyValue,
+} from '@/components/paiement/ChampsMobileMoney'
 import { afficherNumeroWhatsApp, WHATSAPP_NUMBER } from '@/lib/formations-ia'
 import type { EnrollmentStatus } from '@/types/formation'
 
@@ -38,6 +42,11 @@ interface Props {
   airtelNumber?: string | null
   /** Vrai si la formation est à places limitées et n'en a plus. */
   complet?: boolean
+  /**
+   * Vrai si le paiement Mobile Money intégré est disponible : il remplace alors
+   * le transfert Airtel Money avec capture d'écran.
+   */
+  paiementIntegre?: boolean
 }
 
 const BOUTON = 'w-full bg-gradient-to-r from-[#e97e42] to-[#d56a2e] text-white rounded-xl'
@@ -54,13 +63,16 @@ export function EnrollCTA({
   adminNote = null,
   airtelNumber = null,
   complet = false,
+  paiementIntegre = false,
 }: Props) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<PaymentMethod | null>(null)
-  const [method, setMethod] = useState<PaymentMethod>('airtel_money')
+  const [method, setMethod] = useState<PaymentMethod>(paiementIntegre ? 'mobile_money' : 'airtel_money')
+  const [mobile, setMobile] = useState<MobileMoneyValue>(MOBILE_MONEY_INITIAL)
+  const [paiementId, setPaiementId] = useState<string | null>(null)
   const [form, setForm] = useState({ phone: '', reference: '', message: '' })
   const [proof, setProof] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -156,8 +168,26 @@ export function EnrollCTA({
   const prix = `${formatNumber(prixFcfa)} FCFA`
   const pendingMethod = sent ?? (enrollmentStatus === 'pending' ? paymentMethod : null)
 
+  // Demande de paiement envoyée sur le téléphone : on attend sa confirmation.
+  if (paiementId) {
+    return (
+      <AttentePaiementMobile
+        paiementId={paiementId}
+        messagePaye="Votre accès est ouvert. Vous recevez aussi un message WhatsApp."
+        onPaid={() => router.refresh()}
+        onRetry={() => {
+          setPaiementId(null)
+          setOpen(true)
+        }}
+      />
+    )
+  }
+
+  // Demande Mobile Money restée sans paiement : le formulaire reste accessible.
+  const aRelancer = !sent && enrollmentStatus === 'pending' && paymentMethod === 'mobile_money'
+
   // Demande en attente de validation par l'équipe
-  if (sent || enrollmentStatus === 'pending') {
+  if ((sent || enrollmentStatus === 'pending') && !aRelancer) {
     return (
       <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-center">
         <Clock className="w-6 h-6 text-amber-500 mx-auto mb-2" />
@@ -211,15 +241,31 @@ export function EnrollCTA({
     </div>
   )
 
+  const nonFinalise = aRelancer && (
+    <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-left">
+      <p className="flex items-center gap-1.5 text-sm font-semibold text-amber-800">
+        <Clock className="h-4 w-4" />
+        Paiement non finalisé
+      </p>
+      <p className="mt-1 text-xs text-amber-700">
+        Votre inscription est enregistrée mais nous n’avons pas encore reçu votre paiement. Vous pouvez renvoyer la
+        demande sur votre téléphone ou choisir les espèces.
+      </p>
+    </div>
+  )
+
   if (!open) {
     return (
       <div className="space-y-3">
         {refused}
+        {nonFinalise}
         <Button onClick={() => setOpen(true)} className={cn(BOUTON, 'py-6 text-base font-semibold')}>
-          {enrollmentStatus === 'rejected' ? 'Refaire ma demande' : 'S’inscrire'}
+          {aRelancer ? 'Payer maintenant' : enrollmentStatus === 'rejected' ? 'Refaire ma demande' : 'S’inscrire'}
           <ArrowRight className="w-4 h-4 ml-2" />
         </Button>
-        <p className="text-center text-xs text-gray-500">Paiement par Airtel Money ou en espèces sur place</p>
+        <p className="text-center text-xs text-gray-500">
+          Paiement par {paiementIntegre ? 'Mobile Money (Airtel ou Moov)' : 'Airtel Money'} ou en espèces sur place
+        </p>
       </div>
     )
   }
@@ -249,13 +295,21 @@ export function EnrollCTA({
       if (form.reference) body.set('reference', form.reference)
       if (proof) body.set('proof', proof)
     }
+    if (method === 'mobile_money') {
+      if (mobile.payerPhone.trim()) body.set('payer_phone', mobile.payerPhone)
+      body.set('operateur', operateurEffectif(mobile, form.phone))
+    }
 
     setLoading(true)
     try {
       const res = await fetch('/api/formations/inscription', { method: 'POST', body })
-      const data = (await res.json().catch(() => null)) as { success?: boolean; error?: string } | null
+      const data = (await res.json().catch(() => null)) as
+        | { success?: boolean; error?: string; paiementId?: string; paye?: boolean }
+        | null
       if (res.ok && data?.success) {
-        setSent(method)
+        // Mobile Money : on attend la confirmation, sauf si elle est déjà là.
+        if (method === 'mobile_money' && data.paiementId && !data.paye) setPaiementId(data.paiementId)
+        else if (method !== 'mobile_money') setSent(method)
         router.refresh()
       } else {
         setError(data?.error || 'Inscription impossible pour le moment. Réessayez.')
@@ -268,13 +322,14 @@ export function EnrollCTA({
   }
 
   const modes: { id: PaymentMethod; icon: typeof Banknote; aide: string }[] = [
-    { id: 'airtel_money', icon: Smartphone, aide: 'Payez depuis votre téléphone' },
+    { id: paiementIntegre ? 'mobile_money' : 'airtel_money', icon: Smartphone, aide: 'Payez depuis votre téléphone' },
     { id: 'cash', icon: Banknote, aide: 'Réglez à Studia, Libreville' },
   ]
 
   return (
     <div className="space-y-4">
       {refused}
+      {nonFinalise}
 
       <fieldset>
         <legend className="mb-2 text-sm font-semibold text-gray-900">1. Mode de paiement</legend>
@@ -304,8 +359,13 @@ export function EnrollCTA({
       </fieldset>
 
       <div className="rounded-xl border border-[#f0ebe3] bg-[#fbf8f3] p-3 text-sm text-gray-700">
-        <p className="mb-1 font-semibold text-gray-900">2. {method === 'airtel_money' ? 'Payez' : 'Comment régler'}</p>
-        {method === 'airtel_money' ? (
+        <p className="mb-1 font-semibold text-gray-900">2. {method === 'cash' ? 'Comment régler' : 'Payez'}</p>
+        {method === 'mobile_money' ? (
+          <p className="text-xs">
+            Vous recevez une demande de paiement de <strong>{prix}</strong> sur votre téléphone : validez-la avec votre
+            code secret Mobile Money. Votre accès s’ouvre aussitôt.
+          </p>
+        ) : method === 'airtel_money' ? (
           <ol className="list-decimal space-y-1 pl-4 text-xs">
             <li>
               Envoyez <strong>{prix}</strong> par Airtel Money
@@ -346,6 +406,10 @@ export function EnrollCTA({
             className="rounded-xl border-[#e2e8f0] focus:border-[#e97e42]"
           />
         </div>
+
+        {method === 'mobile_money' && (
+          <ChampsMobileMoney idPrefix="enroll" value={mobile} onChange={setMobile} fallbackPhone={form.phone} />
+        )}
 
         {method === 'airtel_money' && (
           <>
@@ -412,12 +476,14 @@ export function EnrollCTA({
         ) : (
           <>
             <CheckCircle className="w-4 h-4 mr-2" />
-            {method === 'airtel_money' ? 'Envoyer ma preuve de paiement' : 'Confirmer mon inscription'}
+            {method === 'mobile_money' ? `Payer ${prix}` : method === 'airtel_money' ? 'Envoyer ma preuve de paiement' : 'Confirmer mon inscription'}
           </>
         )}
       </Button>
       <p className="text-xs text-gray-400 text-center">
-        Votre accès est ouvert après validation du paiement par l’équipe.
+        {method === 'mobile_money'
+          ? 'Votre accès est ouvert dès que le paiement est confirmé.'
+          : 'Votre accès est ouvert après validation du paiement par l’équipe.'}
       </p>
     </div>
   )

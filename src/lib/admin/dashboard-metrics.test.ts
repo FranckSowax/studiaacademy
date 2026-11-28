@@ -99,6 +99,22 @@ describe('calculerTableauDeBord', () => {
     expect(t.serie.reduce((s, p) => s + p.especes, 0)).toBe(25000)
   })
 
+  it('range le paiement Mobile Money intégré avec le Mobile Money, pas avec les espèces', () => {
+    const avecIntegre = calculerTableauDeBord(
+      {
+        ...DONNEES,
+        inscriptions: [
+          ...DONNEES.inscriptions,
+          { formation_id: 'f1', status: 'active', requested_at: '2026-11-26T09:00:00Z', granted_at: '2026-11-26T09:05:00Z', payment_method: 'mobile_money', payment_amount_fcfa: 30000 },
+        ],
+      },
+      '30j',
+      MAINTENANT,
+    )
+    expect(avecIntegre.serie.reduce((s, p) => s + p.airtel, 0)).toBe(55000)
+    expect(avecIntegre.serie.reduce((s, p) => s + p.especes, 0)).toBe(25000)
+  })
+
   it('additionne les paiements en attente, formations et événements confondus', () => {
     expect(t.aValider).toEqual({ nombre: 2, montant: 40000 })
   })

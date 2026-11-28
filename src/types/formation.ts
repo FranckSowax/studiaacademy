@@ -84,7 +84,7 @@ export interface FormationEnrollment {
   granted_by: string | null
   completed_at: string | null
   /** Paiement (absents tant que la migration enrollment_payments n'est pas appliquée). */
-  payment_method?: 'cash' | 'airtel_money' | null
+  payment_method?: 'cash' | 'airtel_money' | 'mobile_money' | null
   payment_amount_fcfa?: number | null
   payment_reference?: string | null
   /** Chemin dans le bucket privé `payment-proofs`. */
@@ -129,7 +129,7 @@ export interface PresentielReservation {
   phone: string
   status: ReservationStatus
   /** Paiement (absents avant la migration events_types_payments). */
-  payment_method?: 'cash' | 'airtel_money' | null
+  payment_method?: 'cash' | 'airtel_money' | 'mobile_money' | null
   payment_amount_fcfa?: number | null
   payment_reference?: string | null
   payment_proof_path?: string | null

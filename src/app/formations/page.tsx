@@ -128,7 +128,7 @@ export default async function FormationsLandingPage() {
   const etapes = [
     { titre: 'Choisissez', texte: 'Un format, puis une formation ou une date dans l’agenda.' },
     { titre: 'Inscrivez-vous en ligne', texte: 'En quelques champs, avec votre numéro WhatsApp. Les places en salle sont retenues tout de suite.' },
-    { titre: 'Réglez si la formation est payante', texte: 'Par Airtel Money, avec la capture d’écran du paiement, ou en espèces à Studia Academy.' },
+    { titre: 'Réglez si la formation est payante', texte: 'Par Mobile Money (Airtel ou Moov), directement depuis votre téléphone, ou en espèces à Studia Academy.' },
     { titre: 'Apprenez', texte: 'L’équipe valide votre inscription, vous prévient sur WhatsApp, et vous commencez.' },
   ]
 

@@ -8,6 +8,7 @@ import { ArrowLeft, MapPin, CalendarDays } from 'lucide-react'
 import { SessionCard } from '@/components/formations/SessionCard'
 import { getAppConfig } from '@/lib/config/app-config'
 import type { PresentielSession } from '@/types/formation'
+import { isEbillingConfigured } from '@/lib/ebilling/client'
 
 /** Un événement commencé depuis moins de 24 h compte encore comme « à venir ». */
 const depuisHier = () => new Date(Date.now() - 86400000).toISOString()
@@ -59,7 +60,7 @@ export default async function PresentielPage() {
           ) : (
             <div className="space-y-4">
               {sessions.map((s) => (
-                <SessionCard key={s.id} session={s} airtelNumber={airtelNumber} />
+                <SessionCard key={s.id} session={s} airtelNumber={airtelNumber} paiementIntegre={isEbillingConfigured()} />
               ))}
             </div>
           )}

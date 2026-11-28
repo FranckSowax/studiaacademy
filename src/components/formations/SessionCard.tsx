@@ -13,6 +13,10 @@ import {
   PAYMENT_LABELS, PROOF_ACCEPT, PROOF_MAX_BYTES, type PaymentMethod,
 } from '@/lib/formations/enrollment-payment'
 import { EVENT_TYPE_LABELS, placesRestantes, typeEvenement } from '@/lib/events/rules'
+import { AttentePaiementMobile } from '@/components/paiement/AttentePaiementMobile'
+import {
+  ChampsMobileMoney, MOBILE_MONEY_INITIAL, operateurEffectif, type MobileMoneyValue,
+} from '@/components/paiement/ChampsMobileMoney'
 import { afficherNumeroWhatsApp, WHATSAPP_NUMBER } from '@/lib/formations-ia'
 import type { PresentielSession } from '@/types/formation'
 
@@ -30,10 +34,16 @@ const BOUTON = 'bg-gradient-to-r from-[#e97e42] to-[#d56a2e] text-white rounded-
 export function SessionCard({
   session,
   airtelNumber = null,
+  paiementIntegre = false,
 }: {
   session: PresentielSession
   /** Numéro Airtel Money de Studia (chiffres), s'il est configuré. */
   airtelNumber?: string | null
+  /**
+   * Vrai si le paiement Mobile Money intégré est disponible : il remplace alors
+   * le transfert Airtel Money avec capture d'écran.
+   */
+  paiementIntegre?: boolean
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -41,7 +51,10 @@ export function SessionCard({
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [form, setForm] = useState({ prenom: '', nom: '', email: '', phone: '', reference: '' })
-  const [method, setMethod] = useState<PaymentMethod>('airtel_money')
+  const [method, setMethod] = useState<PaymentMethod>(paiementIntegre ? 'mobile_money' : 'airtel_money')
+  const [mobile, setMobile] = useState<MobileMoneyValue>(MOBILE_MONEY_INITIAL)
+  const [paiementId, setPaiementId] = useState<string | null>(null)
+  const [paye, setPaye] = useState(false)
   const [proof, setProof] = useState<File | null>(null)
 
   const placesLeft = placesRestantes(session)
@@ -81,15 +94,27 @@ export function SessionCard({
         if (form.reference) body.set('reference', form.reference)
         if (proof) body.set('proof', proof)
       }
+      if (method === 'mobile_money') {
+        if (mobile.payerPhone.trim()) body.set('payer_phone', mobile.payerPhone)
+        body.set('operateur', operateurEffectif(mobile, form.phone))
+      }
     }
 
     setLoading(true)
     try {
       const res = await fetch('/api/evenements/inscription', { method: 'POST', body })
-      const data = (await res.json().catch(() => null)) as { success?: boolean; error?: string } | null
+      const data = (await res.json().catch(() => null)) as
+        | { success?: boolean; error?: string; paiementId?: string; paye?: boolean }
+        | null
       if (res.ok && data?.success) {
-        setDone(true)
-        setOpen(false)
+        if (payant && method === 'mobile_money' && data.paiementId && !data.paye) {
+          // On garde la fenêtre ouverte le temps que le paiement soit confirmé.
+          setPaiementId(data.paiementId)
+        } else {
+          if (data.paye) setPaye(true)
+          setDone(true)
+          setOpen(false)
+        }
         router.refresh()
       } else {
         setError(data?.error || 'Réservation impossible pour le moment. Réessayez.')
@@ -102,7 +127,7 @@ export function SessionCard({
   }
 
   const modes: { id: PaymentMethod; icon: typeof Banknote }[] = [
-    { id: 'airtel_money', icon: Smartphone },
+    { id: paiementIntegre ? 'mobile_money' : 'airtel_money', icon: Smartphone },
     { id: 'cash', icon: Banknote },
   ]
 
@@ -168,6 +193,10 @@ export function SessionCard({
 
       {done && (
         <p role="status" className="border-t border-[#f0ebe3] bg-green-50 px-5 py-3 text-sm text-green-800">
+          {payant && method === 'mobile_money' &&
+            (paye
+              ? 'Paiement reçu : votre place est confirmée. Vous recevez un message WhatsApp.'
+              : 'Votre place est retenue. Elle est confirmée dès que votre paiement est reçu : vous recevez un message WhatsApp.')}
           {payant && method === 'airtel_money' &&
             'Votre place est retenue. Elle est confirmée dès que l’équipe a vérifié votre paiement : vous recevez un message WhatsApp.'}
           {payant && method === 'cash' &&
@@ -193,6 +222,29 @@ export function SessionCard({
               <span>{session.titre} · {partie({ weekday: 'long', day: 'numeric', month: 'long' })} à {heure}</span>
             </p>
 
+            {paiementId ? (
+              <div className="space-y-3">
+                <AttentePaiementMobile
+                  paiementId={paiementId}
+                  messagePaye="Votre place est confirmée. Vous recevez aussi un message WhatsApp."
+                  onPaid={() => {
+                    setPaye(true)
+                    router.refresh()
+                  }}
+                  onRetry={() => setPaiementId(null)}
+                />
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setDone(true)
+                    setOpen(false)
+                  }}
+                  className="w-full rounded-xl"
+                >
+                  Fermer
+                </Button>
+              </div>
+            ) : (
             <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
@@ -236,7 +288,15 @@ export function SessionCard({
                     </div>
                   </fieldset>
 
-                  {method === 'airtel_money' ? (
+                  {method === 'mobile_money' ? (
+                    <>
+                      <p className="rounded-xl bg-[#fbf8f3] p-3 text-xs text-gray-700">
+                        Vous recevez une demande de paiement de <strong>{prix}</strong> sur votre téléphone : validez-la
+                        avec votre code secret Mobile Money. Votre place est confirmée aussitôt.
+                      </p>
+                      <ChampsMobileMoney idPrefix={`mm-${session.id}`} value={mobile} onChange={setMobile} fallbackPhone={form.phone} />
+                    </>
+                  ) : method === 'airtel_money' ? (
                     <>
                       <p className="rounded-xl bg-[#fbf8f3] p-3 text-xs text-gray-700">
                         Envoyez <strong>{prix}</strong> par Airtel Money
@@ -275,12 +335,13 @@ export function SessionCard({
               {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
               <Button onClick={submit} disabled={!form.prenom.trim() || !form.nom.trim() || !form.phone.trim() || loading} className={cn(BOUTON, 'w-full')}>
-                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : payant ? 'Envoyer mon inscription' : 'Confirmer ma réservation'}
+                {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : payant && method === 'mobile_money' ? `Payer ${prix}` : payant ? 'Envoyer mon inscription' : 'Confirmer ma réservation'}
               </Button>
               <p className="text-center text-xs text-gray-400">
                 {payant ? 'Votre place est confirmée après validation du paiement.' : 'Vous recevrez une confirmation WhatsApp.'}
               </p>
             </div>
+            )}
           </div>
         </div>
       )}

@@ -16,8 +16,13 @@ import {
   PROOF_MAX_BYTES,
   proofContentType,
   proofPath,
+  peutRelancerPaiement,
   submissionBlocker,
 } from '@/lib/formations/enrollment-payment'
+import { isEbillingConfigured } from '@/lib/ebilling/client'
+import { PAYMENT_RATE_LIMITS } from '@/lib/ebilling/fia-paiement'
+import { startTargetPayment } from '@/lib/ebilling/paiement-cible'
+import { guessMethod, toLocalMsisdn, type MobileMoneyMethod } from '@/lib/ebilling/rules'
 import { estErreurComplet, etatPlaces, MESSAGE_COMPLET, STATUTS_AVEC_PLACE } from '@/lib/formations/places'
 import type { EnrollmentStatus } from '@/types/formation'
 
@@ -34,10 +39,13 @@ function refuse(error: string, status = 400) {
  * POST /api/formations/inscription — demande d'inscription à une formation
  * payante, avec son mode de paiement (multipart/form-data).
  *
- * Champs : formation_id, phone, method ('cash' | 'airtel_money'), reference?,
- * message?, proof (image, obligatoire pour Airtel Money).
+ * Champs : formation_id, phone, method ('cash' | 'mobile_money' | 'airtel_money'),
+ * message?, et selon le mode : payer_phone? et operateur? (Mobile Money
+ * intégré), ou reference? et proof (ancien transfert avec capture d'écran).
  *
- * L'inscription est enregistrée « pending » : seul un admin ouvre l'accès
+ * L'inscription est enregistrée « pending ». En Mobile Money intégré, une
+ * demande de paiement part sur le téléphone et l'accès s'ouvre dès la
+ * confirmation ; sinon seul un admin ouvre l'accès
  * (/admin/formations/inscriptions). Le montant vient de la base, jamais du
  * formulaire.
  */
@@ -61,10 +69,26 @@ export async function POST(request: Request) {
   const reference = cleanReference(form.get('reference'))
   const message = cleanMessage(form.get('message'))
   const proof = form.get('proof')
+  const payerPhone = String(form.get('payer_phone') ?? '')
+  const operateurBrut = form.get('operateur')
 
   if (!UUID_RE.test(formationId)) return refuse('Formation introuvable.', 404)
   if (!isPaymentMethod(method)) return refuse('Choisissez un mode de paiement.')
   if (!isValidPhone(phone)) return refuse('Numéro WhatsApp invalide.')
+
+  // Paiement intégré : numéro à débiter (par défaut le WhatsApp) et opérateur.
+  let mobile: { msisdn: string; operateur: MobileMoneyMethod } | null = null
+  if (method === 'mobile_money') {
+    if (!isEbillingConfigured()) {
+      return refuse('Le paiement Mobile Money n’est pas disponible pour le moment. Choisissez les espèces.', 503)
+    }
+    const msisdn = toLocalMsisdn(payerPhone.trim() || phone)
+    if (!msisdn) return refuse('Numéro Mobile Money invalide.')
+    const operateur =
+      operateurBrut === 'airtel_money' || operateurBrut === 'moov_money' ? operateurBrut : guessMethod(msisdn)
+    if (!operateur) return refuse('Choisissez votre opérateur Mobile Money.')
+    mobile = { msisdn, operateur }
+  }
 
   if (!(await consumeRateLimit(`enroll:user:${user.id}`, RATE_LIMITS.siteRequestPerIp))) {
     return refuse('Trop de demandes. Réessayez dans une heure ou écrivez-nous sur WhatsApp.', 429)
@@ -93,7 +117,9 @@ export async function POST(request: Request) {
     .eq('formation_id', formationId)
     .eq('user_id', user.id)
     .maybeSingle()
-  const blocker = submissionBlocker((existing?.status ?? null) as EnrollmentStatus | null)
+  // Une demande Mobile Money restée sans paiement peut être refaite.
+  const relance = peutRelancerPaiement(existing?.status, existing?.payment_method)
+  const blocker = relance ? null : submissionBlocker((existing?.status ?? null) as EnrollmentStatus | null)
   if (blocker) return refuse(blocker, 409)
 
   // Formation à places limitées : refus avant tout envoi de fichier (la base
@@ -127,7 +153,7 @@ export async function POST(request: Request) {
     }
   }
 
-  const { error } = await admin.from('formation_enrollments').upsert(
+  const { data: saved, error } = await admin.from('formation_enrollments').upsert(
     {
       formation_id: formationId,
       user_id: user.id,
@@ -144,11 +170,11 @@ export async function POST(request: Request) {
       requested_at: new Date().toISOString(),
     },
     { onConflict: 'formation_id,user_id' },
-  )
-  if (error) {
-    console.error('[inscription] enregistrement:', error.code)
+  ).select('id').single()
+  if (error || !saved) {
+    console.error('[inscription] enregistrement:', error?.code)
     if (path) await admin.storage.from(PROOF_BUCKET).remove([path])
-    if (estErreurComplet(error.message)) return refuse(MESSAGE_COMPLET, 409)
+    if (error && estErreurComplet(error.message)) return refuse(MESSAGE_COMPLET, 409)
     return refuse('Inscription impossible pour le moment. Écrivez-nous sur WhatsApp.', 500)
   }
 
@@ -158,15 +184,37 @@ export async function POST(request: Request) {
 
   // Accusé WhatsApp : la demande apparaît dans /messagerie avec son paiement.
   const { data: profile } = await admin.from('profiles').select('full_name').eq('id', user.id).maybeSingle()
-  await acknowledgeSiteRequest(phone, {
-    kind: 'formation',
-    name: profile?.full_name,
-    title: formation.titre,
-    details: [paymentSummary(method, prix, reference), message].filter(Boolean).join('\n'),
-    page: `/formations/en-ligne/${formation.slug}`,
-  })
+  // Pas de second accusé quand l'élève relance simplement son paiement.
+  if (!relance) {
+    await acknowledgeSiteRequest(phone, {
+      kind: 'formation',
+      name: profile?.full_name,
+      title: formation.titre,
+      details: [paymentSummary(method, prix, reference), message].filter(Boolean).join('\n'),
+      page: `/formations/en-ligne/${formation.slug}`,
+    })
+  }
 
   revalidatePath('/admin/formations/inscriptions')
   revalidatePath(`/formations/en-ligne/${formation.slug}`)
+
+  if (mobile) {
+    if (!(await consumeRateLimit(`ebilling:push:${mobile.msisdn}`, PAYMENT_RATE_LIMITS.pushPerMsisdn))) {
+      return refuse('Trop de demandes de paiement sur ce numéro. Réessayez plus tard.', 429)
+    }
+    const paiement = await startTargetPayment({
+      cibleType: 'formation_enrollment',
+      cibleId: saved.id as string,
+      montant: prix,
+      description: `Formation ${formation.titre}`,
+      payerMsisdn: mobile.msisdn,
+      method: mobile.operateur,
+      payerLastName: (profile?.full_name as string | null) || 'Client',
+      payerEmail: user.email ?? null,
+    })
+    // L'inscription reste enregistrée : l'élève peut relancer le paiement.
+    if (!paiement.ok) return refuse(paiement.error, 502)
+    return NextResponse.json({ success: true, paiementId: paiement.paiementId, paye: paiement.statut === 'paye' })
+  }
   return NextResponse.json({ success: true })
 }

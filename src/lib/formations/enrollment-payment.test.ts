@@ -7,6 +7,7 @@ import {
   detectProofExtension,
   isPaymentMethod,
   paymentSummary,
+  peutRelancerPaiement,
   proofPath,
   PROOF_MAX_BYTES,
   submissionBlocker,
@@ -17,9 +18,10 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0
 const WEBP = new TextEncoder().encode('RIFF\0\0\0\0WEBPVP8 ')
 
 describe('mode de paiement', () => {
-  it('accepte les deux modes prévus et rien d’autre', () => {
+  it('accepte les modes prévus et rien d’autre', () => {
     expect(isPaymentMethod('cash')).toBe(true)
     expect(isPaymentMethod('airtel_money')).toBe(true)
+    expect(isPaymentMethod('mobile_money')).toBe(true)
     expect(isPaymentMethod('moov_money')).toBe(false)
     expect(isPaymentMethod(null)).toBe(false)
   })
@@ -103,5 +105,25 @@ describe('résumé du paiement', () => {
   it('donne le mode, le montant et la référence', () => {
     expect(paymentSummary('airtel_money', 25000, 'PP1')).toBe('Paiement : Airtel Money — 25 000 FCFA — réf. PP1')
     expect(paymentSummary('cash', 5000)).toBe('Paiement : Espèces sur place — 5 000 FCFA')
+  })
+})
+
+describe('relance d’un paiement Mobile Money', () => {
+  it('possible tant que la demande attend son paiement', () => {
+    expect(peutRelancerPaiement('pending', 'mobile_money')).toBe(true)
+    expect(peutRelancerPaiement('reserved', 'mobile_money')).toBe(true)
+  })
+  it('impossible pour les espèces ou l’ancien transfert, qui attendent une validation', () => {
+    expect(peutRelancerPaiement('pending', 'cash')).toBe(false)
+    expect(peutRelancerPaiement('pending', 'airtel_money')).toBe(false)
+  })
+  it('impossible une fois l’accès ouvert, refusé ou annulé', () => {
+    expect(peutRelancerPaiement('active', 'mobile_money')).toBe(false)
+    expect(peutRelancerPaiement('confirmed', 'mobile_money')).toBe(false)
+    expect(peutRelancerPaiement('cancelled', 'mobile_money')).toBe(false)
+    expect(peutRelancerPaiement(null, 'mobile_money')).toBe(false)
+  })
+  it('le résumé ne nomme que « Mobile Money »', () => {
+    expect(paymentSummary('mobile_money', 25000)).toBe('Paiement : Mobile Money — 25 000 FCFA')
   })
 })

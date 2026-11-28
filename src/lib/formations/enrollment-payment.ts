@@ -6,12 +6,28 @@
 
 import type { EnrollmentStatus } from '@/types/formation'
 
-export const PAYMENT_METHODS = ['cash', 'airtel_money'] as const
+// `mobile_money` : paiement intégré (demande envoyée sur le téléphone, confirmée
+// automatiquement). `airtel_money` : ancien transfert manuel avec capture
+// d'écran, gardé pour l'historique et en repli si le paiement intégré est absent.
+export const PAYMENT_METHODS = ['cash', 'airtel_money', 'mobile_money'] as const
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number]
 
 export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
   cash: 'Espèces sur place',
   airtel_money: 'Airtel Money',
+  mobile_money: 'Mobile Money',
+}
+
+/**
+ * Une demande en attente réglée par Mobile Money peut être relancée tant que
+ * le paiement n'est pas arrivé (l'élève a fermé la page ou refusé la demande).
+ *
+ * @example
+ * peutRelancerPaiement('pending', 'mobile_money') // true
+ * peutRelancerPaiement('pending', 'cash')         // false
+ */
+export function peutRelancerPaiement(status: string | null | undefined, method: unknown): boolean {
+  return (status === 'pending' || status === 'reserved') && method === 'mobile_money'
 }
 
 /** Bucket privé Supabase des captures d'écran de paiement. */
