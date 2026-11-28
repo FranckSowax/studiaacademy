@@ -11,6 +11,8 @@ import {
 } from '@/lib/formations-ia'
 import { computeFiaLine, normalizeParticipants } from '@/lib/formations-ia-pricing'
 import { createClient } from '@/lib/supabase/server'
+import { isEbillingConfigured } from '@/lib/ebilling/client'
+import { PayerMobileMoney } from '@/components/formations-ia/PayerMobileMoney'
 
 export const metadata: Metadata = {
   title: 'Inscription enregistrée — Formations IA | Studia Academy',
@@ -46,6 +48,8 @@ export default async function MerciPage({
     : null
   const nbParticipants = ligne?.participants ?? normalizeParticipants(nb)
   const montant = ligne?.total ?? null
+  // Paiement en ligne proposé seulement si eBilling est configuré et le prix connu.
+  const paiementEnLigne = Boolean(code) && montant != null && isEbillingConfigured()
 
   const waText = encodeURIComponent(
     `Bonjour Studia Academy, je viens de m'inscrire à la formation ${formation?.titre ?? ''}${date ? ` du ${formatDateFr(date)}` : ''}. Mon code d'inscription : ${code ?? '—'}. Je vous envoie la preuve de paiement Mobile Money.`
@@ -118,11 +122,15 @@ export default async function MerciPage({
           )}
         </div>
 
+        {paiementEnLigne && code && montant != null && (
+          <PayerMobileMoney code={code} montantLabel={fcfa(montant)} />
+        )}
+
         {/* Instructions Mobile Money */}
         <div className="mt-6 rounded-2xl bg-white p-6 shadow-[0_10px_30px_rgba(20,24,40,0.10)]">
           <h2 className="flex items-center gap-2 font-heading text-sm font-extrabold uppercase tracking-wide text-[#4a5068]">
             <Smartphone className="h-4 w-4 text-[#f5b301]" />
-            Régler par Mobile Money
+            {paiementEnLigne ? 'Ou régler par transfert Mobile Money' : 'Régler par Mobile Money'}
           </h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-[#e8eaf3] p-4">
