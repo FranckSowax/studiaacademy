@@ -154,10 +154,15 @@ export interface DossierEntreprise {
 }
 
 /** Détail Studia Live des sessions passées d'une entreprise, pour l'analyse. */
-export async function lireDonneesSessions(admin: Admin, companyId: string): Promise<{ donnees: DonneesSessionLive | null }[] | null> {
+export async function lireDonneesSessions(
+  admin: Admin,
+  companyId: string,
+): Promise<{ titre: string; formation: string | null; date: string | null; donnees: DonneesSessionLive | null }[] | null> {
   const rattachees = await lireSessionsRattachees(admin, companyId, Date.now(), true)
   if (rattachees.erreur) return null
-  return rattachees.lives.map((s) => ({ donnees: s.donnees ?? null }))
+  return rattachees.lives.map((s) => ({
+    titre: s.titre, formation: s.formation_label, date: dateIso(s.date_formation), donnees: s.donnees ?? null,
+  }))
 }
 
 /** Le dossier complet d'une entreprise, ou null si elle n'existe pas. */

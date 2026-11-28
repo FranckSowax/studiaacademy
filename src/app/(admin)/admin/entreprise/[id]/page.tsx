@@ -1,4 +1,6 @@
 export const dynamic = 'force-dynamic'
+// L'analyse par IA des sessions attend la réponse du modèle (jusqu'à une minute).
+export const maxDuration = 120
 
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
@@ -7,7 +9,7 @@ import { EntrepriseModifier, EntrepriseParticipants, EntrepriseSessions } from '
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { lireDossier, lireSessionsDisponibles } from '@/lib/entreprise/dossier'
 import { estUuid, initiales } from '@/lib/entreprise/dossier-regles'
-import { lireFormationsLiables, lirePropositions } from '@/lib/entreprise/propositions'
+import { lireDerniereAnalyse, lireFormationsLiables, lirePropositions } from '@/lib/entreprise/propositions'
 import { EntreprisePropositions } from '@/components/admin/EntreprisePropositions'
 import { EntrepriseBilan } from '@/components/admin/EntrepriseBilan'
 import { EntrepriseDevis } from '@/components/admin/EntrepriseDevis'
@@ -38,7 +40,7 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
   if (!estUuid(id)) notFound()
 
   const admin = createAdminClient()
-  const [dossier, disponibles, responsables, propositions, formations, bilans, devis] = await Promise.all([
+  const [dossier, disponibles, responsables, propositions, formations, bilans, devis, synthese] = await Promise.all([
     lireDossier(admin, id),
     lireSessionsDisponibles(admin),
     lireResponsables(admin),
@@ -46,6 +48,7 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
     lireFormationsLiables(admin),
     lireBilansEnvoyes(admin, id),
     lireDevisEntreprise(admin, id),
+    lireDerniereAnalyse(admin, id),
   ])
   if (!dossier) notFound()
 
@@ -118,6 +121,7 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
       <EntreprisePropositions
         entrepriseId={id}
         analyse={analyse}
+        synthese={synthese}
         propositions={propositions.propositions}
         formations={formations}
         erreur={propositions.erreur}

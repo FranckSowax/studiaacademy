@@ -32,8 +32,12 @@ function bilan() {
       },
       retenues: [
         { type: 'catalogue', catalogue_ref: 'F4', titre: 'Data & tableaux de bord : piloter par les chiffres', justification: 'Thème à 30 %.', formation_id: null },
-        { type: 'sur_mesure', catalogue_ref: null, titre: 'Sur mesure : Copilot logistique', justification: null, formation_id: null },
+        {
+          type: 'sur_mesure', catalogue_ref: null, titre: 'Sur mesure : Copilot logistique', justification: null, formation_id: null,
+          details: { objectifs: ['Rédiger un rapport de quart', '', 42], format: 'demi_journee', public: 'Chefs de quart' },
+        },
       ],
+      synthese: { synthese: 'Les équipes ont bien participé.', points_forts: ['Satisfaction de 4,6 sur 5.'], axes_de_progres: [] },
     },
     MAINTENANT,
   )
@@ -58,10 +62,14 @@ describe('construireBilan', () => {
     expect(b.formations).toEqual([
       {
         type: 'catalogue', titre: 'Data & tableaux de bord : piloter par les chiffres', justification: 'Thème à 30 %.',
-        format: 'Hybride', duree: '12 h / 2 sem.', niveau: 'Intermédiaire', disponible: true,
+        format: 'Hybride', duree: '12 h / 2 sem.', niveau: 'Intermédiaire', disponible: true, objectifs: [], public: null,
       },
-      { type: 'sur_mesure', titre: 'Copilot logistique', justification: null, format: null, duree: null, niveau: null, disponible: false },
+      {
+        type: 'sur_mesure', titre: 'Copilot logistique', justification: null, format: null, duree: null, niveau: null, disponible: false,
+        objectifs: ['Rédiger un rapport de quart'], public: 'Chefs de quart',
+      },
     ])
+    expect(b.synthese).toEqual({ synthese: 'Les équipes ont bien participé.', points_forts: ['Satisfaction de 4,6 sur 5.'], axes_de_progres: [] })
     expect(JSON.stringify(b)).not.toMatch(/prix|fcfa/i)
   })
 
@@ -80,7 +88,15 @@ describe('lireBilanConserve', () => {
 
   it('complète les listes absentes', () => {
     const lu = lireBilanConserve({ version: 1, entreprise: 'X', genere_le: '2026-11-28T12:00:00Z', indicateurs: bilan().indicateurs })
-    expect(lu).toMatchObject({ sessions: [], a_venir: [], formations: [], themes_a_renforcer: [], themes_maitrises: [] })
+    expect(lu).toMatchObject({ sessions: [], a_venir: [], formations: [], themes_a_renforcer: [], themes_maitrises: [], synthese: null })
+  })
+
+  it('relit un bilan envoyé avant l’analyse par IA (formations sans objectifs)', () => {
+    const ancien = lireBilanConserve({
+      version: 1, entreprise: 'X', genere_le: '2026-11-28T12:00:00Z', indicateurs: bilan().indicateurs,
+      formations: [{ type: 'catalogue', titre: 'Data', justification: null, format: null, duree: null, niveau: null, disponible: true }],
+    })
+    expect(ancien?.formations[0]).toMatchObject({ objectifs: [], public: null })
   })
 })
 
@@ -134,7 +150,8 @@ describe('BilanView', () => {
     for (const attendu of [
       'Sobraga &lt;SA&gt;', 'Les résultats de vos équipes', 'Sessions animées', 'Atelier IA copilot', 'Acquis par thème',
       'Lire un tableau de bord', 'Les formations que nous vous proposons', 'Copilot logistique', 'en cours de préparation',
-      'Prochaines sessions', 'contact@studia.academy', '28 décembre 2026',
+      'Prochaines sessions', 'contact@studia.academy', '28 décembre 2026', 'Les équipes ont bien participé.',
+      'Rédiger un rapport de quart', 'Pour : Chefs de quart',
     ]) {
       expect(page).toContain(attendu)
     }

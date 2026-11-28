@@ -3,6 +3,7 @@ import { construireBilan, lireBilanConserve, type BilanEntreprise, type Proposit
 import { empreinteJeton } from './bilan-jeton'
 import { lireDossier } from './dossier'
 import type { Entreprise } from './dossier-regles'
+import { lireDerniereAnalyse } from './propositions'
 
 /**
  * Accès aux bilans d'entreprise : préparation côté admin, lecture par
@@ -45,11 +46,12 @@ export async function preparerBilan(
   if (!dossier) return null
   const retenues = await admin
     .from('company_proposals')
-    .select('type, catalogue_ref, titre, justification, formation_id, score')
+    .select('type, catalogue_ref, titre, justification, formation_id, details, score')
     .eq('company_id', companyId)
     .eq('statut', 'retenue')
     .order('score', { ascending: false })
   if (retenues.error) console.error(`[entreprises] formations retenues illisibles (${retenues.error.code})`)
+  const synthese = await lireDerniereAnalyse(admin, companyId)
   return {
     entreprise: dossier.entreprise,
     bilan: construireBilan(
@@ -59,6 +61,7 @@ export async function preparerBilan(
         indicateurs: dossier.indicateurs,
         analyse: dossier.analyse,
         retenues: (retenues.data ?? []) as PropositionRetenue[],
+        synthese,
       },
       maintenant,
     ),

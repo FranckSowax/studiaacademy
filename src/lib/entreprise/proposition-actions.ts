@@ -4,19 +4,23 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
-import { analyserSessions } from './analyse'
+import { analyserSessions, type AnalyseEntreprise } from './analyse'
+import { analyserParIA, construireContexteIA } from './analyse-ia'
 import { getCatalogueByRef } from './catalogue'
 import { lireDonneesSessions } from './dossier'
 import { estUuid } from './dossier-regles'
-import { enregistrerAnalyse, messagePropositions, REF_FORMATION, STATUTS_PROPOSITION, type StatutProposition } from './propositions'
+import {
+  conserverAnalyse, enregistrerAnalyse, messagePropositions, REF_FORMATION, STATUTS_PROPOSITION, type StatutProposition,
+} from './propositions'
 
 /**
  * Actions de l'admin sur les formations proposées à une entreprise :
  * lancer l'analyse, retenir ou écarter une proposition, en ajouter une à
  * la main, relier la formation créée à une proposition sur mesure.
  *
- * Chaque action commence par requireAdmin(). L'analyse est faite par
- * règles, dans ce serveur : aucune donnée n'est envoyée à un service tiers.
+ * Chaque action commence par requireAdmin(). L'analyse envoie à
+ * OpenRouter les résultats et les réponses des sessions sans identité
+ * (voir analyse-ia.ts) ; rien d'autre ne quitte ce serveur.
  */
 
 type Echec = { ok: false; error: string }
@@ -47,27 +51,76 @@ async function prevenirEquipe(entreprise: string, titre: string, companyId: stri
   }
 }
 
-/** « Analyser les sessions » : calcule les propositions et les enregistre sans écraser les décisions prises. */
+/** Synthèse de repli, assemblée à partir de l'analyse par règles. */
+function syntheseParRegles(a: AnalyseEntreprise): { synthese: string; points_forts: string[]; axes_de_progres: string[] } {
+  const s = a.sessions_analysees
+  const pourcent = (t: { titre: string; taux: number }) => `« ${t.titre} » à ${Math.round(t.taux)} % de réussite`
+  return {
+    synthese:
+      `Bilan établi sur ${s} session${s > 1 ? 's' : ''} : ${a.themes_maitrises.length} thème${a.themes_maitrises.length > 1 ? 's' : ''} maîtrisé${a.themes_maitrises.length > 1 ? 's' : ''} ` +
+      `et ${a.themes_a_renforcer.length} à renforcer.`,
+    points_forts: a.themes_maitrises.slice(0, 4).map(pourcent),
+    axes_de_progres: a.themes_a_renforcer.slice(0, 4).map(pourcent),
+  }
+}
+
+/**
+ * « Analyser les sessions » : un modèle de langage (OpenRouter) lit les
+ * résultats et les réponses des sessions, sans identité, et propose des
+ * formations selon le secteur et nos catalogues. Si le modèle n'est pas
+ * configuré ou ne répond pas correctement, l'analyse par règles prend le
+ * relais. Les décisions déjà prises ne sont jamais écrasées.
+ */
 export async function lancerAnalyse(
   id: string,
-): Promise<{ ok: true; sessions: number; ajoutees: number; mises_a_jour: number } | Echec> {
+): Promise<{ ok: true; sessions: number; ajoutees: number; mises_a_jour: number; origine: 'ia' | 'regles'; modele: string | null } | Echec> {
   const { userId } = await requireAdmin()
   if (!estUuid(id)) return { ok: false, error: 'Entreprise introuvable.' }
   const admin = createAdminClient()
-  const sessions = await lireDonneesSessions(admin, id)
+  const [sessions, entreprise, formations] = await Promise.all([
+    lireDonneesSessions(admin, id),
+    admin.from('company_profiles').select('secteur, effectif_estime, ville').eq('id', id).maybeSingle(),
+    admin.from('formations').select('*').eq('is_published', true).order('created_at', { ascending: false }).limit(80),
+  ])
   if (!sessions) return { ok: false, error: 'Les sessions de cette entreprise sont illisibles. Réessayez dans un instant.' }
 
-  const analyse = analyserSessions(sessions)
-  if (analyse.sessions_analysees === 0) {
+  const regles = analyserSessions(sessions)
+  if (regles.sessions_analysees === 0) {
     return { ok: false, error: 'Rattachez d’abord une session Studia Live clôturée : il n’y a encore rien à analyser.' }
   }
-  const r = await enregistrerAnalyse(admin, id, analyse.propositions, userId)
+
+  const fiche = (entreprise.data ?? {}) as { secteur?: string | null; effectif_estime?: string | null; ville?: string | null }
+  const txt = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v : null)
+  const contexte = construireContexteIA({
+    entreprise: { secteur: txt(fiche.secteur), effectif_estime: txt(fiche.effectif_estime), ville: txt(fiche.ville) },
+    sessions,
+    formations: ((formations.data ?? []) as Record<string, unknown>[]).map((f) => ({
+      id: String(f.id),
+      titre: String(f.titre ?? ''),
+      description: txt(f.sous_titre) ?? txt(f.description),
+      niveau: txt(f.niveau),
+      duree: txt(f.duree_estimee),
+      secteur: txt(f.secteur_slug),
+      studia_live: !!txt(f.live_code),
+    })),
+  })
+
+  const ia = await analyserParIA(contexte)
+  const origine: 'ia' | 'regles' = ia.analyse ? 'ia' : 'regles'
+  const modele = ia.analyse ? ia.modele : null
+  const propositions = ia.analyse ? ia.analyse.propositions : regles.propositions
+  const synthese = ia.analyse
+    ? { synthese: ia.analyse.synthese, points_forts: ia.analyse.points_forts, axes_de_progres: ia.analyse.axes_de_progres }
+    : syntheseParRegles(regles)
+
+  const r = await enregistrerAnalyse(admin, id, propositions, userId)
   if (!r.ok) {
     console.error(`[entreprises] analyse non enregistrée (${r.code})`)
     return { ok: false, error: messagePropositions(r.code) }
   }
+  await conserverAnalyse(admin, { companyId: id, ...synthese, origine, modele, sessions: regles.sessions_analysees, userId })
   revalider(id)
-  return { ok: true, sessions: analyse.sessions_analysees, ajoutees: r.ajoutees, mises_a_jour: r.mises_a_jour }
+  return { ok: true, sessions: regles.sessions_analysees, ajoutees: r.ajoutees, mises_a_jour: r.mises_a_jour, origine, modele }
 }
 
 /**
