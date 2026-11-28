@@ -46,6 +46,12 @@ export interface BilanFormation {
   public: string | null
   /** Vignette de couverture d'une formation du catalogue (adresse https ou chemin du site). */
   cover: string | null
+  /**
+   * Proposition d'origine : permet à la direction de retenir, d'écarter
+   * ou de sonder ses équipes. Null dans les bilans envoyés avant cette
+   * possibilité : la formation y est seulement présentée.
+   */
+  proposition_id: string | null
 }
 
 /** Synthèse rédigée par l'analyse, reprise en tête du bilan. */
@@ -77,6 +83,8 @@ export interface BilanEntreprise {
 }
 
 export interface PropositionRetenue {
+  /** Identifiant de la proposition : il relie la formation du bilan aux décisions de la direction. */
+  id?: string | null
   type: 'catalogue' | 'sur_mesure'
   catalogue_ref: string | null
   titre: string
@@ -143,6 +151,7 @@ export function construireBilan(
     formations: source.retenues.map((p) => {
       const catalogue = p.catalogue_ref ? getCatalogueByRef(p.catalogue_ref) : undefined
       return {
+        proposition_id: typeof p.id === 'string' && p.id ? p.id : null,
         type: p.type,
         titre: p.titre.replace(/^Sur mesure : /, ''),
         justification: p.justification,
@@ -177,6 +186,7 @@ export function lireBilanConserve(v: unknown): BilanEntreprise | null {
       objectifs: Array.isArray(f.objectifs) ? f.objectifs : [],
       public: typeof f.public === 'string' ? f.public : null,
       cover: coverSure(f.cover),
+      proposition_id: typeof f.proposition_id === 'string' && f.proposition_id ? f.proposition_id : null,
     })),
     synthese:
       b.synthese && typeof b.synthese.synthese === 'string'
@@ -244,8 +254,27 @@ export function composerEmailBilan({
 
   // Formations proposées, avec la vignette de couverture pour celles du catalogue.
   const proposees = bilan.formations.slice(0, 6)
+  // WHY: les boutons mènent à la page du bilan, qui demande une confirmation. Un clic sur un
+  // lien d'e-mail ne doit rien décider : les antivirus de messagerie ouvrent les liens tout seuls.
+  const boutons = (n: number, actif: boolean) => {
+    const style = (fond: string, texte: string, bord: string) =>
+      `display:inline-block;margin:6px 6px 0 0;padding:6px 12px;border-radius:6px;font-size:12px;font-weight:600;text-decoration:none;` +
+      `background:${fond};color:${texte};border:1px solid ${bord};`
+    const choix: [string, string, string][] = [
+      ['retenir', 'Retenir', style('#ecfdf5', '#047857', '#a7f3d0')],
+      ['ecarter', 'Écarter', style('#f9fafb', '#4b5563', '#e5e7eb')],
+      ['sonder', 'Sonder l’équipe', style('#fff7ed', ORANGE_TEXTE, '#fed7aa')],
+    ]
+    return choix
+      .map(([action, libelle, css]) =>
+        actif && lien
+          ? `<a href="${html(`${lien}?f=${n}&a=${action}#formation-${n}`)}" style="${css}">${html(libelle)}</a>`
+          : `<span style="${css}">${html(libelle)}</span>`,
+      )
+      .join('')
+  }
   const lignesFormations = proposees
-    .map((f) => {
+    .map((f, n) => {
       const cover = coverAbsolue(f.cover, siteUrl)
       const vignette = cover
         ? `<img src="${html(cover)}" width="112" height="63" alt="" style="display:block;width:112px;height:63px;object-fit:cover;border-radius:6px;border:0;" />`
@@ -256,6 +285,7 @@ export function composerEmailBilan({
         `<div style="font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:${GRIS};">${f.type === 'catalogue' ? 'Catalogue' : 'Sur mesure'}</div>` +
         `<div style="font-size:15px;font-weight:700;line-height:1.35;color:${ENCRE};">${html(uneLigne(f.titre, 160))}</div>` +
         (f.public ? `<div style="font-size:13px;color:${GRIS};margin-top:2px;">${html(uneLigne(f.public, 160))}</div>` : '') +
+        (f.proposition_id ? `<div>${boutons(n, true)}</div>` : '') +
         `</td></tr>`
       )
     })

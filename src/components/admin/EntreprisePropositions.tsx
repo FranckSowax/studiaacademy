@@ -13,6 +13,8 @@ import { ajouterProposition, deciderProposition, lancerAnalyse, lierFormation } 
 import {
   estACreer, estFormationEnLigne, REF_FORMATION, type AnalyseConservee, type FormationLiable, type Proposition, type StatutProposition,
 } from '@/lib/entreprise/propositions'
+import { phraseResultats } from '@/lib/entreprise/sondage'
+import type { EtatFormation } from '@/lib/entreprise/sondage-acces'
 import { getPrestation } from '@/lib/entreprise/tarifs'
 import { jourHeure } from '@/lib/studia-live/suivi-regles'
 
@@ -56,8 +58,11 @@ export function EntreprisePropositions({
   formations,
   erreur,
   synthese,
+  etats = {},
 }: {
   entrepriseId: string
+  /** Décision de la direction et sondage des équipes, par identifiant de proposition. */
+  etats?: Record<string, EtatFormation>
   /** Dernière analyse lancée (par IA, ou par règles en repli) ; null si aucune. */
   synthese: AnalyseConservee | null
   analyse: AnalyseEntreprise
@@ -265,6 +270,22 @@ export function EntreprisePropositions({
                     {p.origine === 'manuelle' && <span className="text-xs text-gray-400">Ajoutée à la main</span>}
                   </p>
                   {p.justification && <p className="mt-1 text-sm text-gray-600">{p.justification}</p>}
+                  {(etats[p.id]?.decision || etats[p.id]?.sondage) && (
+                    <p className="mt-1.5 flex flex-wrap items-center gap-2 text-xs font-medium">
+                      {etats[p.id]?.decision === 'retenue' && (
+                        <span className="rounded-full bg-green-600 px-2 py-0.5 text-white">Retenue par la direction</span>
+                      )}
+                      {etats[p.id]?.decision === 'ecartee' && (
+                        <span className="rounded-full bg-gray-600 px-2 py-0.5 text-white">Écartée par la direction</span>
+                      )}
+                      {etats[p.id]?.decidee_le && <span className="font-normal text-gray-500">le {jourHeure(etats[p.id].decidee_le)}</span>}
+                      {etats[p.id]?.sondage && (
+                        <span className="rounded-full bg-[#fff7ed] px-2 py-0.5 text-[#a84d16]">
+                          Sondage des équipes : {phraseResultats(etats[p.id].resultats).toLowerCase()}
+                        </span>
+                      )}
+                    </p>
+                  )}
                   {p.details && (
                     <div className="mt-1.5 text-xs text-gray-500">
                       {[p.details.format ? getPrestation(p.details.format)?.libelle : null, p.details.public].filter(Boolean).length > 0 && (
