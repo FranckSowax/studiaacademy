@@ -12,8 +12,10 @@ import { SEUIL_A_RENFORCER, SEUIL_MAITRISE, type AnalyseEntreprise, type ThemeAg
 import { CATALOGUE_B2B } from '@/lib/entreprise/catalogue'
 import { ajouterProposition, deciderProposition, lancerAnalyse, lierFormation } from '@/lib/entreprise/proposition-actions'
 import {
-  estACreer, estFormationEnLigne, REF_FORMATION, type FormationLiable, type Proposition, type StatutProposition,
+  estACreer, estFormationEnLigne, REF_FORMATION, type AnalyseConservee, type FormationLiable, type Proposition, type StatutProposition,
 } from '@/lib/entreprise/propositions'
+import { getPrestation } from '@/lib/entreprise/tarifs'
+import { jourHeure } from '@/lib/studia-live/suivi-regles'
 
 const SELECT = 'h-9 w-full rounded-xl border border-input bg-white px-3 text-sm'
 type Info = { ok: boolean; texte: string } | null
@@ -54,8 +56,11 @@ export function EntreprisePropositions({
   propositions,
   formations,
   erreur,
+  synthese,
 }: {
   entrepriseId: string
+  /** Dernière analyse lancée (par IA, ou par règles en repli) ; null si aucune. */
+  synthese: AnalyseConservee | null
   analyse: AnalyseEntreprise
   propositions: Proposition[]
   formations: FormationLiable[]
@@ -88,13 +93,18 @@ export function EntreprisePropositions({
       const r = await lancerAnalyse(entrepriseId)
       if (!r.ok) return setInfo({ ok: false, texte: r.error })
       const s = (n: number) => (n > 1 ? 's' : '')
-      setInfo({
-        ok: true,
-        texte:
-          r.ajoutees === 0 && r.mises_a_jour === 0
-            ? `Analyse de ${r.sessions} session${s(r.sessions)} : aucune nouvelle proposition.`
-            : `Analyse de ${r.sessions} session${s(r.sessions)} : ${r.ajoutees} nouvelle${s(r.ajoutees)} proposition${s(r.ajoutees)}, ${r.mises_a_jour} mise${s(r.mises_a_jour)} à jour.`,
-      })
+      const bilan =
+        r.ajoutees === 0 && r.mises_a_jour === 0
+          ? 'aucune nouvelle proposition'
+          : `${r.ajoutees} nouvelle${s(r.ajoutees)} proposition${s(r.ajoutees)}, ${r.mises_a_jour} mise${s(r.mises_a_jour)} à jour`
+      setInfo(
+        r.origine === 'ia'
+          ? { ok: true, texte: `Analyse par IA de ${r.sessions} session${s(r.sessions)} : ${bilan}.` }
+          : {
+              ok: false,
+              texte: `Le modèle d’IA n’a pas répondu correctement : analyse faite par règles sur ${r.sessions} session${s(r.sessions)} (${bilan}). Relancez pour réessayer avec l’IA.`,
+            },
+      )
       router.refresh()
     })
 
@@ -171,6 +181,38 @@ export function EntreprisePropositions({
           Rattachez une session Studia Live clôturée pour lancer l’analyse. Vous pouvez déjà ajouter une proposition à la main.
         </p>
       ) : (
+        <>
+        {synthese && (
+          <div className="space-y-3 border-b p-4">
+            <p className="text-sm leading-relaxed text-gray-800">{synthese.synthese}</p>
+            <div className="grid gap-4 md:grid-cols-2">
+              {synthese.points_forts.length > 0 && (
+                <div>
+                  <h3 className="mb-1 text-sm font-medium text-gray-900">Points forts</h3>
+                  <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700">
+                    {synthese.points_forts.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {synthese.axes_de_progres.length > 0 && (
+                <div>
+                  <h3 className="mb-1 text-sm font-medium text-gray-900">Axes de progrès</h3>
+                  <ul className="list-disc space-y-1 pl-5 text-sm text-gray-700">
+                    {synthese.axes_de_progres.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {synthese.origine === 'ia' ? `Analyse par IA (${synthese.modele ?? 'modèle inconnu'})` : 'Analyse par règles, sans IA'} du{' '}
+              {jourHeure(synthese.created_at)}, sur {synthese.sessions} session{synthese.sessions > 1 ? 's' : ''}. À relire avant tout envoi.
+            </p>
+          </div>
+        )}
         <div className="grid gap-6 border-b p-4 md:grid-cols-2">
           <Themes
             titre={`À renforcer (moins de ${SEUIL_A_RENFORCER} % de réussite)`}
@@ -185,6 +227,7 @@ export function EntreprisePropositions({
             vide="Aucun thème au-dessus du seuil pour l’instant."
           />
         </div>
+        </>
       )}
 
       {propositions.length === 0 ? (
@@ -218,6 +261,20 @@ export function EntreprisePropositions({
                     {p.origine === 'manuelle' && <span className="text-xs text-gray-400">Ajoutée à la main</span>}
                   </p>
                   {p.justification && <p className="mt-1 text-sm text-gray-600">{p.justification}</p>}
+                  {p.details && (
+                    <div className="mt-1.5 text-xs text-gray-500">
+                      {[p.details.format ? getPrestation(p.details.format)?.libelle : null, p.details.public].filter(Boolean).length > 0 && (
+                        <p>{[p.details.format ? getPrestation(p.details.format)?.libelle : null, p.details.public].filter(Boolean).join(' · ')}</p>
+                      )}
+                      {p.details.objectifs.length > 0 && (
+                        <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                          {p.details.objectifs.map((o) => (
+                            <li key={o}>{o}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                   {p.type === 'sur_mesure' && p.statut === 'retenue' && (
                     <label className="mt-2 flex max-w-md flex-wrap items-center gap-2 text-xs text-gray-500">
                       Formation créée
@@ -263,7 +320,8 @@ export function EntreprisePropositions({
         </ul>
       )}
       <p className="border-t px-4 py-2 text-xs text-muted-foreground">
-        Analyse par règles, sans IA : elle ne lit que les taux de réussite par thème et les priorités relevées, jamais une réponse nominative.
+        L’analyse envoie à un modèle d’IA (via OpenRouter) les résultats et les réponses des sessions sans prénom, e-mail ni téléphone, avec
+        le secteur de l’entreprise mais pas son nom. Sans réponse du modèle, une analyse par règles prend le relais.
       </p>
 
       <Dialog open={ajout} onOpenChange={(o) => !enCours && setAjout(o)}>

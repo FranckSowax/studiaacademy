@@ -171,10 +171,12 @@ describe('refus par rôle', () => {
 describe('lancerAnalyse', () => {
   it('ajoute les nouvelles propositions et ne touche pas aux décisions prises', async () => {
     const r = await actions.lancerAnalyse(ENTREPRISE)
-    expect(r).toEqual({ ok: true, sessions: 1, ajoutees: 1, mises_a_jour: 1 })
+    // Sans clé OpenRouter : repli sur l'analyse par règles.
+    expect(r).toEqual({ ok: true, sessions: 1, ajoutees: 1, mises_a_jour: 1, origine: 'regles', modele: null })
+    expect(base.operations.find((o) => o.table === 'company_analyses')?.valeurs).toMatchObject({ origine: 'regles', modele: null, sessions: 1 })
 
     // Nouvelle : le thème hors catalogue devient du sur-mesure. F4 et F5 existent déjà.
-    const insertion = base.operations.find((o) => o.type === 'insert')
+    const insertion = base.operations.find((o) => o.table === 'company_proposals' && o.type === 'insert')
     expect(insertion?.valeurs).toEqual([
       expect.objectContaining({
         company_id: ENTREPRISE, type: 'sur_mesure', catalogue_ref: null, titre: 'Sur mesure : Gestes en entrepôt',
@@ -186,6 +188,53 @@ describe('lancerAnalyse', () => {
     expect(majs).toHaveLength(1)
     expect(majs[0].filtres).toEqual({ id: P_DATA, statut: 'proposee' })
     expect(majs[0].valeurs).toMatchObject({ score: 30 })
+  })
+
+  it('avec OpenRouter : analyse par IA, propositions détaillées et synthèse conservée, sans identité envoyée', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'cle-de-test')
+    base.tables.company_profiles[0] = { ...base.tables.company_profiles[0], secteur: 'Agroalimentaire', effectif_estime: '250', ville: 'Libreville' }
+    base.tables.formations = [{ id: FORMATION, titre: 'Copilot pour la logistique', is_published: true, niveau: 'Initiation', live_code: 'copilot' }]
+    const reponse = {
+      synthese: 'Les équipes ont participé ; la lecture des tableaux de bord reste à travailler.',
+      points_forts: ['Bonne participation.'],
+      axes_de_progres: ['Tableaux de bord à 30 %.'],
+      formations: [
+        { type: 'en_ligne', ref: 'A1', titre: 'x', pourquoi: 'Le groupe gagne du temps avec Copilot.', objectifs: ['Préparer un bon de livraison'], format: null, public: 'Logistique', priorite: 1 },
+        { type: 'sur_mesure', ref: null, titre: 'Tableaux de bord de production', pourquoi: 'Thème à 30 %.', objectifs: ['Lire un indicateur'], format: 'atelier_metier', public: 'Chefs d’équipe', priorite: 2 },
+      ],
+    }
+    const fauxFetch = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reponse) } }] }), { status: 200 }))
+    vi.stubGlobal('fetch', fauxFetch)
+
+    const r = await actions.lancerAnalyse(ENTREPRISE)
+    expect(r).toMatchObject({ ok: true, origine: 'ia', modele: 'z-ai/glm-5.3-flash', ajoutees: 2 })
+
+    const envoye = String((fauxFetch.mock.calls[0] as unknown as [string, { body: string }])[1].body)
+    expect(envoye).toContain('Agroalimentaire')
+    expect(envoye).not.toMatch(/Awa|awa@|Sobraga/)
+
+    expect(base.operations.find((o) => o.table === 'company_proposals' && o.type === 'insert')?.valeurs).toEqual([
+      expect.objectContaining({
+        type: 'catalogue', catalogue_ref: `formation:${FORMATION}`, formation_id: FORMATION, titre: 'Copilot pour la logistique',
+        details: { objectifs: ['Préparer un bon de livraison'], format: null, public: 'Logistique' },
+      }),
+      expect.objectContaining({
+        type: 'sur_mesure', titre: 'Sur mesure : Tableaux de bord de production',
+        details: { objectifs: ['Lire un indicateur'], format: 'atelier_metier', public: 'Chefs d’équipe' },
+      }),
+    ])
+    expect(base.operations.find((o) => o.table === 'company_analyses')?.valeurs).toMatchObject({
+      origine: 'ia', modele: 'z-ai/glm-5.3-flash',
+      contenu: { synthese: reponse.synthese, points_forts: ['Bonne participation.'], axes_de_progres: ['Tableaux de bord à 30 %.'] },
+    })
+    vi.unstubAllGlobals()
+  })
+
+  it('modèle en panne : repli sur les règles, signalé dans le résultat', async () => {
+    vi.stubEnv('OPENROUTER_API_KEY', 'cle-de-test')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 502 })))
+    expect(await actions.lancerAnalyse(ENTREPRISE)).toMatchObject({ ok: true, origine: 'regles', modele: null })
+    vi.unstubAllGlobals()
   })
 
   it('n’écrit aucune donnée nominative dans les propositions', async () => {

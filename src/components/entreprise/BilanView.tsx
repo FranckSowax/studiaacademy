@@ -64,6 +64,7 @@ export function BilanView({ bilan, expireLe }: { bilan: BilanEntreprise; expireL
       <div className="space-y-10 px-6 py-8 sm:px-10">
         <section aria-labelledby="bilan-resultats">
           <h2 id="bilan-resultats" className="mb-4 text-lg font-bold">Les résultats de vos équipes</h2>
+          {bilan.synthese && <p className="mb-5 text-[15px] leading-relaxed text-gray-800">{bilan.synthese.synthese}</p>}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <Carte libelle="Indice global" valeur={i.indice === null ? '—' : `${i.indice}/100`} />
             <Carte libelle="Réussite moyenne" valeur={pct(i.reussite)} />
@@ -138,6 +139,14 @@ export function BilanView({ bilan, expireLe }: { bilan: BilanEntreprise; expireL
                     <p className="mt-1 text-xs text-gray-500">{[f.format, f.duree, f.niveau].filter(Boolean).join(' · ')}</p>
                   )}
                   {f.justification && <p className="mt-2 text-sm text-gray-700">{f.justification}</p>}
+                  {f.public && <p className="mt-2 text-xs text-gray-500">Pour : {f.public}</p>}
+                  {f.objectifs.length > 0 && (
+                    <ul className="mt-2 list-disc space-y-0.5 pl-5 text-sm text-gray-700">
+                      {f.objectifs.map((o) => (
+                        <li key={o}>{o}</li>
+                      ))}
+                    </ul>
+                  )}
                   {f.type === 'sur_mesure' && (
                     <p className="mt-2 text-xs text-gray-500">
                       {f.disponible ? 'Formation conçue pour vos équipes, prête à démarrer.' : 'Formation conçue pour vos équipes, en cours de préparation.'}

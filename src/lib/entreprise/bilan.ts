@@ -40,12 +40,24 @@ export interface BilanFormation {
   niveau: string | null
   /** Sur mesure : la formation est-elle déjà créée ? */
   disponible: boolean
+  /** Objectifs et public visé, rédigés par l'analyse. */
+  objectifs: string[]
+  public: string | null
+}
+
+/** Synthèse rédigée par l'analyse, reprise en tête du bilan. */
+export interface SyntheseBilan {
+  synthese: string
+  points_forts: string[]
+  axes_de_progres: string[]
 }
 
 export interface BilanEntreprise {
   version: 1
   entreprise: string
   genere_le: string
+  /** Absente des bilans envoyés avant l'analyse par IA. */
+  synthese?: SyntheseBilan | null
   sessions: BilanSession[]
   a_venir: { titre: string; date: string | null }[]
   indicateurs: {
@@ -67,6 +79,7 @@ export interface PropositionRetenue {
   titre: string
   justification: string | null
   formation_id: string | null
+  details?: { objectifs?: unknown; public?: unknown; format?: unknown } | null
 }
 
 const arrondi = (v: number | null) => (v === null ? null : Math.round(v))
@@ -85,6 +98,7 @@ export function construireBilan(
     indicateurs: IndicateursEntreprise
     analyse: Pick<AnalyseEntreprise, 'themes_a_renforcer' | 'themes_maitrises'>
     retenues: PropositionRetenue[]
+    synthese?: SyntheseBilan | null
   },
   maintenant: number,
 ): BilanEntreprise {
@@ -94,6 +108,13 @@ export function construireBilan(
     version: 1,
     entreprise: source.entreprise.nom_entreprise,
     genere_le: new Date(maintenant).toISOString(),
+    synthese: source.synthese?.synthese
+      ? {
+          synthese: source.synthese.synthese,
+          points_forts: source.synthese.points_forts.slice(0, 4),
+          axes_de_progres: source.synthese.axes_de_progres.slice(0, 4),
+        }
+      : null,
     sessions: passees.map((s) => ({
       titre: s.titre,
       date: s.date,
@@ -124,6 +145,10 @@ export function construireBilan(
         duree: catalogue?.duree ?? null,
         niveau: catalogue?.niveau ?? null,
         disponible: p.type === 'catalogue' || !!p.formation_id,
+        objectifs: Array.isArray(p.details?.objectifs)
+          ? p.details.objectifs.filter((o): o is string => typeof o === 'string' && o.trim() !== '').slice(0, 4)
+          : [],
+        public: typeof p.details?.public === 'string' && p.details.public.trim() !== '' ? p.details.public : null,
       }
     }),
   }
@@ -141,7 +166,15 @@ export function lireBilanConserve(v: unknown): BilanEntreprise | null {
     a_venir: liste(b.a_venir),
     themes_a_renforcer: liste(b.themes_a_renforcer),
     themes_maitrises: liste(b.themes_maitrises),
-    formations: liste(b.formations),
+    formations: liste<BilanFormation>(b.formations).map((f) => ({
+      ...f,
+      objectifs: Array.isArray(f.objectifs) ? f.objectifs : [],
+      public: typeof f.public === 'string' ? f.public : null,
+    })),
+    synthese:
+      b.synthese && typeof b.synthese.synthese === 'string'
+        ? { synthese: b.synthese.synthese, points_forts: liste(b.synthese.points_forts), axes_de_progres: liste(b.synthese.axes_de_progres) }
+        : null,
   }
 }
 
