@@ -208,14 +208,18 @@ export function EnrollCTA({
     )
   }
 
-  const refused = enrollmentStatus === 'rejected' && (
+  const refused = (enrollmentStatus === 'rejected' || enrollmentStatus === 'revoked') && (
     <div className="rounded-xl border border-red-200 bg-red-50 p-3 text-left">
       <p className="flex items-center gap-1.5 text-sm font-semibold text-red-700">
         <XCircle className="h-4 w-4" />
-        Paiement non validé
+        {enrollmentStatus === 'revoked' ? 'Accès retiré' : 'Paiement non validé'}
       </p>
       <p className="mt-1 text-xs text-red-700">
-        {adminNote || 'Votre paiement n’a pas pu être confirmé.'} Vous pouvez envoyer une nouvelle demande.
+        {adminNote ||
+          (enrollmentStatus === 'revoked'
+            ? 'Votre accès à cette formation a été retiré.'
+            : 'Votre paiement n’a pas pu être confirmé.')}{' '}
+        Vous pouvez envoyer une nouvelle demande.
       </p>
     </div>
   )
@@ -239,7 +243,11 @@ export function EnrollCTA({
         {refused}
         {nonFinalise}
         <Button onClick={() => setOpen(true)} className={cn(BOUTON, 'py-6 text-base font-semibold')}>
-          {aRelancer ? 'Payer maintenant' : enrollmentStatus === 'rejected' ? 'Refaire ma demande' : 'S’inscrire'}
+          {aRelancer
+            ? 'Payer maintenant'
+            : enrollmentStatus === 'rejected' || enrollmentStatus === 'revoked'
+              ? 'Refaire ma demande'
+              : 'S’inscrire'}
           <ArrowRight className="w-4 h-4 ml-2" />
         </Button>
         <p className="text-center text-xs text-gray-500">

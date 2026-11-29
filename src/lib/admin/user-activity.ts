@@ -158,13 +158,14 @@ export function serieDeJours(jours: ReadonlySet<string>, maintenant: Date): numb
 
 // ── Données affichées ───────────────────────────────────────────────
 
-export type StatutInscription = 'pending' | 'active' | 'rejected' | 'completed'
+export type StatutInscription = 'pending' | 'active' | 'rejected' | 'completed' | 'revoked'
 
 export const STATUT_LABEL: Record<StatutInscription, string> = {
   pending: 'Demande en attente',
   active: 'En cours',
   completed: 'Terminée',
   rejected: 'Refusée',
+  revoked: 'Accès retiré',
 }
 
 /** Une ligne de la table des utilisateurs. */

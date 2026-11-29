@@ -36,6 +36,17 @@ export async function enrollFree(
     return { success: false, error: "Cette formation n'est pas encore ouverte aux inscriptions." }
   }
 
+  // Un accès retiré par un admin ne se rouvre pas d'un clic, même sur une formation gratuite.
+  const { data: existante } = await supabase
+    .from('formation_enrollments')
+    .select('status')
+    .eq('formation_id', formationId)
+    .eq('user_id', user.id)
+    .maybeSingle()
+  if (existante?.status === 'revoked') {
+    return { success: false, error: 'Votre accès à cette formation a été retiré. Écrivez-nous sur WhatsApp.' }
+  }
+
   const { error } = await supabase.from('formation_enrollments').upsert(
     {
       formation_id: formationId,

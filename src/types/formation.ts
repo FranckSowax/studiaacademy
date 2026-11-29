@@ -3,7 +3,7 @@
 // ============================================
 
 export type LessonType = 'video' | 'pdf' | 'texte' | 'quiz'
-export type EnrollmentStatus = 'pending' | 'active' | 'rejected' | 'completed'
+export type EnrollmentStatus = 'pending' | 'active' | 'rejected' | 'completed' | 'revoked'
 export type ReservationStatus = 'reserved' | 'confirmed' | 'cancelled'
 
 export interface Formation {

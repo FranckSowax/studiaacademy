@@ -74,5 +74,16 @@ export default async function AdminInscriptionsPage() {
     }
   })
 
-  return <AdminEnrollmentsManager initial={rows} />
+  const { data: catalogue } = await supabase
+    .from('formations')
+    .select('id, titre, prix_fcfa')
+    .eq('is_published', true)
+    .order('titre')
+  const formations = (catalogue ?? []).map((f) => ({
+    id: f.id as string,
+    titre: f.titre as string,
+    prix: Number(f.prix_fcfa ?? 0),
+  }))
+
+  return <AdminEnrollmentsManager initial={rows} formations={formations} />
 }

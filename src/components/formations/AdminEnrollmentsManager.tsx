@@ -3,12 +3,14 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  Inbox, Check, X, Loader2, Phone, Clock, CheckCircle, XCircle, Banknote, Smartphone, AlertTriangle, ExternalLink,
+  Inbox, Ban, Check, X, Loader2, Phone, Clock, CheckCircle, XCircle, Banknote, Smartphone, AlertTriangle, ExternalLink,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { formatNumber } from '@/lib/utils'
-import { decideEnrollment } from '@/lib/formations/admin-actions'
+import { decideEnrollment, revokeEnrollment } from '@/lib/formations/admin-actions'
+import { peutRetirer } from '@/lib/formations/acces-regles'
+import { InscrireQuelquUn, type FormationChoix } from '@/components/admin/InscrireQuelquUn'
 import { PAYMENT_LABELS } from '@/lib/formations/enrollment-payment'
 import type { EnrollmentRow } from '@/app/(admin)/admin/formations/inscriptions/page'
 
@@ -31,11 +33,18 @@ function formatDate(iso: string): string {
     : d.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Africa/Libreville' })
 }
 
-export function AdminEnrollmentsManager({ initial }: { initial: EnrollmentRow[] }) {
+export function AdminEnrollmentsManager({
+  initial,
+  formations,
+}: {
+  initial: EnrollmentRow[]
+  formations: FormationChoix[]
+}) {
   const router = useRouter()
   const [busy, setBusy] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('pending')
   const [refusing, setRefusing] = useState<string | null>(null)
+  const [retrait, setRetrait] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [notice, setNotice] = useState<Notice | null>(null)
 
@@ -75,16 +84,34 @@ export function AdminEnrollmentsManager({ initial }: { initial: EnrollmentRow[] 
     router.refresh()
   }
 
+  const retirer = async (r: EnrollmentRow) => {
+    setBusy(r.id)
+    setNotice(null)
+    const res = await revokeEnrollment(r.id, note)
+    setBusy(null)
+    if (!res.success) {
+      setNotice({ kind: 'error', text: res.error || 'Retrait impossible. Réessayez.' })
+      return
+    }
+    setRetrait(null)
+    setNote('')
+    setNotice({ kind: 'warn', text: `Accès retiré pour ${r.user_name}. Aucun message n’est envoyé : prévenez la personne vous-même.` })
+    router.refresh()
+  }
+
   const statusBadge = (s: string) => {
     if (s === 'pending') return <span className="inline-flex items-center gap-1 text-xs bg-amber-50 text-amber-600 px-2 py-0.5 rounded-full"><Clock className="w-3 h-3" />En attente</span>
     if (s === 'active') return <span className="inline-flex items-center gap-1 text-xs bg-green-50 text-green-600 px-2 py-0.5 rounded-full"><CheckCircle className="w-3 h-3" />Payé · accès ouvert</span>
     if (s === 'completed') return <span className="inline-flex items-center gap-1 text-xs bg-green-50 text-green-600 px-2 py-0.5 rounded-full"><CheckCircle className="w-3 h-3" />Formation terminée</span>
+    if (s === 'revoked') return <span className="inline-flex items-center gap-1 text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full"><Ban className="w-3 h-3" />Accès retiré</span>
     if (s === 'rejected') return <span className="inline-flex items-center gap-1 text-xs bg-red-50 text-red-500 px-2 py-0.5 rounded-full"><XCircle className="w-3 h-3" />Refusé</span>
     return <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">{s}</span>
   }
 
   return (
     <div className="space-y-6">
+      <InscrireQuelquUn formations={formations} />
+
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Inscriptions et paiements</h2>
@@ -155,8 +182,10 @@ export function AdminEnrollmentsManager({ initial }: { initial: EnrollmentRow[] 
                       </a>
                     )}
                     {r.message && <p className="text-sm text-gray-500 mt-1 italic">« {r.message} »</p>}
-                    {r.status === 'rejected' && r.admin_note && (
-                      <p className="text-sm text-red-600 mt-1">Motif du refus : {r.admin_note}</p>
+                    {(r.status === 'rejected' || r.status === 'revoked' || r.status === 'active') && r.admin_note && (
+                      <p className={`text-sm mt-1 ${r.status === 'active' ? 'text-gray-600' : 'text-red-600'}`}>
+                        {r.status === 'active' ? 'Note' : 'Motif'} : {r.admin_note}
+                      </p>
                     )}
                     {sansPreuve && (
                       <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-amber-700">
@@ -188,13 +217,33 @@ export function AdminEnrollmentsManager({ initial }: { initial: EnrollmentRow[] 
                       </Button>
                       {r.status === 'pending' && (
                         <Button size="sm" variant="outline" disabled={busy === r.id}
-                          onClick={() => { setRefusing(r.id); setNote('') }}>
+                          onClick={() => { setRefusing(r.id); setRetrait(null); setNote('') }}>
                           <X className="w-4 h-4 mr-1" />Refuser
                         </Button>
                       )}
                     </div>
                   )}
+
+                  {peutRetirer(r.status) && retrait !== r.id && (
+                    <Button size="sm" variant="outline" disabled={busy === r.id}
+                      onClick={() => { setRetrait(r.id); setRefusing(null); setNote('') }}>
+                      <Ban className="w-4 h-4 mr-1" />Retirer l’accès
+                    </Button>
+                  )}
                 </div>
+
+                {retrait === r.id && (
+                  <div className="mt-3 space-y-2 border-t pt-3">
+                    <Textarea rows={2} aria-label="Motif du retrait" placeholder="Motif du retrait (visible par l’élève)"
+                      value={note} onChange={(e) => setNote(e.target.value)} />
+                    <div className="flex gap-2">
+                      <Button size="sm" variant="destructive" onClick={() => retirer(r)} disabled={busy === r.id || !note.trim()}>
+                        {busy === r.id ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Confirmer le retrait'}
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setRetrait(null)} disabled={busy === r.id}>Annuler</Button>
+                    </div>
+                  </div>
+                )}
 
                 {refusing === r.id && (
                   <div className="mt-3 space-y-2 border-t pt-3">

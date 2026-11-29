@@ -7,7 +7,24 @@ import { LIVE_CODE_FORMAT } from '@/lib/studia-live/lancement'
 import { resoudreVideoIntro } from '@/lib/formations/intro-video'
 import { estSecteurValide } from '@/lib/formations/secteur-link'
 import { canDecide, cleanMessage } from '@/lib/formations/enrollment-payment'
-import { lirePlacesMax } from '@/lib/formations/places'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { getStaffContext } from '@/lib/auth/staff'
+import { canAccessAdmin } from '@/lib/collaborators/roles'
+import {
+  motifInscription,
+  peutInscrire,
+  peutRetirer,
+  validerInscriptionManuelle,
+  type ModeHorsLigne,
+  type MotifInscription,
+} from '@/lib/formations/acces-regles'
+import {
+  estErreurComplet,
+  etatPlaces,
+  lirePlacesMax,
+  MESSAGE_COMPLET,
+  STATUTS_AVEC_PLACE,
+} from '@/lib/formations/places'
 import type { LessonType } from '@/types/formation'
 
 async function assertAdmin() {
@@ -362,6 +379,188 @@ export async function decideEnrollment(
   revalidatePath('/admin/formations/inscriptions')
   if (slug) revalidatePath(`/formations/en-ligne/${slug}`)
   return { success: true, notified }
+}
+
+// ── Accès ouverts ou retirés à la main ──────
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * Garde des actions qui écrivent avec le service_role. Retourne l'identifiant
+ * de l'admin, ou null.
+ * WHY: ces actions contournent la RLS ; elles s'appuient donc sur le rôle
+ * effectif en base (current_staff_role), qui coupe l'accès d'un collaborateur
+ * désactivé, et non sur la seule colonne profiles.role.
+ */
+async function adminEffectif(): Promise<string | null> {
+  const contexte = await getStaffContext()
+  return contexte && canAccessAdmin(contexte.role) ? contexte.userId : null
+}
+
+export interface CompteTrouve {
+  id: string
+  nom: string
+  email: string
+}
+
+/**
+ * Comptes existants dont le nom, l'e-mail ou le téléphone contient la saisie
+ * (formulaire « Inscrire quelqu'un »). 8 résultats au plus.
+ *
+ * @example
+ * await chercherComptes('awa') // [{ id, nom: 'Awa Ndong', email: 'awa@…' }]
+ */
+export async function chercherComptes(saisie: string): Promise<CompteTrouve[]> {
+  if (!(await adminEffectif())) return []
+  // WHY: virgule, parenthèses et % ont un sens dans un filtre `or` PostgREST.
+  const q = saisie.replace(/[,()%*\\]/g, ' ').trim().slice(0, 60)
+  if (q.length < 2) return []
+  const { data } = await createAdminClient()
+    .from('profiles')
+    .select('id, full_name, email')
+    .or(`full_name.ilike.%${q}%,email.ilike.%${q}%,phone.ilike.%${q}%`)
+    .order('full_name')
+    .limit(8)
+  return (data ?? []).map((p) => ({
+    id: p.id as string,
+    nom: (p.full_name as string | null) || 'Sans nom',
+    email: (p.email as string | null) ?? '',
+  }))
+}
+
+/**
+ * Ouvre l'accès d'un compte à une formation, sans passer par une demande :
+ * accès offert, ou paiement reçu hors ligne. Refusé si l'accès est déjà
+ * ouvert ou si la formation est complète.
+ *
+ * @example
+ * await grantEnrollment({ userId, formationId, motif: 'hors_ligne', montant: 25000, mode: 'cash', notifier: true })
+ */
+export async function grantEnrollment(input: {
+  userId: string
+  formationId: string
+  motif: MotifInscription
+  montant?: number
+  mode?: ModeHorsLigne
+  note?: string
+  notifier: boolean
+}): Promise<{ success: boolean; error?: string; notified?: boolean }> {
+  const adminId = await adminEffectif()
+  if (!adminId) return { success: false, error: 'Accès admin requis' }
+  if (!UUID_RE.test(input.userId) || !UUID_RE.test(input.formationId)) {
+    return { success: false, error: 'Compte ou formation introuvable.' }
+  }
+  const saisie = validerInscriptionManuelle(input)
+  if (!saisie.ok) return { success: false, error: saisie.error }
+
+  // WHY: client service_role — l'admin écrit l'inscription d'un autre compte.
+  const admin = createAdminClient()
+  const [{ data: formation }, { data: profil }, { data: existante }] = await Promise.all([
+    admin.from('formations').select('id, titre, slug, places_max').eq('id', input.formationId).maybeSingle(),
+    admin.from('profiles').select('id, full_name, phone').eq('id', input.userId).maybeSingle(),
+    admin
+      .from('formation_enrollments')
+      .select('id, status, phone')
+      .eq('formation_id', input.formationId)
+      .eq('user_id', input.userId)
+      .maybeSingle(),
+  ])
+  if (!formation || !profil) return { success: false, error: 'Compte ou formation introuvable.' }
+  if (!peutInscrire(existante?.status as string | undefined)) {
+    return { success: false, error: 'Cette personne a déjà accès à cette formation.' }
+  }
+
+  if (typeof formation.places_max === 'number') {
+    const { count } = await admin
+      .from('formation_enrollments')
+      .select('id', { count: 'exact', head: true })
+      .eq('formation_id', input.formationId)
+      .in('status', [...STATUTS_AVEC_PLACE])
+      .neq('user_id', input.userId)
+    if (etatPlaces(formation.places_max, count)?.complet) return { success: false, error: MESSAGE_COMPLET }
+  }
+
+  const phone = (existante?.phone as string | null) ?? (profil.phone as string | null) ?? null
+  const note = cleanMessage(input.note)
+  const { error } = await admin.from('formation_enrollments').upsert(
+    {
+      formation_id: input.formationId,
+      user_id: input.userId,
+      status: 'active',
+      phone,
+      ...saisie.paiement,
+      payment_reference: null,
+      admin_note: [motifInscription(input.motif), note].filter(Boolean).join(' — '),
+      granted_at: new Date().toISOString(),
+      granted_by: adminId,
+      requested_at: new Date().toISOString(),
+    },
+    { onConflict: 'formation_id,user_id' },
+  )
+  if (error) {
+    if (estErreurComplet(error.message)) return { success: false, error: MESSAGE_COMPLET }
+    console.error('[inscription-manuelle] enregistrement:', error.code)
+    return { success: false, error: 'Inscription impossible pour le moment. Réessayez.' }
+  }
+
+  let notified = false
+  if (input.notifier && phone) {
+    const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.studia.academy').replace(/\/+$/, '')
+    notified = await sendWhatsApp(
+      phone,
+      `🎉 Votre accès est ouvert !\nVotre formation *${formation.titre}* est disponible.\n▶️ Commencez ici : ${baseUrl}/formations/${formation.slug}/suivre\n— Studia Academy`,
+    )
+  }
+
+  revalidatePath('/admin/formations/inscriptions')
+  revalidatePath(`/admin/users/${input.userId}`)
+  if (formation.slug) revalidatePath(`/formations/en-ligne/${formation.slug}`)
+  return { success: true, notified }
+}
+
+/**
+ * Retire un accès ouvert. La progression est conservée ; l'élève voit le
+ * motif sur la fiche de la formation et peut refaire une demande. Aucun
+ * message n'est envoyé : l'admin prévient la personne lui-même.
+ *
+ * @example
+ * await revokeEnrollment(enrollmentId, 'Paiement remboursé')
+ */
+export async function revokeEnrollment(
+  enrollmentId: string,
+  motif: string,
+): Promise<{ success: boolean; error?: string }> {
+  if (!(await adminEffectif())) return { success: false, error: 'Accès admin requis' }
+  if (!UUID_RE.test(enrollmentId)) return { success: false, error: 'Inscription introuvable.' }
+  const note = cleanMessage(motif)
+  if (!note) return { success: false, error: 'Indiquez un motif.' }
+
+  const admin = createAdminClient()
+  const { data: enr } = await admin
+    .from('formation_enrollments')
+    .select('id, status, user_id, formations(slug)')
+    .eq('id', enrollmentId)
+    .maybeSingle()
+  if (!enr) return { success: false, error: 'Inscription introuvable.' }
+  if (!peutRetirer(enr.status as string)) {
+    return { success: false, error: 'Cet accès n’est pas ouvert. Actualisez la page.' }
+  }
+
+  // WHY: le filtre sur le statut lu évite un double retrait si deux admins cliquent en même temps.
+  const { data: maj, error } = await admin
+    .from('formation_enrollments')
+    .update({ status: 'revoked', admin_note: note })
+    .eq('id', enrollmentId)
+    .eq('status', enr.status)
+    .select('id')
+  if (error) return { success: false, error: 'Retrait impossible pour le moment. Réessayez.' }
+  if (!maj?.length) return { success: false, error: 'Cet accès n’est pas ouvert. Actualisez la page.' }
+
+  const slug = (enr.formations as unknown as { slug?: string } | null)?.slug
+  revalidatePath('/admin/formations/inscriptions')
+  revalidatePath(`/admin/users/${enr.user_id as string}`)
+  if (slug) revalidatePath(`/formations/en-ligne/${slug}`)
+  return { success: true }
 }
 
 // ── Sessions présentiel CRUD ────────────────

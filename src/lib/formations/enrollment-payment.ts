@@ -110,8 +110,9 @@ export function cleanMessage(value: unknown): string | null {
 }
 
 /**
- * Une nouvelle demande est-elle possible ? Oui sans inscription ou après un
- * refus ; non si l'accès est déjà ouvert ou si une demande attend déjà.
+ * Une nouvelle demande est-elle possible ? Oui sans inscription, après un
+ * refus ou après un retrait d'accès par un admin (`revoked`) ; non si l'accès
+ * est déjà ouvert ou si une demande attend déjà.
  *
  * @example
  * submissionBlocker('active')   // 'Vous avez déjà accès à cette formation.'
