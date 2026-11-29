@@ -18,12 +18,8 @@ import {
   Flame,
   Bot,
   Send,
-  BookOpen,
   Trophy,
-  BarChart3,
   Award,
-  Zap,
-  Sparkles,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -46,15 +42,6 @@ const studyProgress = [
   { name: 'Grow', value: 40, color: '#9CA3AF' },
   { name: 'Skills', value: 87, color: '#e97e42' },
   { name: 'Rate', value: 56, color: '#9CA3AF' },
-]
-
-const quickLinks = [
-  { id: 'modules', label: 'Nos modules', icon: Zap, href: '/#modules', color: '#e97e42' },
-  { id: 'services', label: 'Micro-Services', icon: Sparkles, href: '/services', color: '#EC4899' },
-  { id: 'courses', label: 'Mes Formations', icon: BookOpen, href: '/dashboard/courses', color: '#3B82F6' },
-  { id: 'leaderboard', label: 'Classement', icon: Trophy, href: '/dashboard/leaderboard', color: '#8B5CF6' },
-  { id: 'skills', label: 'Compétences', icon: BarChart3, href: '/dashboard/skills', color: '#10B981' },
-  { id: 'certificates', label: 'Certificats', icon: Award, href: '/dashboard/certificates', color: '#F59E0B' },
 ]
 
 export default function DashboardPage() {
@@ -96,30 +83,6 @@ export default function DashboardPage() {
   return (
     <div className="space-y-4 sm:space-y-6">
       <LienEspaceFormateur />
-      {/* Quick Links - Horizontal scroll on mobile */}
-      <div className="flex gap-2 sm:gap-3 overflow-x-auto pb-2 -mx-4 px-4 sm:mx-0 sm:px-0 scrollbar-hide">
-        {quickLinks.map((link) => {
-          const Icon = link.icon
-          return (
-            <Link
-              key={link.id}
-              href={link.href}
-              className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-[#fbf8f3] rounded-xl border border-[#f0ebe3] hover:shadow-md hover:shadow-[#e97e42]/10 transition-all whitespace-nowrap group flex-shrink-0"
-            >
-              <div
-                className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center"
-                style={{ backgroundColor: `${link.color}15` }}
-              >
-                <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" style={{ color: link.color }} />
-              </div>
-              <span className="font-medium text-sm sm:text-base text-gray-700 group-hover:text-[#e97e42] transition-colors">
-                {link.label}
-              </span>
-            </Link>
-          )
-        })}
-      </div>
-
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
         {/* Statistiques Panel - Reorder on mobile: appears after courses */}
         <div className="bg-[#fbf8f3] rounded-2xl sm:rounded-3xl border border-[#f0ebe3] p-4 sm:p-6 order-2 lg:order-1">
