@@ -11,7 +11,6 @@ import {
   MAX_SELECTION,
   OFFER_GROUPS,
   offerDate,
-  offerPresentation,
   offerPrice,
   selectionTotal,
   type Offer,
@@ -51,8 +50,8 @@ export const firstNameOf = (name: string | null) => (name ?? '').trim().split(/\
 interface OffersPanelProps {
   conversationId: string
   contact: { name: string | null; phone: string | null }
-  /** Insère une présentation dans le brouillon (jamais d'envoi). */
-  onInsert: (text: string) => void
+  /** Prépare une proposition : présentation dans le brouillon et cover jointe (jamais d'envoi direct). */
+  onPropose: (offer: Offer) => void
   onSent: (message: ThreadMessageDto | null) => void
 }
 
@@ -61,7 +60,7 @@ interface OffersPanelProps {
  * événements. Chaque offre se propose dans le brouillon ou s'ajoute à une
  * sélection (le panier), envoyée ensuite au client par WhatsApp.
  */
-export function OffersPanel({ conversationId, contact, onInsert, onSent }: OffersPanelProps) {
+export function OffersPanel({ conversationId, contact, onPropose, onSent }: OffersPanelProps) {
   const offers = useOffers()
   const [selected, setSelected] = useState<string[]>([])
   const [intro, setIntro] = useState('')
@@ -113,7 +112,7 @@ export function OffersPanel({ conversationId, contact, onInsert, onSent }: Offer
     }
   }
 
-  const messages = picked.length === 0 ? 0 : picked.length + (picked.length > 1 || intro.trim() ? 1 : 0) + (picked.length > 1 ? 1 : 0)
+  const messages = picked.length === 0 ? 0 : picked.length + (picked.length > 1 || intro.trim() ? 1 : 0) + 1
 
   return (
     <div className="space-y-3">
@@ -140,7 +139,7 @@ export function OffersPanel({ conversationId, contact, onInsert, onSent }: Offer
                         {[offerPrice(o), offerDate(o.date), o.place].filter(Boolean).join(' · ')}
                       </p>
                       <div className="mt-1 flex flex-wrap gap-1">
-                        <Button variant="outline" size="sm" className="h-6 px-2 text-[11px]" onClick={() => onInsert(offerPresentation(o, firstName))}>
+                        <Button variant="outline" size="sm" className="h-6 px-2 text-[11px]" onClick={() => onPropose(o)}>
                           <FilePlus2 /> Proposer
                         </Button>
                         <Button
@@ -169,7 +168,7 @@ export function OffersPanel({ conversationId, contact, onInsert, onSent }: Offer
           {picked.length > 0 && ` · total ${selectionTotal(picked) > 0 ? formatMoney(selectionTotal(picked)) : 'gratuit'}`}
         </p>
         {picked.length === 0 ? (
-          <p className="mt-1 text-xs text-slate-500">Ajoutez des offres au panier pour les envoyer ensemble, avec un récapitulatif.</p>
+          <p className="mt-1 text-xs text-slate-500">Ajoutez des offres au panier : le client reçoit les fiches, puis le lien de son panier sur le site pour s’inscrire.</p>
         ) : (
           <>
             <ul className="mt-1 space-y-0.5 text-xs text-slate-600 dark:text-slate-300">

@@ -20,7 +20,13 @@ const Schema = z.discriminatedUnion('kind', [
     covers: z.boolean().optional(),
     firstName: z.string().max(60).optional(),
   }),
-  z.object({ kind: z.literal('cover'), key: KEY, caption: z.string().max(1000).optional() }),
+  z.object({
+    kind: z.literal('cover'),
+    key: KEY,
+    caption: z.string().max(4096).optional(),
+    /** Proposition : le texte part même sans image utilisable. */
+    textFallback: z.boolean().optional(),
+  }),
 ])
 
 /**
@@ -46,7 +52,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             covers: parsed.data.covers !== false,
             firstName: parsed.data.firstName,
           })
-        : await sendCoverFromInbox(me, id, parsed.data.key, parsed.data.caption ?? null)
+        : await sendCoverFromInbox(me, id, parsed.data.key, parsed.data.caption ?? null, parsed.data.textFallback === true)
     return NextResponse.json({ ok: true, ...result })
   } catch (error) {
     if (error instanceof InboxSendError || error instanceof WahaSendError) {
