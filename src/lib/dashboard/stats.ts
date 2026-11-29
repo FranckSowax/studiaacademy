@@ -20,10 +20,26 @@ export interface UserStudiaStats {
   /** Actions par jour sur les 30 derniers jours, du plus ancien au plus récent. */
   activity: JourActivite[]
   /** Formation à reprendre en priorité, ou null si tout est terminé ou rien n'est suivi. */
-  next: { slug: string; titre: string; avancement: number; etat: EtatFormation; detail: string } | null
+  next: {
+    slug: string
+    titre: string
+    avancement: number
+    etat: EtatFormation
+    detail: string
+    /** Ce qu'il reste à faire, en clair : « 46 exercices », « 3 leçons », ou vide si inconnu. */
+    restant: string
+    /** Premières compétences que cette formation valide. */
+    objectifs: string[]
+  } | null
+  /** Nombre de formations suivies. */
+  totalFormations: number
+  /** Compétences des formations en cours, pas encore validées. */
+  skillsInProgress: number
   /** Derniers faits du compte. */
   recent: Evenement[]
 }
+
+const reste = (n: number, unite: string) => (n > 0 ? `${n} ${unite}${n > 1 ? 's' : ''}` : '')
 
 /**
  * Stats réelles de l'élève connecté, agrégées sur toutes ses formations,
@@ -47,9 +63,16 @@ export async function getUserStudiaStats(): Promise<UserStudiaStats | null> {
           detail: suite.surLive
             ? `${suite.live?.reussis ?? 0} exercices réussis sur ${suite.live?.total ?? 0}`
             : `${suite.leconsFaites} leçons terminées sur ${suite.leconsTotal}`,
+          restant: reste(
+            suite.surLive ? (suite.live?.total ?? 0) - (suite.live?.reussis ?? 0) : suite.leconsTotal - suite.leconsFaites,
+            suite.surLive ? 'exercice' : 'leçon'
+          ),
+          objectifs: suite.objectifs.map((o) => o.trim()).filter(Boolean).slice(0, 3),
         }
       : null,
     recent: parcours.activite.slice(0, 3),
+    totalFormations: resume.total,
+    skillsInProgress: resume.competencesEnCours,
     totalPoints: resume.points,
     weeklyPoints: parcours.pointsSemaine,
     lessonsCompleted: formations.reduce((n, f) => n + f.leconsFaites, 0),
