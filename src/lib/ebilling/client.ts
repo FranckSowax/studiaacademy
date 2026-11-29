@@ -28,8 +28,10 @@ const NUMERO_PAR_DEFAUT = '077000000'
 const EMAIL_PAR_DEFAUT = 'paiement@studia.academy'
 // WHY: le portail est derrière une protection anti-robot ; sans ces en-têtes
 // de navigateur il répond par une page de contrôle au lieu du JSON.
-const USER_AGENT =
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0 Safari/537.36'
+// Chaîne exacte du guide d'intégration : une variante pourtant plus réaliste
+// (avec « (KHTML, like Gecko) ») fait couper la connexion par le portail.
+// PAIEMENT_PORTAIL_USER_AGENT permet d'en changer sans toucher au code.
+const USER_AGENT_PAR_DEFAUT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36'
 
 /**
  * `refus` : le portail a répondu non. `reseau` : timeout, 5xx ou réponse
@@ -105,7 +107,7 @@ async function portail(
 ): Promise<{ status: number; json: Record<string, unknown> }> {
   const site = siteUrl()
   const headers: Record<string, string> = {
-    'User-Agent': USER_AGENT,
+    'User-Agent': process.env.PAIEMENT_PORTAIL_USER_AGENT?.trim() || USER_AGENT_PAR_DEFAUT,
     Origin: site,
     Referer: `${site}/`,
     Accept: 'application/json',

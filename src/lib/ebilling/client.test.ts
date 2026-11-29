@@ -111,7 +111,10 @@ describe('lancement : inscription puis facture', () => {
     fetchMock.mockResolvedValueOnce(json(INIT_OK)).mockResolvedValueOnce(json(FACTURE_OK))
     await lancerPaiementPortail(PAIEMENT)
     const headers = (fetchMock.mock.calls[0][1] as RequestInit).headers as Record<string, string>
-    expect(headers['User-Agent']).toMatch(/Mozilla/)
+    // Chaîne exacte du guide : le portail coupe la connexion sur une variante.
+    expect(headers['User-Agent']).toBe(
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0 Safari/537.36',
+    )
     expect(headers.Origin).toBe('https://studia.test')
     expect(headers.Referer).toBe('https://studia.test/')
     expect(headers.Accept).toBe('application/json')
