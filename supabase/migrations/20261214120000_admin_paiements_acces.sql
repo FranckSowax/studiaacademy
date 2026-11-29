@@ -31,7 +31,11 @@ begin
       select conname from pg_constraint
       where conrelid = 'public.formation_enrollments'::regclass
         and contype = 'c'
-        and pg_get_constraintdef(oid) ilike '%status%'
+        -- Seulement une contrainte qui porte sur la colonne status et elle seule.
+        and conkey = array[(
+          select attnum from pg_attribute
+          where attrelid = 'public.formation_enrollments'::regclass and attname = 'status'
+        )]
     loop
       execute format('alter table public.formation_enrollments drop constraint %I', v_con.conname);
     end loop;
@@ -126,7 +130,13 @@ grant execute on function public.admin_regulariser_paiement(text, uuid, uuid, te
 -- ------------------------------------------------------------
 -- 4. Marquer un paiement remboursé et retirer l'accès lié
 -- ------------------------------------------------------------
--- Retour : 'ok' ou 'deja'. Le remboursement lui-même se fait hors de Studia.
+-- Le remboursement lui-même se fait hors de Studia. Retour :
+--   'ok'              paiement marqué remboursé, accès / réservation / dossier retiré
+--   'ok_sans_retrait' paiement marqué remboursé, dossier laissé tel quel : ce
+--                     paiement n'avait pas ouvert l'accès (« à régulariser »),
+--                     ou un autre paiement valide couvre le même dossier
+--                     (double paiement)
+--   'deja'            ligne déjà traitée : aucun effet
 create or replace function public.admin_rembourser_paiement(
   p_origine text,
   p_paiement_id uuid,
@@ -142,32 +152,61 @@ declare
   v_type text;
   v_cible uuid;
   v_session uuid;
+  v_sans_acces boolean;
+  v_autre boolean;
 begin
   if p_origine = 'fia' then
+    select inscription_id, a_regulariser into v_cible, v_sans_acces
+    from public.fia_paiements
+    where id = p_paiement_id and statut = 'paye'
+    for update;
+    if v_cible is null then return 'deja'; end if;
+
     update public.fia_paiements
     set statut = 'rembourse', a_regulariser = false,
         notes = concat_ws(E'\n', notes, 'Remboursé : ' || p_motif),
         traite_par = p_admin, traite_le = now(), updated_at = now()
-    where id = p_paiement_id and statut = 'paye'
-    returning inscription_id into v_cible;
-    if v_cible is null then return 'deja'; end if;
+    where id = p_paiement_id;
+
+    select exists (
+      select 1 from public.fia_paiements
+      where inscription_id = v_cible and id <> p_paiement_id
+        and statut = 'paye' and not a_regulariser
+    ) into v_autre;
+    if v_sans_acces or v_autre then return 'ok_sans_retrait'; end if;
+
     update public.fia_inscriptions set statut = 'annulee' where id = v_cible;
     return 'ok';
   end if;
+
+  select cible_type, cible_id, a_regulariser into v_type, v_cible, v_sans_acces
+  from public.paiements_mobile_money
+  where id = p_paiement_id and statut = 'paye'
+  for update;
+  if v_cible is null then return 'deja'; end if;
 
   update public.paiements_mobile_money
   set statut = 'rembourse', a_regulariser = false,
       notes = concat_ws(E'\n', notes, 'Remboursé : ' || p_motif),
       traite_par = p_admin, traite_le = now(), updated_at = now()
-  where id = p_paiement_id and statut = 'paye'
-  returning cible_type, cible_id into v_type, v_cible;
-  if v_cible is null then return 'deja'; end if;
+  where id = p_paiement_id;
+
+  select exists (
+    select 1 from public.paiements_mobile_money
+    where cible_type = v_type and cible_id = v_cible and id <> p_paiement_id
+      and statut = 'paye' and not a_regulariser
+  ) into v_autre;
+  if v_sans_acces or v_autre then return 'ok_sans_retrait'; end if;
 
   if v_type = 'formation_enrollment' then
+    -- Deux mises à jour plutôt qu'un CASE : valable que status soit un texte
+    -- ou un type énuméré.
     update public.formation_enrollments
-    set status = case when status = 'pending' then 'rejected' else 'revoked' end,
-        admin_note = 'Paiement remboursé : ' || p_motif
-    where id = v_cible and status in ('pending', 'active', 'completed');
+    set status = 'rejected', admin_note = 'Paiement remboursé : ' || p_motif
+    where id = v_cible and status = 'pending';
+    update public.formation_enrollments
+    set status = 'revoked', admin_note = 'Paiement remboursé : ' || p_motif
+    where id = v_cible and status in ('active', 'completed');
   else
     update public.presentiel_reservations
     set status = 'cancelled', admin_note = 'Paiement remboursé : ' || p_motif,

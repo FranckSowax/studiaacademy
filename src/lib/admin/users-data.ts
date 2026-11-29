@@ -35,7 +35,7 @@ const JOURS_CALENDRIER = 84
 const txt = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null)
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const liste = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
-const STATUTS: readonly StatutInscription[] = ['pending', 'active', 'rejected', 'completed']
+const STATUTS: readonly StatutInscription[] = ['pending', 'active', 'rejected', 'completed', 'revoked']
 const statut = (v: unknown): StatutInscription =>
   STATUTS.includes(v as StatutInscription) ? (v as StatutInscription) : 'pending'
 

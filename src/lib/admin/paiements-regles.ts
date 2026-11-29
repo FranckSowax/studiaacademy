@@ -86,10 +86,18 @@ export interface TotauxPaiements {
   echecs: number
 }
 
-export function calculerTotaux(lignes: LignePaiementAdmin[]): TotauxPaiements {
+/**
+ * Totaux de l'en-tête.
+ * WHY: les dossiers à régulariser sont listés quelle que soit leur date ;
+ * `depuis` (ISO) garde hors de « encaissé » ceux qui précèdent la période.
+ */
+export function calculerTotaux(lignes: LignePaiementAdmin[], depuis?: string): TotauxPaiements {
   const totaux: TotauxPaiements = { encaisse: 0, enAttente: 0, aRegulariser: 0, echecs: 0 }
   for (const l of lignes) {
-    if (l.statut === 'paye' || l.statut === 'a_regulariser') totaux.encaisse += l.montantPaye ?? l.montant
+    const dansLaPeriode = !depuis || l.creeLe >= depuis
+    if (dansLaPeriode && (l.statut === 'paye' || l.statut === 'a_regulariser')) {
+      totaux.encaisse += l.montantPaye ?? l.montant
+    }
     if (l.statut === 'en_attente') totaux.enAttente += 1
     if (l.statut === 'a_regulariser') totaux.aRegulariser += 1
     if (l.statut === 'echec') totaux.echecs += 1

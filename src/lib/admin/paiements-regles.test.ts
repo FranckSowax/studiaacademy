@@ -66,6 +66,16 @@ describe('totaux', () => {
     ])
     expect(totaux).toEqual({ encaisse: 25_100, enAttente: 1, aRegulariser: 1, echecs: 2 })
   })
+  it('un dossier à régulariser antérieur à la période est compté, mais pas dans « encaissé »', () => {
+    const totaux = calculerTotaux(
+      [
+        ligne({ statut: 'a_regulariser', montantPaye: 9_000, creeLe: '2026-09-01T00:00:00.000Z' }),
+        ligne({ statut: 'paye', montantPaye: 25_000, creeLe: '2026-11-20T00:00:00.000Z' }),
+      ],
+      '2026-11-01T00:00:00.000Z',
+    )
+    expect(totaux).toMatchObject({ encaisse: 25_000, aRegulariser: 1 })
+  })
   it('un paiement confirmé sans montant payé compte pour son montant facturé', () => {
     expect(calculerTotaux([ligne({ statut: 'paye', montantPaye: null })]).encaisse).toBe(25_000)
   })

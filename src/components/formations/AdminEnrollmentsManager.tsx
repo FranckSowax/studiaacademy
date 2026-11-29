@@ -183,7 +183,9 @@ export function AdminEnrollmentsManager({
                     )}
                     {r.message && <p className="text-sm text-gray-500 mt-1 italic">« {r.message} »</p>}
                     {(r.status === 'rejected' || r.status === 'revoked' || r.status === 'active') && r.admin_note && (
-                      <p className="text-sm text-red-600 mt-1">Motif : {r.admin_note}</p>
+                      <p className={`text-sm mt-1 ${r.status === 'active' ? 'text-gray-600' : 'text-red-600'}`}>
+                        {r.status === 'active' ? 'Note' : 'Motif'} : {r.admin_note}
+                      </p>
                     )}
                     {sansPreuve && (
                       <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-amber-700">

@@ -65,7 +65,16 @@ const date = (iso: string | null) =>
  * @example
  * <PaiementsManager lignes={lignes} jours={30} />
  */
-export function PaiementsManager({ lignes, jours }: { lignes: LignePaiementAdmin[]; jours: number }) {
+export function PaiementsManager({
+  lignes,
+  jours,
+  depuis,
+}: {
+  lignes: LignePaiementAdmin[]
+  jours: number
+  /** Début de la période (ISO), calculé par le serveur. */
+  depuis: string
+}) {
   const router = useRouter()
   const [filtre, setFiltre] = useState<FiltrePaiements>({ statut: 'tous', type: 'tous', recherche: '' })
   const [page, setPage] = useState(0)
@@ -75,7 +84,7 @@ export function PaiementsManager({ lignes, jours }: { lignes: LignePaiementAdmin
   const [occupe, setOccupe] = useState(false)
   const [retour, setRetour] = useState<{ ok: boolean; texte: string } | null>(null)
 
-  const totaux = useMemo(() => calculerTotaux(lignes), [lignes])
+  const totaux = useMemo(() => calculerTotaux(lignes, depuis), [lignes, depuis])
   const visibles = useMemo(() => filtrerPaiements(lignes, filtre), [lignes, filtre])
   const pages = Math.max(1, Math.ceil(visibles.length / PAR_PAGE))
   const courante = Math.min(page, pages - 1)

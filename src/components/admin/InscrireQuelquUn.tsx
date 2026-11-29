@@ -61,7 +61,8 @@ export function InscrireQuelquUn({
   const choisirFormation = (id: string) => {
     setFormationId(id)
     const formation = formations.find((f) => f.id === id)
-    if (formation && !montant) setMontant(String(formation.prix || ''))
+    // Le montant suit la formation choisie ; l'admin peut ensuite le corriger.
+    setMontant(formation?.prix ? String(formation.prix) : '')
   }
 
   const fermer = () => {

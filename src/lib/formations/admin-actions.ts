@@ -8,6 +8,8 @@ import { resoudreVideoIntro } from '@/lib/formations/intro-video'
 import { estSecteurValide } from '@/lib/formations/secteur-link'
 import { canDecide, cleanMessage } from '@/lib/formations/enrollment-payment'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { getStaffContext } from '@/lib/auth/staff'
+import { canAccessAdmin } from '@/lib/collaborators/roles'
 import {
   motifInscription,
   peutInscrire,
@@ -383,6 +385,18 @@ export async function decideEnrollment(
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/**
+ * Garde des actions qui écrivent avec le service_role. Retourne l'identifiant
+ * de l'admin, ou null.
+ * WHY: ces actions contournent la RLS ; elles s'appuient donc sur le rôle
+ * effectif en base (current_staff_role), qui coupe l'accès d'un collaborateur
+ * désactivé, et non sur la seule colonne profiles.role.
+ */
+async function adminEffectif(): Promise<string | null> {
+  const contexte = await getStaffContext()
+  return contexte && canAccessAdmin(contexte.role) ? contexte.userId : null
+}
+
 export interface CompteTrouve {
   id: string
   nom: string
@@ -397,8 +411,7 @@ export interface CompteTrouve {
  * await chercherComptes('awa') // [{ id, nom: 'Awa Ndong', email: 'awa@…' }]
  */
 export async function chercherComptes(saisie: string): Promise<CompteTrouve[]> {
-  const { ok } = await assertAdmin()
-  if (!ok) return []
+  if (!(await adminEffectif())) return []
   // WHY: virgule, parenthèses et % ont un sens dans un filtre `or` PostgREST.
   const q = saisie.replace(/[,()%*\\]/g, ' ').trim().slice(0, 60)
   if (q.length < 2) return []
@@ -432,8 +445,8 @@ export async function grantEnrollment(input: {
   note?: string
   notifier: boolean
 }): Promise<{ success: boolean; error?: string; notified?: boolean }> {
-  const { ok, user } = await assertAdmin()
-  if (!ok || !user) return { success: false, error: 'Accès admin requis' }
+  const adminId = await adminEffectif()
+  if (!adminId) return { success: false, error: 'Accès admin requis' }
   if (!UUID_RE.test(input.userId) || !UUID_RE.test(input.formationId)) {
     return { success: false, error: 'Compte ou formation introuvable.' }
   }
@@ -479,7 +492,7 @@ export async function grantEnrollment(input: {
       payment_reference: null,
       admin_note: [motifInscription(input.motif), note].filter(Boolean).join(' — '),
       granted_at: new Date().toISOString(),
-      granted_by: user.id,
+      granted_by: adminId,
       requested_at: new Date().toISOString(),
     },
     { onConflict: 'formation_id,user_id' },
@@ -517,8 +530,7 @@ export async function revokeEnrollment(
   enrollmentId: string,
   motif: string,
 ): Promise<{ success: boolean; error?: string }> {
-  const { ok } = await assertAdmin()
-  if (!ok) return { success: false, error: 'Accès admin requis' }
+  if (!(await adminEffectif())) return { success: false, error: 'Accès admin requis' }
   if (!UUID_RE.test(enrollmentId)) return { success: false, error: 'Inscription introuvable.' }
   const note = cleanMessage(motif)
   if (!note) return { success: false, error: 'Indiquez un motif.' }

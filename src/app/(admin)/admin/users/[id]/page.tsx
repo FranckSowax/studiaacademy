@@ -35,6 +35,7 @@ const STATUT_STYLE: Record<StatutInscription, string> = {
   active: 'bg-blue-50 text-blue-700',
   completed: 'bg-green-50 text-green-700',
   rejected: 'bg-red-50 text-red-600',
+  revoked: 'bg-gray-100 text-gray-600',
 }
 
 const ICONE_EVENEMENT: Record<TypeEvenement, typeof BookOpen> = {

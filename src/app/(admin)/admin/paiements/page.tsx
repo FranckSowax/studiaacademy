@@ -21,5 +21,7 @@ export default async function AdminPaiementsPage({
   const demande = Number(brut)
   const jours = PERIODES_PERMISES.includes(demande) ? demande : PERIODE_PAR_DEFAUT_JOURS
 
-  return <PaiementsManager lignes={await lirePaiements(jours)} jours={jours} />
+  const { lignes, depuis } = await lirePaiements(jours)
+
+  return <PaiementsManager lignes={lignes} jours={jours} depuis={depuis} />
 }

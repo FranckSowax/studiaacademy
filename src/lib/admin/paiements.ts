@@ -138,12 +138,15 @@ function versLigne(origine: OriginePaiement, brute: LigneBrute, cible: Cible): L
 
 /**
  * Toutes les transactions Mobile Money de la période, triées (à régulariser
- * d'abord). L'appelant doit avoir vérifié le rôle admin.
+ * d'abord), avec le début de la période (ISO). L'appelant doit avoir vérifié
+ * le rôle admin.
  *
  * @example
- * const lignes = await lirePaiements(30)
+ * const { lignes, depuis } = await lirePaiements(30)
  */
-export async function lirePaiements(jours: number = PERIODE_PAR_DEFAUT_JOURS): Promise<LignePaiementAdmin[]> {
+export async function lirePaiements(
+  jours: number = PERIODE_PAR_DEFAUT_JOURS,
+): Promise<{ lignes: LignePaiementAdmin[]; depuis: string }> {
   const admin = createAdminClient()
   const depuis = new Date(Date.now() - jours * 24 * 3600 * 1000).toISOString()
   const [inscriptions, fia] = await Promise.all([
@@ -159,7 +162,7 @@ export async function lirePaiements(jours: number = PERIODE_PAR_DEFAUT_JOURS): P
     ciblesFia(admin, [...new Set(fia.map((l) => l.inscription_id as string))]),
   ])
 
-  return trierPaiements([
+  const lignes = trierPaiements([
     ...inscriptions.map((l) =>
       versLigne(
         'inscription',
@@ -169,4 +172,5 @@ export async function lirePaiements(jours: number = PERIODE_PAR_DEFAUT_JOURS): P
     ),
     ...fia.map((l) => versLigne('fia', l, dossiersFia.get(l.inscription_id as string) ?? INCONNUE)),
   ])
+  return { lignes, depuis }
 }

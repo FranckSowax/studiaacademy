@@ -16,6 +16,9 @@ describe('erreurs SQL', () => {
     expect(messageErreurSql('CIBLE_INTROUVABLE')).toBe('Le dossier réglé par ce paiement est introuvable.')
     expect(messageErreurSql('ERROR: RESERVATION_ANNULEE')).toMatch(/annulée/)
   })
+  it('formation complète : dit quoi faire au lieu de « réessayez »', () => {
+    expect(messageErreurSql('FORMATION_COMPLETE')).toMatch(/complète/)
+  })
   it('message générique sinon, sans détail technique', () => {
     expect(messageErreurSql('duplicate key value violates…')).toBe('Action impossible pour le moment. Réessayez.')
     expect(messageErreurSql(null)).toBe('Action impossible pour le moment. Réessayez.')

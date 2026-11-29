@@ -94,7 +94,7 @@ async function regulariser(
     const depot = depotDe(origine)
     const { data: relue } = await admin.from(depot.table).select(depot.colonnes).eq('id', paiementId).maybeSingle()
     if (relue) await depot.apresConfirmation?.(admin, relue as unknown as LignePaiement)
-    message = 'Accès ouvert. La personne est prévenue sur WhatsApp si son numéro est connu.'
+    message = 'Accès ouvert. Un message WhatsApp est envoyé si le numéro est connu : vérifiez qu’il est bien arrivé.'
   }
   revalider()
   return { success: true, message }
@@ -147,8 +147,16 @@ export async function rembourserPaiement(
     p_motif: motif,
   })
   if (error) return { success: false, error: messageErreurSql(error.message) }
-  if (data !== 'ok') return { success: false, error: DEJA_TRAITE }
+  if (data !== 'ok' && data !== 'ok_sans_retrait') return { success: false, error: DEJA_TRAITE }
   revalider()
   revalidatePath('/formations/presentiel')
-  return { success: true, message: 'Paiement marqué remboursé. L’accès correspondant est retiré.' }
+  return {
+    success: true,
+    message:
+      data === 'ok'
+        ? 'Paiement marqué remboursé. L’accès correspondant est retiré.'
+        : // WHY: double paiement ou paiement qui n'avait pas ouvert l'accès —
+          // le dossier reste couvert par un autre paiement, on n'y touche pas.
+          'Paiement marqué remboursé. Le dossier n’a pas été modifié : ce paiement n’était pas celui qui ouvrait l’accès.',
+  }
 }
