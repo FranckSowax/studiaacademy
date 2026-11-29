@@ -220,3 +220,33 @@ export function serieDeJours(jours: Iterable<string>, maintenant: Date = new Dat
   }
   return serie
 }
+
+export interface JourActivite {
+  /** Jour au format AAAA-MM-JJ (UTC). */
+  jour: string
+  /** Nombre d'actions ce jour-là : leçons terminées, quiz, sessions, progression Studia Live. */
+  actions: number
+}
+
+/** Actions par jour sur les `nbJours` derniers jours, du plus ancien au plus récent, jours vides compris. */
+export function activiteParJour(dates: Iterable<string>, nbJours: number, maintenant: Date = new Date()): JourActivite[] {
+  const parJour = new Map<string, number>()
+  for (const d of dates) {
+    const jour = d.slice(0, 10)
+    parJour.set(jour, (parJour.get(jour) ?? 0) + 1)
+  }
+  const jours: JourActivite[] = []
+  for (let i = nbJours - 1; i >= 0; i--) {
+    const d = new Date(maintenant)
+    d.setUTCDate(d.getUTCDate() - i)
+    const jour = d.toISOString().slice(0, 10)
+    jours.push({ jour, actions: parJour.get(jour) ?? 0 })
+  }
+  return jours
+}
+
+/** Formation à reprendre en priorité : la plus avancée en cours, sinon la première à démarrer. */
+export function prochaineEtape(formations: FormationSuivie[]): FormationSuivie | null {
+  const enCours = formations.filter((f) => f.etat === 'en_cours').sort((a, b) => b.avancement - a.avancement)
+  return enCours[0] ?? formations.find((f) => f.etat === 'a_demarrer') ?? null
+}

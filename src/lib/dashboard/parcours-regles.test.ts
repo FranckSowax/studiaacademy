@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filActivite, parDomaine, resumer, serieDeJours, suivre, type InscriptionBrute } from './parcours-regles'
+import { activiteParJour, filActivite, parDomaine, prochaineEtape, resumer, serieDeJours, suivre, type InscriptionBrute } from './parcours-regles'
 
 const brute = (b: Partial<InscriptionBrute>): InscriptionBrute => ({
   formation_id: 'f1', slug: 'f1', titre: 'Formation', categorie: 'Bureautique', cover: null, objectifs: ['A', 'B'],
@@ -75,5 +75,32 @@ describe('serieDeJours', () => {
     expect(serieDeJours(['2026-11-28T08:00:00Z', '2026-11-27T23:00:00Z'], le)).toBe(2)
     expect(serieDeJours(['2026-11-20T08:00:00Z'], le)).toBe(0)
     expect(serieDeJours([], le)).toBe(0)
+  })
+})
+
+describe('activiteParJour', () => {
+  it('compte les actions par jour, jours vides compris, du plus ancien au plus récent', () => {
+    const jours = activiteParJour(
+      ['2026-11-29T08:00:00Z', '2026-11-29T21:00:00Z', '2026-11-27', '2026-11-01T08:00:00Z'],
+      3,
+      new Date('2026-11-29T12:00:00Z'),
+    )
+    expect(jours).toEqual([
+      { jour: '2026-11-27', actions: 1 },
+      { jour: '2026-11-28', actions: 0 },
+      { jour: '2026-11-29', actions: 2 },
+    ])
+  })
+})
+
+describe('prochaineEtape', () => {
+  it('prend la formation en cours la plus avancée, sinon la première à démarrer, sinon rien', () => {
+    const a = suivre(brute({ formation_id: 'a' }))
+    const b = suivre(brute({ formation_id: 'b', leconsFaites: 1 }))
+    const c = suivre(brute({ formation_id: 'c', leconsFaites: 3 }))
+    const d = suivre(brute({ formation_id: 'd', leconsFaites: 4 }))
+    expect(prochaineEtape([a, b, c, d])?.formation_id).toBe('c')
+    expect(prochaineEtape([d, a])?.formation_id).toBe('a')
+    expect(prochaineEtape([d])).toBeNull()
   })
 })
