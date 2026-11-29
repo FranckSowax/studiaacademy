@@ -9,6 +9,7 @@ import {
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { chargerProfilUtilisateur } from '@/lib/admin/users-data'
 import { lireEntreprisesDuCompte } from '@/lib/entreprise/dossier'
+import { AccesUtilisateur } from '@/components/admin/AccesUtilisateur'
 import { createAdminClient } from '@/lib/supabase/admin'
 import {
   ACTIVITE_LABEL,
@@ -78,11 +79,29 @@ export default async function AdminUserProfilePage({ params }: { params: Promise
   const { id } = await params
   if (!UUID.test(id)) notFound()
 
-  const [profil, entreprises] = await Promise.all([
+  const admin = createAdminClient()
+  const [profil, entreprises, { data: inscriptions }, { data: catalogue }] = await Promise.all([
     chargerProfilUtilisateur(id),
-    lireEntreprisesDuCompte(createAdminClient(), id),
+    lireEntreprisesDuCompte(admin, id),
+    admin
+      .from('formation_enrollments')
+      .select('id, status, admin_note, formations(titre)')
+      .eq('user_id', id)
+      .order('requested_at', { ascending: false }),
+    admin.from('formations').select('id, titre, prix_fcfa').eq('is_published', true).order('titre'),
   ])
   if (!profil) notFound()
+  const acces = (inscriptions ?? []).map((i) => ({
+    id: i.id as string,
+    formation: (i.formations as unknown as { titre?: string } | null)?.titre ?? 'Formation supprimée',
+    status: i.status as string,
+    note: (i.admin_note as string | null) ?? null,
+  }))
+  const formationsChoix = (catalogue ?? []).map((f) => ({
+    id: f.id as string,
+    titre: f.titre as string,
+    prix: Number(f.prix_fcfa ?? 0),
+  }))
   const { resume: u, infos, suivis, sessionsLive, bilan, evenements, calendrier, indisponibles } = profil
 
   const chiffres = [
@@ -234,6 +253,15 @@ export default async function AdminUserProfilePage({ params }: { params: Promise
           )}
         </Carte>
       </div>
+
+      {/* Accès aux formations */}
+      <Carte titre="Accès aux formations">
+        <AccesUtilisateur
+          compte={{ id, nom: u.nom || 'Sans nom', email: u.email ?? '' }}
+          acces={acces}
+          formations={formationsChoix}
+        />
+      </Carte>
 
       {/* Formations et progression */}
       <Carte titre={`Formations et progression (${suivis.length})`}>
