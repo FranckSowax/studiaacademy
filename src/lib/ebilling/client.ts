@@ -17,11 +17,15 @@ const TOKEN_SAFETY_MARGIN_S = 60
  */
 export type EbillingErrorKind = 'config' | 'refus' | 'reseau'
 
+/** Appel au prestataire qui a échoué : sert à diagnostiquer un refus dans les journaux. */
+export type EbillingStep = 'authentification' | 'facture' | 'push' | 'etat'
+
 export class EbillingError extends Error {
   constructor(
     public readonly kind: EbillingErrorKind,
     message: string,
     public readonly status?: number,
+    public readonly step?: EbillingStep,
   ) {
     super(message)
     this.name = 'EbillingError'
@@ -94,8 +98,8 @@ function errorText(body: unknown): string {
   return typeof text === 'string' && text ? text.slice(0, 200) : 'réponse inattendue'
 }
 
-function fail(status: number, body: unknown): never {
-  throw new EbillingError(status >= 500 ? 'reseau' : 'refus', errorText(body), status)
+function fail(status: number, body: unknown, step: EbillingStep): never {
+  throw new EbillingError(status >= 500 ? 'reseau' : 'refus', errorText(body), status, step)
 }
 
 async function getToken(config: EbillingConfig): Promise<string> {
@@ -108,14 +112,14 @@ async function getToken(config: EbillingConfig): Promise<string> {
   })
   const record = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
   const token = record.access_token
-  if (status >= 400 || typeof token !== 'string' || !token) fail(status, body)
+  if (status >= 400 || typeof token !== 'string' || !token) fail(status, body, 'authentification')
 
   const ttl = typeof record.expires_in === 'number' && record.expires_in > 0 ? record.expires_in : DEFAULT_TOKEN_TTL_S
   cachedToken = { value: token, expiresAt: Date.now() + Math.max(ttl - TOKEN_SAFETY_MARGIN_S, 0) * 1000 }
   return token
 }
 
-async function bearerPost(url: string, payload: unknown): Promise<unknown> {
+async function bearerPost(url: string, payload: unknown, step: EbillingStep): Promise<unknown> {
   const config = getConfig()
   const token = await getToken(config)
   try {
@@ -124,7 +128,7 @@ async function bearerPost(url: string, payload: unknown): Promise<unknown> {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     })
-    if (status >= 400) fail(status, body)
+    if (status >= 400) fail(status, body, step)
     return body
   } catch (error) {
     resetEbillingToken()
@@ -163,7 +167,7 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<string> 
     payer_last_name: input.payerLastName,
     // WHY: champ obligatoire côté eBilling, même vide.
     payer_first_name: input.payerFirstName ?? '',
-  })
+  }, 'facture')
   const bills = (body as { e_bills?: { bill_id?: unknown }[] } | null)?.e_bills
   const billId = Array.isArray(bills) ? bills[0]?.bill_id : undefined
   if (typeof billId !== 'string' && typeof billId !== 'number') {
@@ -178,7 +182,7 @@ export async function sendUssdPush(billId: string, method: MobileMoneyMethod, pa
     bill_id: billId,
     payment_system_name: PAYMENT_SYSTEM_NAME[method],
     payer_msisdn: payerMsisdn,
-  })
+  }, 'push')
 }
 
 export interface BillState {
@@ -195,7 +199,7 @@ export async function getBillState(billId: string): Promise<BillState> {
     method: 'GET',
     headers: { Authorization: `Basic ${basic}`, Accept: '*/*' },
   })
-  if (status >= 400) fail(status, body)
+  if (status >= 400) fail(status, body, 'etat')
   if (!body || typeof body !== 'object') throw new EbillingError('reseau', 'État de facture illisible')
   const record = body as Record<string, unknown>
   const text = (value: unknown) => (typeof value === 'string' || typeof value === 'number' ? String(value) : null)

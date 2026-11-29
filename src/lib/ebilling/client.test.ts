@@ -118,7 +118,14 @@ describe('création de facture', () => {
 
   it('authentification refusée', async () => {
     fetchMock.mockResolvedValueOnce(json({ message: 'invalid credentials' }, 401))
-    await expect(createInvoice(INVOICE)).rejects.toMatchObject({ kind: 'refus', status: 401 })
+    await expect(createInvoice(INVOICE)).rejects.toMatchObject({ kind: 'refus', status: 401, step: 'authentification' })
+  })
+
+  it('jeton accepté mais facture refusée : l’étape distingue les deux cas', async () => {
+    fetchMock
+      .mockResolvedValueOnce(json({ access_token: 'tok' }))
+      .mockResolvedValueOnce(json({ message: 'You are not authorized to perform this action' }, 401))
+    await expect(createInvoice(INVOICE)).rejects.toMatchObject({ kind: 'refus', status: 401, step: 'facture' })
   })
 })
 

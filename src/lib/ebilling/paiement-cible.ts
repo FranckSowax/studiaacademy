@@ -57,7 +57,7 @@ const ageMinutes = (row: PaiementRow) => (Date.now() - new Date(row.created_at).
 
 function logPaiement(step: string, error: unknown): void {
   // WHY: jamais l'objet d'erreur complet — il peut contenir des en-têtes.
-  const detail = error instanceof EbillingError ? `${error.kind} ${error.status ?? ''} ${error.message}` : 'erreur interne'
+  const detail = error instanceof EbillingError ? `${error.kind} ${error.status ?? ''} ${error.step ? `(${error.step}) ` : ''}${error.message}` : 'erreur interne'
   console.error(`[paiement] ${step}: ${detail}`)
 }
 
