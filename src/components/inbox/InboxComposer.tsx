@@ -5,12 +5,15 @@ import { ClipboardList, FileText, ImageIcon, Link2, Loader2, Plus, Send, Shoppin
 import type { NextAction } from '@/lib/inbox/analysis'
 import { AnalysisPanel } from './AnalysisPanel'
 import { CartPanel } from './CartPanel'
+import { EMOJI_GROUPS } from './emojis'
+import { firstNameOf, OffersPanel, useOffers } from './OffersPanel'
 import { RequestPanel, type ThreadImage } from './RequestPanel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
 import { fillTemplate } from '@/lib/inbox/templates'
+import { OFFER_GROUPS, offerPresentation, type Offer } from '@/lib/inbox/offers-rules'
 import type { ThreadMessageDto } from '@/lib/inbox/dto'
 
 type Panel = 'emoji' | 'links' | 'quick' | 'media' | 'cart' | 'request' | 'analysis' | null
@@ -38,12 +41,6 @@ interface LibraryItem {
   fileUrl: string
 }
 
-const EMOJIS = [
-  '😊', '🙂', '😀', '😁', '😉', '🙏', '👍', '👌', '👏', '🤝', '💪', '🎉',
-  '✅', '❌', '⚠️', '📌', '📅', '⏰', '📍', '📞', '📩', '💬', '📚', '🎓',
-  '💻', '🤖', '🚀', '⭐', '🔥', '💡', '❤️', '😅', '🤔', '😮', '😢', '👋',
-]
-
 /** Brouillons par conversation : on ne perd pas sa phrase en changeant de fil. */
 const drafts = new Map<string, string>()
 
@@ -59,6 +56,7 @@ interface InboxComposerProps {
 export function InboxComposer({ conversationId, contact, threadImages, onSent, onThreadAction }: InboxComposerProps) {
   const [text, setText] = useState(() => drafts.get(conversationId) ?? '')
   const [panel, setPanel] = useState<Panel>(null)
+  const [cartTab, setCartTab] = useState<'offres' | 'fia'>('offres')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -164,9 +162,9 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
             <p className="text-xs font-semibold text-slate-600">
               {panel === 'emoji' && 'Émojis'}
               {panel === 'links' && 'Insérer un lien'}
-              {panel === 'quick' && 'Phrases rapides — insérées dans le brouillon, à relire avant envoi'}
+              {panel === 'quick' && 'Réponses rapides — offres et phrases insérées dans le brouillon, à relire avant envoi'}
               {panel === 'media' && 'Médiathèque'}
-              {panel === 'cart' && 'Panier client — inscriptions aux formations, prix calculés par le site'}
+              {panel === 'cart' && 'Panier client — offres à proposer et à envoyer par WhatsApp'}
               {panel === 'request' && 'Recherche client — demande hors catalogue, suivie par l’équipe'}
               {panel === 'analysis' && 'Analyse de la conversation'}
             </p>
@@ -175,22 +173,68 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
             </Button>
           </div>
           {panel === 'emoji' && (
-            <div className="grid grid-cols-12 gap-1">
-              {EMOJIS.map((e) => (
-                <button key={e} type="button" onClick={() => insert(e)} className="rounded p-1 text-xl hover:bg-slate-200">
-                  {e}
-                </button>
+            <div className="space-y-2">
+              {EMOJI_GROUPS.map((g) => (
+                <div key={g.label}>
+                  <p className="mb-0.5 text-[11px] font-semibold uppercase text-slate-500">{g.label}</p>
+                  <div className="flex flex-wrap gap-0.5">
+                    {g.emojis.map((e) => (
+                      <button key={e} type="button" onClick={() => insert(e)} aria-label={`Insérer ${e}`} className="rounded p-1 text-xl hover:bg-slate-200">
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           )}
           {panel === 'links' && <LinksPanel onPick={(url) => insert(url)} />}
-          {panel === 'quick' && <QuickRepliesPanel onPick={(t) => insert(fillTemplate(t, contact))} />}
+          {panel === 'quick' && (
+            <QuickRepliesPanel
+              onPick={(t) => insert(fillTemplate(t, contact))}
+              onPickOffer={(o) => insert(offerPresentation(o, firstNameOf(contact.name)))}
+            />
+          )}
           {panel === 'analysis' && <AnalysisPanel conversationId={conversationId} onAction={runAction} />}
-          {panel === 'cart' && <CartPanel conversationId={conversationId} contact={contact} onSent={() => onSent(null)} />}
+          {panel === 'cart' && (
+            <div className="space-y-3">
+              <div className="flex gap-1" role="tablist" aria-label="Type de panier">
+                {([['offres', 'Formations et événements'], ['fia', 'Inscription Formations IA']] as const).map(([id, label]) => (
+                  <Button key={id} role="tab" aria-selected={cartTab === id} variant={cartTab === id ? 'secondary' : 'ghost'} size="sm" onClick={() => setCartTab(id)}>
+                    {label}
+                  </Button>
+                ))}
+              </div>
+              {cartTab === 'offres' ? (
+                <OffersPanel conversationId={conversationId} contact={contact} onInsert={insert} onSent={onSent} />
+              ) : (
+                <CartPanel conversationId={conversationId} contact={contact} onSent={() => onSent(null)} />
+              )}
+            </div>
+          )}
           {panel === 'request' && <RequestPanel conversationId={conversationId} threadImages={threadImages} />}
           {panel === 'media' && (
             <MediaPanel
               sending={sending}
+              onSendCover={async (key, caption) => {
+                setSending(true)
+                setError(null)
+                try {
+                  const res = await fetch(`/api/inbox/conversations/${conversationId}/offers`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ kind: 'cover', key, caption }),
+                  })
+                  const d = await res.json()
+                  if (!res.ok || !d.ok) throw new Error(d.error ?? "L'envoi a échoué")
+                  onSent(d.message ?? null)
+                  setPanel(null)
+                } catch (e) {
+                  setError(e instanceof Error ? e.message : "L'envoi a échoué")
+                } finally {
+                  setSending(false)
+                }
+              }}
               onSend={async (libraryId, caption) => {
                 if (await send({ kind: 'library', libraryId, caption })) setPanel(null)
               }}
@@ -209,7 +253,7 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
           <ToolButton active={panel === 'links'} onClick={() => toggle('links')} label="Insérer un lien">
             <Link2 />
           </ToolButton>
-          <ToolButton active={panel === 'quick'} onClick={() => toggle('quick')} label="Phrases rapides">
+          <ToolButton active={panel === 'quick'} onClick={() => toggle('quick')} label="Réponses rapides">
             <Zap />
           </ToolButton>
           <ToolButton active={panel === 'media'} onClick={() => toggle('media')} label="Médiathèque">
@@ -309,7 +353,8 @@ function LinksPanel({ onPick }: { onPick: (url: string) => void }) {
 
 // ── Phrases rapides ─────────────────────────
 
-function QuickRepliesPanel({ onPick }: { onPick: (text: string) => void }) {
+function QuickRepliesPanel({ onPick, onPickOffer }: { onPick: (text: string) => void; onPickOffer: (offer: Offer) => void }) {
+  const offers = useOffers()
   const [items, setItems] = useState<QuickReply[] | null>(null)
   const [canEdit, setCanEdit] = useState(false)
   const [editing, setEditing] = useState(false)
@@ -401,6 +446,29 @@ function QuickRepliesPanel({ onPick }: { onPick: (text: string) => void }) {
 
   return (
     <div className="space-y-1">
+      {OFFER_GROUPS.map(({ group, label }) => {
+        const liste = (offers ?? []).filter((o) => o.group === group)
+        if (liste.length === 0) return null
+        return (
+          <div key={group} className="pb-1">
+            <p className="mb-1 text-[11px] font-semibold uppercase text-slate-500">Proposer · {label}</p>
+            <div className="flex flex-wrap gap-1">
+              {liste.map((o) => (
+                <button
+                  key={o.key}
+                  type="button"
+                  onClick={() => onPickOffer(o)}
+                  className="max-w-full truncate rounded border bg-white px-2 py-1 text-xs hover:bg-slate-100 dark:bg-slate-900"
+                  title={`Insérer la présentation de « ${o.title} »`}
+                >
+                  {o.title}
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+      <p className="pt-1 text-[11px] font-semibold uppercase text-slate-500">Phrases de l’équipe</p>
       {items.length === 0 && <p className="text-xs text-slate-500">Aucune phrase rapide pour l&apos;instant.</p>}
       {items.map((q) => (
         <button
@@ -435,10 +503,14 @@ function QuickRepliesPanel({ onPick }: { onPick: (text: string) => void }) {
 function MediaPanel({
   sending,
   onSend,
+  onSendCover,
 }: {
   sending: boolean
   onSend: (libraryId: string, caption: string) => Promise<void>
+  onSendCover: (offerKey: string, caption: string) => Promise<void>
 }) {
+  const offers = useOffers()
+  const [cover, setCover] = useState<Offer | null>(null)
   const [items, setItems] = useState<LibraryItem[] | null>(null)
   const [selected, setSelected] = useState<LibraryItem | null>(null)
   const [caption, setCaption] = useState('')
@@ -512,6 +584,7 @@ function MediaPanel({
             key={item.id}
             type="button"
             onClick={() => {
+              setCover(null)
               setSelected(item)
               setCaption(item.caption ?? '')
             }}
@@ -532,7 +605,43 @@ function MediaPanel({
           </button>
         ))}
       </div>
+      {OFFER_GROUPS.map(({ group, label }) => {
+        const liste = (offers ?? []).filter((o) => o.group === group && o.cover)
+        if (liste.length === 0) return null
+        return (
+          <div key={group}>
+            <p className="mb-1 text-[11px] font-semibold uppercase text-slate-500">Covers · {label}</p>
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+              {liste.map((o) => (
+                <button
+                  key={o.key}
+                  type="button"
+                  onClick={() => {
+                    setSelected(null)
+                    setCover(o)
+                    setCaption(o.title)
+                  }}
+                  className={cn('overflow-hidden rounded border bg-white text-left', cover?.key === o.key && 'ring-2 ring-emerald-600')}
+                  title={o.title}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- cover hébergée hors du domaine d'images configuré */}
+                  <img src={o.cover ?? ''} alt="" className="aspect-video w-full object-cover" loading="lazy" />
+                  <span className="block truncate px-1 py-0.5 text-[11px] text-slate-600">{o.title}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )
+      })}
       {error && <p className="text-xs text-red-600">{error}</p>}
+      {cover && (
+        <div className="flex items-center gap-2 rounded border bg-white p-2 dark:bg-slate-900">
+          <Input value={caption} onChange={(e) => setCaption(e.target.value)} maxLength={1000} placeholder="Légende (facultative)" />
+          <Button size="sm" disabled={sending} onClick={() => onSendCover(cover.key, caption)}>
+            {sending ? <Loader2 className="animate-spin" /> : <Send />} Envoyer cette cover
+          </Button>
+        </div>
+      )}
       {selected && (
         <div className="flex items-center gap-2 rounded border bg-white p-2 dark:bg-slate-900">
           <Input
