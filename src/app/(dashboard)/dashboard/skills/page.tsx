@@ -1,237 +1,227 @@
-'use client'
+export const dynamic = 'force-dynamic'
 
-import { BarChart3, TrendingUp, Target, Zap, BookOpen, Code, Palette, Database, Globe } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { BarChart3, BookOpen, CheckCircle, CircleDashed, GraduationCap, Target } from 'lucide-react'
+import { lireParcours } from '@/lib/dashboard/parcours'
+import { parDomaine, type FormationSuivie } from '@/lib/dashboard/parcours-regles'
 
-const skillCategories = [
-  {
-    id: 1,
-    name: 'Design Graphique',
-    icon: Palette,
-    color: '#e97e42',
-    level: 75,
-    skills: [
-      { name: 'Canva', level: 90 },
-      { name: 'Photoshop', level: 65 },
-      { name: 'Illustrator', level: 45 },
-    ],
-  },
-  {
-    id: 2,
-    name: 'Développement Web',
-    icon: Code,
-    color: '#8B5CF6',
-    level: 60,
-    skills: [
-      { name: 'WordPress', level: 80 },
-      { name: 'HTML/CSS', level: 55 },
-      { name: 'JavaScript', level: 35 },
-    ],
-  },
-  {
-    id: 3,
-    name: 'Automatisation',
-    icon: Zap,
-    color: '#10B981',
-    level: 45,
-    skills: [
-      { name: 'Make (Integromat)', level: 60 },
-      { name: 'Zapier', level: 40 },
-      { name: 'n8n', level: 20 },
-    ],
-  },
-  {
-    id: 4,
-    name: 'Marketing Digital',
-    icon: Globe,
-    color: '#3B82F6',
-    level: 55,
-    skills: [
-      { name: 'SEO', level: 70 },
-      { name: 'Réseaux Sociaux', level: 65 },
-      { name: 'Email Marketing', level: 40 },
-    ],
-  },
-]
+const jour = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : null
 
-const recentTests = [
-  { id: 1, name: 'Test de compétences Canva', score: 85, date: '10 Jan 2025' },
-  { id: 2, name: 'Évaluation WordPress', score: 72, date: '05 Jan 2025' },
-  { id: 3, name: 'Quiz SEO Fondamentaux', score: 90, date: '28 Déc 2024' },
-]
+const objectifs = (f: FormationSuivie) => f.objectifs.map((o) => o.trim()).filter(Boolean)
 
-export default function SkillsPage() {
-  const overallLevel = Math.round(
-    skillCategories.reduce((acc, cat) => acc + cat.level, 0) / skillCategories.length
+function Barre({ valeur }: { valeur: number }) {
+  return (
+    <div className="h-2 flex-1 overflow-hidden rounded-full bg-gray-200" role="img" aria-label={`${valeur} %`}>
+      <div className="h-full rounded-full bg-gradient-to-r from-[#e97e42] to-[#d56a2e]" style={{ width: `${valeur}%` }} />
+    </div>
   )
+}
+
+/**
+ * « Mes compétences » : ce que l'élève sait faire, d'après ses formations.
+ * Une compétence est un objectif de formation ; elle est acquise quand la
+ * formation est terminée, en cours d'acquisition tant qu'elle ne l'est pas.
+ */
+export default async function SkillsPage() {
+  const parcours = await lireParcours()
+  if (!parcours) redirect('/login')
+
+  const { formations, resume, sessions } = parcours
+  const terminees = formations.filter((f) => f.etat === 'terminee')
+  const enCours = formations.filter((f) => f.etat === 'en_cours')
+  const aDemarrer = formations.filter((f) => f.etat === 'a_demarrer')
+  const domaines = parDomaine(formations)
+  const quiz = formations.filter((f) => f.meilleurQuiz !== null)
+
+  const cartes = [
+    { libelle: 'Compétences acquises', valeur: resume.competencesAcquises, icone: CheckCircle, couleur: '#10B981' },
+    { libelle: 'En cours d’acquisition', valeur: resume.competencesEnCours, icone: CircleDashed, couleur: '#e97e42' },
+    { libelle: 'Formations terminées', valeur: `${resume.terminees}/${resume.total}`, icone: GraduationCap, couleur: '#8B5CF6' },
+  ]
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">Mes Compétences</h1>
-          <p className="text-gray-500">Suivez votre progression et développez vos skills</p>
-        </div>
-        <Link href="/services/competency-test">
-          <Button className="bg-gradient-to-r from-[#e97e42] to-[#d56a2e] hover:from-[#d56a2e] hover:to-[#c45a20] text-white">
-            <Target className="w-4 h-4 mr-2" />
-            Passer un test
-          </Button>
-        </Link>
-      </div>
-
-      {/* Vue d'ensemble */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-        <div className="bg-[#fbf8f3] rounded-2xl border border-[#f0ebe3] p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-12 h-12 bg-gradient-to-br from-[#e97e42] to-[#d56a2e] rounded-xl flex items-center justify-center">
-              <BarChart3 className="w-6 h-6 text-white" />
-            </div>
-            <div>
-              <p className="text-sm text-gray-500">Niveau Global</p>
-              <p className="text-2xl font-bold text-gray-800">{overallLevel}%</p>
-            </div>
-          </div>
-          <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-[#e97e42] to-[#d56a2e] rounded-full"
-              style={{ width: `${overallLevel}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="bg-[#fbf8f3] rounded-2xl border border-[#f0ebe3] p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-12 h-12 bg-[#fff7ed] rounded-xl flex items-center justify-center">
-              <BookOpen className="w-6 h-6 text-[#e97e42]" />
-            </div>
-            <div>
-              <p className="text-sm text-gray-500">Formations suivies</p>
-              <p className="text-2xl font-bold text-gray-800">12</p>
-            </div>
-          </div>
-          <p className="text-sm text-gray-500">+3 ce mois-ci</p>
-        </div>
-
-        <div className="bg-[#fbf8f3] rounded-2xl border border-[#f0ebe3] p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-12 h-12 bg-green-50 rounded-xl flex items-center justify-center">
-              <TrendingUp className="w-6 h-6 text-green-600" />
-            </div>
-            <div>
-              <p className="text-sm text-gray-500">Tests réussis</p>
-              <p className="text-2xl font-bold text-gray-800">8/10</p>
-            </div>
-          </div>
-          <p className="text-sm text-green-600">80% de réussite</p>
-        </div>
-      </div>
-
-      {/* Compétences par catégorie */}
-      <div className="mb-8">
-        <h2 className="text-lg font-bold text-gray-800 mb-4">Compétences par domaine</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {skillCategories.map((category) => {
-            const Icon = category.icon
-            return (
-              <div
-                key={category.id}
-                className="bg-[#fbf8f3] rounded-2xl border border-[#f0ebe3] p-5 hover:shadow-lg hover:shadow-[#e97e42]/10 transition-all"
-              >
-                <div className="flex items-center gap-3 mb-4">
-                  <div
-                    className="w-10 h-10 rounded-xl flex items-center justify-center"
-                    style={{ backgroundColor: `${category.color}15` }}
-                  >
-                    <Icon className="w-5 h-5" style={{ color: category.color }} />
-                  </div>
-                  <div className="flex-1">
-                    <h3 className="font-semibold text-gray-800">{category.name}</h3>
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-500"
-                          style={{
-                            width: `${category.level}%`,
-                            backgroundColor: category.color,
-                          }}
-                        />
-                      </div>
-                      <span className="text-sm font-semibold" style={{ color: category.color }}>
-                        {category.level}%
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  {category.skills.map((skill, idx) => (
-                    <div key={idx} className="flex items-center gap-3">
-                      <span className="text-sm text-gray-600 w-28">{skill.name}</span>
-                      <div className="flex-1 h-1.5 bg-gray-200 rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full"
-                          style={{
-                            width: `${skill.level}%`,
-                            backgroundColor: category.color,
-                            opacity: 0.7,
-                          }}
-                        />
-                      </div>
-                      <span className="text-xs text-gray-500 w-8">{skill.level}%</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </div>
-
-      {/* Tests récents */}
+    <div className="space-y-8">
       <div>
-        <h2 className="text-lg font-bold text-gray-800 mb-4">Tests récents</h2>
-        <div className="bg-[#fbf8f3] rounded-2xl border border-[#f0ebe3] overflow-hidden">
-          {recentTests.map((test, idx) => (
-            <div
-              key={test.id}
-              className={`p-4 flex items-center gap-4 ${
-                idx < recentTests.length - 1 ? 'border-b border-[#f0ebe3]' : ''
-              }`}
-            >
-              <div
-                className={`w-12 h-12 rounded-xl flex items-center justify-center ${
-                  test.score >= 80
-                    ? 'bg-green-50'
-                    : test.score >= 60
-                    ? 'bg-[#fff7ed]'
-                    : 'bg-red-50'
-                }`}
-              >
-                <span
-                  className={`font-bold ${
-                    test.score >= 80
-                      ? 'text-green-600'
-                      : test.score >= 60
-                      ? 'text-[#e97e42]'
-                      : 'text-red-500'
-                  }`}
-                >
-                  {test.score}%
-                </span>
-              </div>
-              <div className="flex-1">
-                <h4 className="font-semibold text-gray-800">{test.name}</h4>
-                <p className="text-sm text-gray-500">{test.date}</p>
-              </div>
-              <Button variant="outline" size="sm" className="border-[#e97e42] text-[#e97e42] hover:bg-[#fff7ed]">
-                Refaire
-              </Button>
-            </div>
-          ))}
-        </div>
+        <h1 className="text-2xl font-bold text-gray-800">Mes compétences</h1>
+        <p className="text-gray-500">Ce que vous savez faire, d’après les formations que vous avez suivies.</p>
       </div>
+
+      {formations.length === 0 ? (
+        <div className="rounded-2xl border border-[#f0ebe3] bg-[#fbf8f3] p-10 text-center">
+          <BarChart3 className="mx-auto mb-4 h-14 w-14 text-gray-300" />
+          <h2 className="text-lg font-semibold text-gray-700">Aucune compétence pour l’instant</h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">
+            Vos compétences s’affichent ici dès que vous suivez une formation. Chaque formation terminée valide les siennes.
+          </p>
+          <Link
+            href="/formations/en-ligne"
+            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#e97e42] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d56a2e]"
+          >
+            <BookOpen className="h-4 w-4" />
+            Voir les formations
+          </Link>
+        </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {cartes.map((c) => (
+              <div key={c.libelle} className="flex items-center gap-3 rounded-2xl border border-[#f0ebe3] bg-[#fbf8f3] p-5">
+                <div className="flex h-12 w-12 items-center justify-center rounded-xl" style={{ backgroundColor: `${c.couleur}15` }}>
+                  <c.icone className="h-6 w-6" style={{ color: c.couleur }} />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold tabular-nums text-gray-800">{c.valeur}</p>
+                  <p className="text-sm text-gray-500">{c.libelle}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {domaines.length > 0 && (
+            <section aria-labelledby="competences-domaines">
+              <h2 id="competences-domaines" className="mb-4 text-lg font-bold text-gray-800">Par domaine</h2>
+              <div className="space-y-3 rounded-2xl border border-[#f0ebe3] bg-[#fbf8f3] p-5">
+                {domaines.map((d) => (
+                  <div key={d.domaine} className="flex items-center gap-3">
+                    <span className="w-36 truncate text-sm font-medium text-gray-700 sm:w-48">{d.domaine}</span>
+                    <Barre valeur={d.taux} />
+                    <span className="w-24 text-right text-xs tabular-nums text-gray-500">
+                      {d.acquises}/{d.total} acquise{d.acquises > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section aria-labelledby="competences-acquises">
+            <h2 id="competences-acquises" className="mb-4 flex items-center gap-2 text-lg font-bold text-gray-800">
+              <CheckCircle className="h-5 w-5 text-green-600" />
+              Compétences acquises
+            </h2>
+            {terminees.length === 0 ? (
+              <p className="rounded-2xl border border-[#f0ebe3] bg-[#fbf8f3] p-5 text-sm text-gray-600">
+                Terminez une formation pour valider ses compétences. Elles apparaîtront ici.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {terminees.map((f) => (
+                  <article key={f.formation_id} className="rounded-2xl border border-green-200 bg-green-50/40 p-5">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-green-700">
+                      {f.categorie ?? 'Formation'} · terminée{jour(f.termineeLe) ? ` le ${jour(f.termineeLe)}` : ''}
+                    </p>
+                    <h3 className="mt-1 font-semibold text-gray-900">{f.titre}</h3>
+                    {objectifs(f).length > 0 ? (
+                      <ul className="mt-3 space-y-1.5">
+                        {objectifs(f).map((o) => (
+                          <li key={o} className="flex items-start gap-2 text-sm text-gray-700">
+                            <CheckCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-green-600" />
+                            {o}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-2 text-sm text-gray-500">Les objectifs de cette formation ne sont pas encore détaillés.</p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {enCours.length > 0 && (
+            <section aria-labelledby="competences-en-cours">
+              <h2 id="competences-en-cours" className="mb-4 flex items-center gap-2 text-lg font-bold text-gray-800">
+                <CircleDashed className="h-5 w-5 text-[#e97e42]" />
+                En cours d’acquisition
+              </h2>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                {enCours.map((f) => (
+                  <article key={f.formation_id} className="rounded-2xl border border-[#f0ebe3] bg-[#fbf8f3] p-5">
+                    <h3 className="font-semibold text-gray-900">{f.titre}</h3>
+                    <div className="mt-2 flex items-center gap-3">
+                      <Barre valeur={f.avancement} />
+                      <span className="text-sm font-semibold tabular-nums text-[#a84d16]">{f.avancement} %</span>
+                    </div>
+                    <p className="mt-1 text-xs text-gray-500">
+                      {f.surLive && f.live
+                        ? `${f.live.reussis} exercices réussis sur ${f.live.total}`
+                        : `${f.leconsFaites} leçons terminées sur ${f.leconsTotal}`}
+                    </p>
+                    <ul className="mt-3 space-y-1.5">
+                      {objectifs(f).map((o) => (
+                        <li key={o} className="flex items-start gap-2 text-sm text-gray-600">
+                          <CircleDashed className="mt-0.5 h-4 w-4 flex-shrink-0 text-gray-400" />
+                          {o}
+                        </li>
+                      ))}
+                    </ul>
+                    <Link
+                      href={`/formations/${f.slug}/suivre`}
+                      className="mt-4 inline-block text-sm font-semibold text-[#a84d16] underline underline-offset-2"
+                    >
+                      Continuer la formation
+                    </Link>
+                  </article>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {aDemarrer.length > 0 && (
+            <section aria-labelledby="competences-a-venir">
+              <h2 id="competences-a-venir" className="mb-4 text-lg font-bold text-gray-800">À démarrer</h2>
+              <ul className="divide-y divide-[#f0ebe3] overflow-hidden rounded-2xl border border-[#f0ebe3] bg-[#fbf8f3]">
+                {aDemarrer.map((f) => (
+                  <li key={f.formation_id} className="flex items-center gap-3 p-4">
+                    <Target className="h-5 w-5 flex-shrink-0 text-gray-400" />
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium text-gray-800">{f.titre}</span>
+                    <span className="text-xs text-gray-500">{objectifs(f).length} compétences à acquérir</span>
+                    <Link href={`/formations/${f.slug}/suivre`} className="text-sm font-semibold text-[#a84d16]">
+                      Commencer
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {(quiz.length > 0 || sessions.length > 0) && (
+            <section aria-labelledby="competences-evaluations">
+              <h2 id="competences-evaluations" className="mb-4 text-lg font-bold text-gray-800">Mes évaluations</h2>
+              <ul className="divide-y divide-[#f0ebe3] overflow-hidden rounded-2xl border border-[#f0ebe3] bg-[#fbf8f3]">
+                {quiz.map((f) => (
+                  <li key={`quiz-${f.formation_id}`} className="flex items-center gap-4 p-4">
+                    <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-white text-sm font-bold tabular-nums text-[#a84d16]">
+                      {f.meilleurQuiz} %
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-gray-800">{f.titre}</p>
+                      <p className="text-sm text-gray-500">Quiz final, meilleur résultat</p>
+                    </div>
+                  </li>
+                ))}
+                {sessions.map((s) => (
+                  <li key={`session-${s.id}`} className="flex items-center gap-4 p-4">
+                    <span className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-xl bg-white text-sm font-bold tabular-nums text-[#a84d16]">
+                      {s.score}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-gray-800">{s.titre}</p>
+                      <p className="text-sm text-gray-500">
+                        Session Studia Live{jour(s.date) ? ` du ${jour(s.date)}` : ''}
+                        {s.rang && s.participants ? ` · ${s.rang}${s.rang === 1 ? 'er' : 'e'} sur ${s.participants}` : ''}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </>
+      )}
     </div>
   )
 }
