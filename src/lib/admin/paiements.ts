@@ -1,0 +1,172 @@
+// ============================================
+// Page admin Paiements — lecture des deux registres (serveur uniquement)
+// ============================================
+// paiements_mobile_money (inscriptions en ligne, réservations d'événement) et
+// fia_paiements (Formations IA) sont ramenés à la forme commune
+// `LignePaiementAdmin`. Lecture par le client service_role : l'appelant doit
+// avoir vérifié le rôle admin.
+
+import { createAdminClient } from '@/lib/supabase/admin'
+import type { MobileMoneyMethod, PaymentStatus } from '@/lib/ebilling/rules'
+import { statutAffiche, trierPaiements, type LignePaiementAdmin, type OriginePaiement } from './paiements-regles'
+
+const COLONNES =
+  'id, reference, montant, montant_paye, methode, statut, a_regulariser, notes, reference_psp, reponse_psp, date_confirmation, created_at'
+/** Plafond de lignes lues par registre et par période. */
+const LIMITE = 500
+export const PERIODE_PAR_DEFAUT_JOURS = 30
+
+interface LigneBrute {
+  id: string
+  reference: string
+  montant: number
+  montant_paye: number | null
+  methode: MobileMoneyMethod | null
+  statut: PaymentStatus
+  a_regulariser: boolean
+  notes: string | null
+  reference_psp: string | null
+  reponse_psp: Record<string, unknown> | null
+  date_confirmation: string | null
+  created_at: string
+  cible_type?: 'formation_enrollment' | 'presentiel_reservation'
+  cible_id?: string
+  inscription_id?: string
+}
+
+interface Cible {
+  personne: string
+  telephone: string | null
+  objet: string
+}
+
+const INCONNUE: Cible = { personne: '—', telephone: null, objet: 'Dossier introuvable' }
+
+type Admin = ReturnType<typeof createAdminClient>
+
+/**
+ * Lignes d'un registre sur la période, plus tous les dossiers à régulariser
+ * quelle que soit leur date (ils ne doivent jamais sortir de l'écran).
+ */
+async function lireRegistre(admin: Admin, table: string, colonnes: string, depuis: string): Promise<LigneBrute[]> {
+  const [periode, alertes] = await Promise.all([
+    admin.from(table).select(colonnes).gte('created_at', depuis).order('created_at', { ascending: false }).limit(LIMITE),
+    admin.from(table).select(colonnes).eq('statut', 'paye').eq('a_regulariser', true).lt('created_at', depuis).limit(LIMITE),
+  ])
+  return [...(periode.data ?? []), ...(alertes.data ?? [])] as unknown as LigneBrute[]
+}
+
+async function ciblesFormations(admin: Admin, ids: string[]): Promise<Map<string, Cible>> {
+  const cibles = new Map<string, Cible>()
+  if (ids.length === 0) return cibles
+  const { data } = await admin
+    .from('formation_enrollments')
+    .select('id, phone, formations(titre), profiles!formation_enrollments_user_id_fkey(full_name, email)')
+    .in('id', ids)
+  for (const r of data ?? []) {
+    const formation = r.formations as unknown as { titre?: string } | null
+    const profil = r.profiles as unknown as { full_name?: string | null; email?: string | null } | null
+    cibles.set(r.id as string, {
+      personne: profil?.full_name || profil?.email || '—',
+      telephone: (r.phone as string | null) ?? null,
+      objet: formation?.titre ?? 'Formation supprimée',
+    })
+  }
+  return cibles
+}
+
+async function ciblesEvenements(admin: Admin, ids: string[]): Promise<Map<string, Cible>> {
+  const cibles = new Map<string, Cible>()
+  if (ids.length === 0) return cibles
+  const { data: resas } = await admin
+    .from('presentiel_reservations')
+    .select('id, prenom, nom, phone, session_id')
+    .in('id', ids)
+  const sessionIds = [...new Set((resas ?? []).map((r) => r.session_id as string))]
+  const { data: sessions } = sessionIds.length
+    ? await admin.from('presentiel_sessions').select('id, titre').in('id', sessionIds)
+    : { data: [] as { id: string; titre: string }[] }
+  const titres = new Map((sessions ?? []).map((s) => [s.id as string, s.titre as string]))
+  for (const r of resas ?? []) {
+    cibles.set(r.id as string, {
+      personne: `${r.prenom ?? ''} ${r.nom ?? ''}`.trim() || '—',
+      telephone: (r.phone as string | null) ?? null,
+      objet: titres.get(r.session_id as string) ?? 'Événement supprimé',
+    })
+  }
+  return cibles
+}
+
+async function ciblesFia(admin: Admin, ids: string[]): Promise<Map<string, Cible>> {
+  const cibles = new Map<string, Cible>()
+  if (ids.length === 0) return cibles
+  const { data } = await admin
+    .from('fia_inscriptions')
+    .select('id, code_public, nom, prenom, telephone_whatsapp, fia_sessions(fia_formations(titre))')
+    .in('id', ids)
+  for (const r of data ?? []) {
+    const session = r.fia_sessions as unknown as { fia_formations?: { titre?: string } | null } | null
+    cibles.set(r.id as string, {
+      personne: `${r.prenom ?? ''} ${r.nom ?? ''}`.trim() || '—',
+      telephone: (r.telephone_whatsapp as string | null) ?? null,
+      objet: `${session?.fia_formations?.titre ?? 'Formation IA'} (${r.code_public ?? '—'})`,
+    })
+  }
+  return cibles
+}
+
+function versLigne(origine: OriginePaiement, brute: LigneBrute, cible: Cible): LignePaiementAdmin {
+  return {
+    origine,
+    id: brute.id,
+    type: origine === 'fia' ? 'fia' : brute.cible_type === 'presentiel_reservation' ? 'evenement' : 'formation',
+    personne: cible.personne,
+    telephone: cible.telephone,
+    objet: cible.objet,
+    montant: brute.montant,
+    montantPaye: brute.montant_paye,
+    methode: brute.methode,
+    statut: statutAffiche(brute.statut, brute.a_regulariser),
+    reference: brute.reference,
+    transaction: brute.reference_psp,
+    creeLe: brute.created_at,
+    confirmeLe: brute.date_confirmation,
+    notes: brute.notes,
+    reponse: brute.reponse_psp,
+  }
+}
+
+/**
+ * Toutes les transactions Mobile Money de la période, triées (à régulariser
+ * d'abord). L'appelant doit avoir vérifié le rôle admin.
+ *
+ * @example
+ * const lignes = await lirePaiements(30)
+ */
+export async function lirePaiements(jours: number = PERIODE_PAR_DEFAUT_JOURS): Promise<LignePaiementAdmin[]> {
+  const admin = createAdminClient()
+  const depuis = new Date(Date.now() - jours * 24 * 3600 * 1000).toISOString()
+  const [inscriptions, fia] = await Promise.all([
+    lireRegistre(admin, 'paiements_mobile_money', `${COLONNES}, cible_type, cible_id`, depuis),
+    lireRegistre(admin, 'fia_paiements', `${COLONNES}, inscription_id`, depuis),
+  ])
+
+  const idsDe = (type: LigneBrute['cible_type']) =>
+    [...new Set(inscriptions.filter((l) => l.cible_type === type).map((l) => l.cible_id as string))]
+  const [formations, evenements, dossiersFia] = await Promise.all([
+    ciblesFormations(admin, idsDe('formation_enrollment')),
+    ciblesEvenements(admin, idsDe('presentiel_reservation')),
+    ciblesFia(admin, [...new Set(fia.map((l) => l.inscription_id as string))]),
+  ])
+
+  return trierPaiements([
+    ...inscriptions.map((l) =>
+      versLigne(
+        'inscription',
+        l,
+        (l.cible_type === 'presentiel_reservation' ? evenements : formations).get(l.cible_id as string) ?? INCONNUE,
+      ),
+    ),
+    ...fia.map((l) => versLigne('fia', l, dossiersFia.get(l.inscription_id as string) ?? INCONNUE)),
+  ])
+}
