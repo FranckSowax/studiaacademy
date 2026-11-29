@@ -19,10 +19,8 @@ import {
   peutRelancerPaiement,
   submissionBlocker,
 } from '@/lib/formations/enrollment-payment'
-import { isEbillingConfigured } from '@/lib/ebilling/client'
-import { PAYMENT_RATE_LIMITS } from '@/lib/ebilling/fia-paiement'
+import { cheminPortail, isPaiementIntegreDisponible } from '@/lib/ebilling/client'
 import { startTargetPayment } from '@/lib/ebilling/paiement-cible'
-import { guessMethod, toLocalMsisdn, type MobileMoneyMethod } from '@/lib/ebilling/rules'
 import { estErreurComplet, etatPlaces, MESSAGE_COMPLET, STATUTS_AVEC_PLACE } from '@/lib/formations/places'
 import type { EnrollmentStatus } from '@/types/formation'
 
@@ -40,12 +38,11 @@ function refuse(error: string, status = 400) {
  * payante, avec son mode de paiement (multipart/form-data).
  *
  * Champs : formation_id, phone, method ('cash' | 'mobile_money' | 'airtel_money'),
- * message?, et selon le mode : payer_phone? et operateur? (Mobile Money
- * intégré), ou reference? et proof (ancien transfert avec capture d'écran).
+ * message?, et pour l'ancien transfert avec capture d'écran : reference? et proof.
  *
- * L'inscription est enregistrée « pending ». En Mobile Money intégré, une
- * demande de paiement part sur le téléphone et l'accès s'ouvre dès la
- * confirmation ; sinon seul un admin ouvre l'accès
+ * L'inscription est enregistrée « pending ». En Mobile Money intégré, la
+ * réponse contient `redirection` (page qui envoie sur le paiement) et l'accès
+ * s'ouvre dès que le serveur a vérifié le paiement ; sinon seul un admin ouvre l'accès
  * (/admin/formations/inscriptions). Le montant vient de la base, jamais du
  * formulaire.
  */
@@ -69,25 +66,13 @@ export async function POST(request: Request) {
   const reference = cleanReference(form.get('reference'))
   const message = cleanMessage(form.get('message'))
   const proof = form.get('proof')
-  const payerPhone = String(form.get('payer_phone') ?? '')
-  const operateurBrut = form.get('operateur')
 
   if (!UUID_RE.test(formationId)) return refuse('Formation introuvable.', 404)
   if (!isPaymentMethod(method)) return refuse('Choisissez un mode de paiement.')
   if (!isValidPhone(phone)) return refuse('Numéro WhatsApp invalide.')
 
-  // Paiement intégré : numéro à débiter (par défaut le WhatsApp) et opérateur.
-  let mobile: { msisdn: string; operateur: MobileMoneyMethod } | null = null
-  if (method === 'mobile_money') {
-    if (!isEbillingConfigured()) {
-      return refuse('Le paiement Mobile Money n’est pas disponible pour le moment. Choisissez les espèces.', 503)
-    }
-    const msisdn = toLocalMsisdn(payerPhone.trim() || phone)
-    if (!msisdn) return refuse('Numéro Mobile Money invalide.')
-    const operateur =
-      operateurBrut === 'airtel_money' || operateurBrut === 'moov_money' ? operateurBrut : guessMethod(msisdn)
-    if (!operateur) return refuse('Choisissez votre opérateur Mobile Money.')
-    mobile = { msisdn, operateur }
+  if (method === 'mobile_money' && !isPaiementIntegreDisponible()) {
+    return refuse('Le paiement Mobile Money n’est pas disponible pour le moment. Choisissez les espèces.', 503)
   }
 
   if (!(await consumeRateLimit(`enroll:user:${user.id}`, RATE_LIMITS.siteRequestPerIp))) {
@@ -198,23 +183,26 @@ export async function POST(request: Request) {
   revalidatePath('/admin/formations/inscriptions')
   revalidatePath(`/formations/en-ligne/${formation.slug}`)
 
-  if (mobile) {
-    if (!(await consumeRateLimit(`ebilling:push:${mobile.msisdn}`, PAYMENT_RATE_LIMITS.pushPerMsisdn))) {
-      return refuse('Trop de demandes de paiement sur ce numéro. Réessayez plus tard.', 429)
-    }
+  if (method === 'mobile_money') {
     const paiement = await startTargetPayment({
       cibleType: 'formation_enrollment',
       cibleId: saved.id as string,
       montant: prix,
       description: `Formation ${formation.titre}`,
-      payerMsisdn: mobile.msisdn,
-      method: mobile.operateur,
-      payerLastName: (profile?.full_name as string | null) || 'Client',
+      payerPhone: phone,
+      payerName: (profile?.full_name as string | null) || 'Client',
       payerEmail: user.email ?? null,
+      userId: user.id,
     })
     // L'inscription reste enregistrée : l'élève peut relancer le paiement.
-    if (!paiement.ok) return refuse(paiement.error, 502)
-    return NextResponse.json({ success: true, paiementId: paiement.paiementId, paye: paiement.statut === 'paye' })
+    if (!paiement.ok) return refuse(paiement.error, paiement.motif === 'montant' ? 400 : 502)
+    if (paiement.statut === 'success') return NextResponse.json({ success: true, paye: true })
+    // « a_verifier » : paiement déjà reçu, la page de vérification l'explique.
+    const redirection =
+      paiement.statut === 'pending'
+        ? cheminPortail(paiement.reference)
+        : `/paiement/verification?ref=${paiement.reference}`
+    return NextResponse.json({ success: true, redirection })
   }
   return NextResponse.json({ success: true })
 }

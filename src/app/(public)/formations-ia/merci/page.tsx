@@ -11,7 +11,7 @@ import {
 } from '@/lib/formations-ia'
 import { computeFiaLine, normalizeParticipants } from '@/lib/formations-ia-pricing'
 import { createClient } from '@/lib/supabase/server'
-import { isEbillingConfigured } from '@/lib/ebilling/client'
+import { isPaiementIntegreDisponible } from '@/lib/ebilling/client'
 import { PayerMobileMoney } from '@/components/formations-ia/PayerMobileMoney'
 
 export const metadata: Metadata = {
@@ -48,8 +48,8 @@ export default async function MerciPage({
     : null
   const nbParticipants = ligne?.participants ?? normalizeParticipants(nb)
   const montant = ligne?.total ?? null
-  // Paiement en ligne proposé seulement si eBilling est configuré et le prix connu.
-  const paiementEnLigne = Boolean(code) && montant != null && isEbillingConfigured()
+  // Paiement en ligne proposé seulement si le paiement intégré est actif et le prix connu.
+  const paiementEnLigne = Boolean(code) && montant != null && isPaiementIntegreDisponible()
 
   const waText = encodeURIComponent(
     `Bonjour Studia Academy, je viens de m'inscrire à la formation ${formation?.titre ?? ''}${date ? ` du ${formatDateFr(date)}` : ''}. Mon code d'inscription : ${code ?? '—'}. Je vous envoie la preuve de paiement Mobile Money.`
