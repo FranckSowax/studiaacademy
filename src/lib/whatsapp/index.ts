@@ -9,13 +9,14 @@ import { getAppConfig } from '@/lib/config/app-config'
 const DEFAULT_SESSION = 'default'
 const REQUEST_TIMEOUT_MS = 15_000
 
-interface WahaConfig {
+export interface WahaConfig {
   baseUrl: string
   apiKey: string
   session: string
 }
 
-function getConfig(): WahaConfig | null {
+/** Configuration WAHA lue dans l'environnement, ou null si elle est incomplète. Serveur uniquement. */
+export function getConfig(): WahaConfig | null {
   const baseUrl = process.env.WAHA_BASE_URL
   const apiKey = process.env.WAHA_API_KEY
   if (!baseUrl || !apiKey) return null
