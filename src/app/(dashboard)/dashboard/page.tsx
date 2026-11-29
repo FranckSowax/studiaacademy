@@ -24,26 +24,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 
-// Données de démonstration
-const userStats = {
-  name: 'Utilisateur',
-  level: 'Intermédiaire',
-  totalActivity: 78,
-  activityBreakdown: [42, 15, 56],
-  inProgress: 9,
-  upcoming: 4,
-  completed: 15,
-  streak: 7,
-  points: 7890,
-}
-
-const studyProgress = [
-  { name: 'Engage', value: 66, color: '#9CA3AF' },
-  { name: 'Grow', value: 40, color: '#9CA3AF' },
-  { name: 'Skills', value: 87, color: '#e97e42' },
-  { name: 'Rate', value: 56, color: '#9CA3AF' },
-]
-
 export default function DashboardPage() {
   const router = useRouter()
   const { user, profile, isLoading: authLoading, isAuthenticated } = useAuthContext()
@@ -78,7 +58,7 @@ export default function DashboardPage() {
     return null
   }
 
-  const userName = profile?.full_name || user?.email?.split('@')[0] || userStats.name
+  const userName = profile?.full_name || user?.email?.split('@')[0] || 'Utilisateur'
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -103,31 +83,29 @@ export default function DashboardPage() {
                   '👤'
                 )}
               </div>
-              <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-gradient-to-r from-[#e97e42] to-[#d56a2e] text-white text-[10px] sm:text-xs px-2 sm:px-3 py-0.5 sm:py-1 rounded-full whitespace-nowrap">
-                {userStats.level}
-              </span>
+              {stats && stats.completed > 0 && (
+                <span className="absolute -bottom-1 left-1/2 -translate-x-1/2 bg-gradient-to-r from-[#e97e42] to-[#d56a2e] text-white text-[10px] sm:text-xs px-2 sm:px-3 py-0.5 sm:py-1 rounded-full whitespace-nowrap">
+                  {stats.completed} formation{stats.completed > 1 ? 's' : ''} terminée{stats.completed > 1 ? 's' : ''}
+                </span>
+              )}
             </div>
             <h3 className="text-lg sm:text-xl font-bold text-gray-800 text-center">
               Bienvenue, {userName} 👋
             </h3>
           </div>
 
-          {/* Total Activity */}
+          {/* Progression moyenne sur les formations suivies */}
           <div className="mb-4 sm:mb-6">
             <div className="flex items-baseline gap-2 mb-2">
-              <span className="text-3xl sm:text-4xl font-bold text-gray-800">{userStats.totalActivity}%</span>
-              <span className="text-gray-500 text-xs sm:text-sm">Activité mensuelle</span>
+              <span className="text-3xl sm:text-4xl font-bold text-gray-800">{stats?.averageProgress ?? 0}%</span>
+              <span className="text-gray-500 text-xs sm:text-sm">Progression moyenne</span>
             </div>
-            <div className="flex gap-1 h-2 rounded-full overflow-hidden">
-              <div className="bg-[#e97e42]/30" style={{ width: `${userStats.activityBreakdown[0]}%` }} />
-              <div className="bg-[#F59E0B]" style={{ width: `${userStats.activityBreakdown[1]}%` }} />
-              <div className="bg-[#e97e42]" style={{ width: `${userStats.activityBreakdown[2]}%` }} />
+            <div className="h-2 rounded-full overflow-hidden bg-gray-200">
+              <div className="h-full bg-[#e97e42] rounded-full" style={{ width: `${stats?.averageProgress ?? 0}%` }} />
             </div>
-            <div className="flex justify-between text-[10px] sm:text-xs text-gray-400 mt-1">
-              <span>{userStats.activityBreakdown[0]}%</span>
-              <span>{userStats.activityBreakdown[1]}%</span>
-              <span>{userStats.activityBreakdown[2]}%</span>
-            </div>
+            <p className="text-[10px] sm:text-xs text-gray-500 mt-1">
+              {stats?.skillsAcquired ?? 0} compétence{(stats?.skillsAcquired ?? 0) > 1 ? 's' : ''} acquise{(stats?.skillsAcquired ?? 0) > 1 ? 's' : ''}
+            </p>
           </div>
 
           {/* Stats Grid */}
@@ -169,37 +147,34 @@ export default function DashboardPage() {
 
           {/* Bottom Row - Study Progress & AI Assistant */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-            {/* Study Progress */}
+            {/* Avancement réel par formation */}
             <div className="bg-[#fbf8f3] rounded-2xl sm:rounded-3xl border border-[#f0ebe3] p-4 sm:p-6">
               <div className="flex items-center justify-between mb-3 sm:mb-4">
-                <h2 className="text-base sm:text-lg font-bold text-gray-800">Progression études</h2>
-                <select className="text-xs sm:text-sm text-gray-500 bg-transparent border border-[#f0ebe3] rounded-lg px-1.5 sm:px-2 py-0.5 sm:py-1">
-                  <option>Semaine</option>
-                  <option>Mois</option>
-                  <option>Année</option>
-                </select>
+                <h2 className="text-base sm:text-lg font-bold text-gray-800">Ma progression</h2>
+                <Link href="/dashboard/courses" className="text-xs sm:text-sm text-gray-500 hover:text-[#e97e42] transition-colors">
+                  Voir tout
+                </Link>
               </div>
-
-              <div className="flex items-end justify-between h-32 sm:h-40 gap-2 sm:gap-3">
-                {studyProgress.map((item, idx) => (
-                  <div key={idx} className="flex-1 flex flex-col items-center">
-                    <div className="relative w-full bg-gray-200 rounded-t-lg" style={{ height: '100%' }}>
-                      <div
-                        className="absolute bottom-0 w-full rounded-t-lg transition-all duration-500"
-                        style={{
-                          height: `${item.value}%`,
-                          backgroundColor: item.color,
-                        }}
-                      >
-                        <span className="absolute -top-5 sm:-top-6 left-1/2 -translate-x-1/2 text-[10px] sm:text-xs font-semibold text-gray-600">
-                          {item.value}%
-                        </span>
+              {!stats || stats.formations.length === 0 ? (
+                <p className="text-sm text-gray-500">Votre progression s’affichera ici dès votre première formation.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {stats.formations.slice(0, 4).map((f) => (
+                    <li key={f.slug}>
+                      <div className="flex items-center justify-between gap-2 text-xs sm:text-sm mb-1">
+                        <span className="truncate font-medium text-gray-700">{f.titre}</span>
+                        <span className="font-semibold tabular-nums text-[#a84d16]">{f.avancement}%</span>
                       </div>
-                    </div>
-                    <p className="text-[10px] sm:text-xs text-gray-500 mt-1 sm:mt-2">{item.name}</p>
-                  </div>
-                ))}
-              </div>
+                      <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${f.etat === 'terminee' ? 'bg-green-500' : 'bg-[#e97e42]'}`}
+                          style={{ width: `${f.avancement}%` }}
+                        />
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             {/* AI Assistant */}

@@ -4,6 +4,8 @@
 // ============================================
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { codeLiveActif } from '@/lib/studia-live/lancement'
+import { anonymiser } from './leaderboard-regles'
 
 const PTS_LESSON = 100
 const PTS_COMPLETION = 500
@@ -28,7 +30,20 @@ export interface FormationLeaderboard {
   lessons_total: number
   rows: LeaderRow[]
   me: LeaderRow | null
+  /** Ce que comptent lessons_done / lessons_total ; « session » : rien. */
+  unite: 'lecons' | 'exercices' | 'session'
+  /** Comment les points sont calculés, en une phrase. */
+  note: string
+  /** Session Studia Live : nombre total de participants, comptes Academy ou non. */
+  participants?: number
 }
+
+const NOTE_ACADEMY =
+  'Score = leçons terminées ×100 + bonus formation complétée + meilleur score au quiz final. La tendance compare votre rang à la semaine précédente.'
+const NOTE_LIVE =
+  'Points gagnés sur Studia Live dans les exercices de cette formation. La tendance compare votre rang à la semaine précédente.'
+const NOTE_SESSION =
+  'Points et rangs obtenus pendant la session Studia Live. Seuls les participants qui ont un compte Studia Academy apparaissent.'
 
 /** Numéro de semaine ISO « 2026-W23 ». */
 function isoWeek(d: Date): string {
@@ -48,10 +63,14 @@ export async function getFormationLeaderboard(
 
   const { data: formation } = await admin
     .from('formations')
-    .select('id, titre, slug')
+    .select('id, titre, slug, live_code')
     .eq('id', formationId)
     .maybeSingle()
   if (!formation) return null
+  const codeLive = codeLiveActif(formation as { live_code: string | null })
+  const fiche = { id: formation.id as string, titre: formation.titre as string, slug: formation.slug as string }
+  const unite = codeLive ? ('exercices' as const) : ('lecons' as const)
+  const note = codeLive ? NOTE_LIVE : NOTE_ACADEMY
 
   const { count: lessonsTotal } = await admin
     .from('formation_lessons')
@@ -67,7 +86,7 @@ export async function getFormationLeaderboard(
     .in('status', ['active', 'completed'])
   const enrs = enrollments ?? []
   if (enrs.length === 0) {
-    return { formation, lessons_total: total, rows: [], me: null }
+    return { formation: fiche, lessons_total: total, rows: [], me: null, unite, note }
   }
   const userIds = enrs.map((e) => e.user_id as string)
 
@@ -122,6 +141,32 @@ export async function getFormationLeaderboard(
     }
   })
 
+  // Formation suivie sur Studia Live : les points et l'avancement viennent
+  // de live_progressions (exercices), pas du lecteur Academy.
+  let totalAffiche = total
+  if (codeLive) {
+    const { data: lives } = await admin
+      .from('live_progressions')
+      .select('user_id, points, exercices_reussis, exercices_total')
+      .eq('formation_code', codeLive)
+      .in('user_id', userIds)
+    const parEleve = new Map((lives ?? []).map((l) => [l.user_id as string, l]))
+    totalAffiche = Math.max(0, ...(lives ?? []).map((l) => (l.exercices_total as number) ?? 0))
+    rows = rows.map((r) => {
+      const l = parEleve.get(r.user_id)
+      const reussis = (l?.exercices_reussis as number) ?? 0
+      return {
+        ...r,
+        lessons_done: reussis,
+        lessons_total: totalAffiche,
+        completed: totalAffiche > 0 && reussis >= totalAffiche,
+        best_quiz: 0,
+        points: (l?.points as number) ?? 0,
+        weekly_points: 0,
+      }
+    })
+  }
+
   rows.sort((a, b) => b.points - a.points || b.lessons_done - a.lessons_done)
   rows.forEach((r, i) => { r.rank = i + 1 })
 
@@ -154,5 +199,64 @@ export async function getFormationLeaderboard(
     { onConflict: 'formation_id,user_id,iso_week' }
   )
 
-  return { formation, lessons_total: total, rows, me: rows.find((r) => r.is_current) ?? null }
+  // Les autres apprenants ne sortent du serveur que masqués.
+  const vues = anonymiser(rows)
+  return { formation: fiche, lessons_total: totalAffiche, rows: vues, me: vues.find((r) => r.is_current) ?? null, unite, note }
+}
+
+/**
+ * Classement d'une session Studia Live, pour un élève qui y a participé :
+ * points et rangs de la session, tels que Studia Live les a transmis.
+ * Renvoie null si l'élève n'a pas participé à cette session.
+ */
+export async function getSessionLeaderboard(
+  sessionCode: string,
+  currentUserId: string
+): Promise<FormationLeaderboard | null> {
+  const admin = createAdminClient()
+  const { data } = await admin
+    .from('live_participations')
+    .select('user_id, session_titre, score, rang, nb_participants')
+    .eq('session_code', sessionCode)
+  const lignes = data ?? []
+  const moi = lignes.find((l) => l.user_id === currentUserId)
+  if (!moi) return null
+
+  const ids = lignes.map((l) => l.user_id as string)
+  const { data: profiles } = await admin.from('profiles').select('id, full_name, email, avatar_url').in('id', ids)
+  const profil = new Map((profiles ?? []).map((p) => [p.id as string, p]))
+
+  const rows: LeaderRow[] = lignes
+    .map((l) => {
+      const p = profil.get(l.user_id as string)
+      return {
+        user_id: l.user_id as string,
+        nom: (p?.full_name as string) || (p?.email as string)?.split('@')[0] || 'Élève',
+        avatar_url: (p?.avatar_url as string) ?? null,
+        lessons_done: 0,
+        lessons_total: 0,
+        completed: false,
+        best_quiz: 0,
+        points: (l.score as number) ?? 0,
+        rank: (l.rang as number | null) ?? 0,
+        weekly_points: 0,
+        rank_change: null,
+        is_current: l.user_id === currentUserId,
+      }
+    })
+    .sort((a, b) => b.points - a.points)
+  // Sans rang transmis, on prend la place parmi les comptes reliés.
+  rows.forEach((r, i) => { if (r.rank <= 0) r.rank = i + 1 })
+  rows.sort((a, b) => a.rank - b.rank || b.points - a.points)
+
+  const vues = anonymiser(rows)
+  return {
+    formation: { id: `session:${sessionCode}`, titre: moi.session_titre as string, slug: '' },
+    lessons_total: 0,
+    rows: vues,
+    me: vues.find((r) => r.is_current) ?? null,
+    unite: 'session',
+    note: NOTE_SESSION,
+    participants: (moi.nb_participants as number | null) ?? undefined,
+  }
 }

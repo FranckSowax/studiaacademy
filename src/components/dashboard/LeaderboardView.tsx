@@ -30,9 +30,10 @@ function Change({ c }: { c: number | null }) {
 }
 
 export function LeaderboardView({
-  formations, selectedId, board,
+  formations, sessions, selectedId, board,
 }: {
   formations: { id: string; titre: string; slug: string }[]
+  sessions: { code: string; titre: string }[]
   selectedId: string
   board: FormationLeaderboard | null
 }) {
@@ -40,6 +41,12 @@ export function LeaderboardView({
   const rows = board?.rows ?? []
   const me = board?.me ?? null
   const podium = rows.slice(0, 3)
+  const unite = board?.unite ?? 'lecons'
+  const libelleUnite = unite === 'exercices' ? 'Exercices' : 'Leçons'
+  const choisir = (valeur: string) => {
+    const [type, id] = [valeur.slice(0, 1), valeur.slice(2)]
+    router.push(`/dashboard/leaderboard?${type === 's' ? 'session' : 'formation'}=${encodeURIComponent(id)}`)
+  }
 
   return (
     <div>
@@ -47,15 +54,25 @@ export function LeaderboardView({
       <div className="flex items-start justify-between gap-4 flex-wrap mb-6">
         <div>
           <h1 className="text-2xl font-bold font-heading text-gray-800">Classement</h1>
-          <p className="text-gray-500">Votre progression face aux autres apprenants de la formation</p>
+          <p className="text-gray-500">Vos points réels, formation par formation et session par session. Les autres apprenants sont anonymes.</p>
         </div>
-        {formations.length > 1 && (
+        {formations.length + sessions.length > 1 && (
           <select
+            aria-label="Choisir une formation ou une session"
             value={selectedId}
-            onChange={(e) => router.push(`/dashboard/leaderboard?formation=${e.target.value}`)}
+            onChange={(e) => choisir(e.target.value)}
             className="rounded-xl border border-[#e2e8f0] bg-white px-3 py-2 text-sm font-medium max-w-xs"
           >
-            {formations.map((f) => <option key={f.id} value={f.id}>{f.titre}</option>)}
+            {formations.length > 0 && (
+              <optgroup label="Formations en ligne">
+                {formations.map((f) => <option key={f.id} value={`f:${f.id}`}>{f.titre}</option>)}
+              </optgroup>
+            )}
+            {sessions.length > 0 && (
+              <optgroup label="Sessions Studia Live">
+                {sessions.map((x) => <option key={x.code} value={`s:${x.code}`}>{x.titre}</option>)}
+              </optgroup>
+            )}
           </select>
         )}
       </div>
@@ -69,8 +86,14 @@ export function LeaderboardView({
               <div><p className="text-white/80 text-sm">Votre position</p><p className="text-3xl font-bold">#{me.rank}</p></div>
             </div>
             <div><p className="text-white/80 text-sm">Points</p><p className="text-2xl font-bold">{formatNumber(me.points)}</p></div>
-            <div><p className="text-white/80 text-sm flex items-center gap-1"><BookOpen className="w-4 h-4" />Leçons</p><p className="text-2xl font-bold">{me.lessons_done}/{me.lessons_total}</p></div>
-            <div><p className="text-white/80 text-sm flex items-center gap-1"><Star className="w-4 h-4" />Cette semaine</p><p className="text-2xl font-bold">+{formatNumber(me.weekly_points)}</p></div>
+            {unite === 'session' ? (
+              <div className="col-span-2"><p className="text-white/80 text-sm">Session</p><p className="text-lg font-bold truncate">{board?.formation.titre}</p>{board?.participants ? <p className="text-white/80 text-sm">{board.participants} participants</p> : null}</div>
+            ) : (
+              <>
+                <div><p className="text-white/80 text-sm flex items-center gap-1"><BookOpen className="w-4 h-4" />{libelleUnite}</p><p className="text-2xl font-bold">{me.lessons_done}/{me.lessons_total}</p></div>
+                {unite === 'lecons' && <div><p className="text-white/80 text-sm flex items-center gap-1"><Star className="w-4 h-4" />Cette semaine</p><p className="text-2xl font-bold">+{formatNumber(me.weekly_points)}</p></div>}
+              </>
+            )}
           </div>
         </div>
       )}
@@ -102,7 +125,7 @@ export function LeaderboardView({
           <span className="text-xs text-gray-400">Mis à jour en direct</span>
         </div>
         {rows.length === 0 ? (
-          <p className="p-8 text-center text-gray-400 text-sm">Aucun apprenant classé pour cette formation.</p>
+          <p className="p-8 text-center text-gray-400 text-sm">Aucun apprenant classé pour l’instant.</p>
         ) : (
           <div className="divide-y divide-[#f0ebe3]">
             {rows.map((r) => (
@@ -115,7 +138,7 @@ export function LeaderboardView({
                     {r.completed && <CheckCircle className="w-4 h-4 text-green-500 flex-shrink-0" />}
                   </div>
                   <div className="flex items-center gap-3 text-xs text-gray-500">
-                    <span className="inline-flex items-center gap-1"><BookOpen className="w-3 h-3" />{r.lessons_done}/{r.lessons_total}</span>
+                    {unite !== 'session' && <span className="inline-flex items-center gap-1"><BookOpen className="w-3 h-3" />{r.lessons_done}/{r.lessons_total}</span>}
                     {r.best_quiz > 0 && <span className="inline-flex items-center gap-1"><Zap className="w-3 h-3 text-yellow-500" />{formatNumber(r.best_quiz)}</span>}
                     {r.weekly_points > 0 && <span className="inline-flex items-center gap-1 text-green-600"><Flame className="w-3 h-3" />+{formatNumber(r.weekly_points)}/sem</span>}
                   </div>
@@ -131,7 +154,7 @@ export function LeaderboardView({
         )}
       </div>
 
-      <p className="text-xs text-gray-400 text-center mt-4">Score = leçons terminées ×100 + bonus formation complétée + meilleur score au quiz final. La tendance compare votre rang à la semaine précédente.</p>
+      <p className="text-xs text-gray-500 text-center mt-4">{board?.note}</p>
     </div>
   )
 }

@@ -1,165 +1,103 @@
-'use client'
+export const dynamic = 'force-dynamic'
 
-import { Award, Download, Share2, ExternalLink, Calendar, CheckCircle } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
+import { Award, Calendar, CheckCircle } from 'lucide-react'
+import { lireParcours } from '@/lib/dashboard/parcours'
 
-const certificates = [
-  {
-    id: 1,
-    title: 'Canva Pro : Design Graphique pour Tous',
-    issueDate: '15 Décembre 2024',
-    credentialId: 'STUD-CAN-2024-001',
-    instructor: 'Marie Nguema',
-    skills: ['Design Graphique', 'Canva', 'Création Visuelle'],
-    status: 'obtained',
-  },
-  {
-    id: 2,
-    title: 'WordPress & Création de Sites Web',
-    issueDate: '20 Novembre 2024',
-    credentialId: 'STUD-WP-2024-002',
-    instructor: 'Patrick Mba',
-    skills: ['WordPress', 'Web Design', 'Hébergement'],
-    status: 'obtained',
-  },
-]
+const jour = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : null
 
-const inProgressCourses = [
-  {
-    id: 1,
-    title: 'Automatisation avec Make & Zapier',
-    progress: 65,
-    instructor: 'Franck Obame',
-  },
-  {
-    id: 2,
-    title: 'Photoshop : De Zéro à Expert',
-    progress: 30,
-    instructor: 'Claire Ndong',
-  },
-]
+/**
+ * « Mes certificats » : les formations réellement terminées par l'élève,
+ * et celles qui restent à finir pour obtenir le certificat.
+ */
+export default async function CertificatesPage() {
+  const parcours = await lireParcours()
+  if (!parcours) redirect('/login')
 
-export default function CertificatesPage() {
+  const terminees = parcours.formations.filter((f) => f.etat === 'terminee')
+  const restantes = parcours.formations.filter((f) => f.etat !== 'terminee')
+
   return (
-    <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-800">Mes Certificats</h1>
-          <p className="text-gray-500">Vos certifications et formations en cours</p>
-        </div>
-      </div>
-
-      {/* Certificats obtenus */}
-      <div className="mb-8">
-        <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
-          <Award className="w-5 h-5 text-[#e97e42]" />
-          Certificats obtenus ({certificates.length})
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {certificates.map((cert) => (
-            <div
-              key={cert.id}
-              className="bg-[#fbf8f3] rounded-2xl border border-[#f0ebe3] overflow-hidden hover:shadow-lg hover:shadow-[#e97e42]/10 transition-all"
-            >
-              {/* Certificate Header */}
-              <div className="bg-gradient-to-r from-[#e97e42] to-[#d56a2e] p-4 text-white">
-                <div className="flex items-center justify-between mb-2">
-                  <div className="flex items-center gap-2">
-                    <Award className="w-6 h-6" />
-                    <span className="text-sm font-medium">Studia Academy</span>
-                  </div>
-                  <CheckCircle className="w-5 h-5" />
-                </div>
-                <h3 className="font-bold text-lg">{cert.title}</h3>
-              </div>
-
-              {/* Certificate Body */}
-              <div className="p-4">
-                <div className="space-y-3 mb-4">
-                  <div className="flex items-center gap-2 text-sm">
-                    <Calendar className="w-4 h-4 text-gray-400" />
-                    <span className="text-gray-600">Délivré le {cert.issueDate}</span>
-                  </div>
-                  <div className="text-sm text-gray-500">
-                    ID: <span className="font-mono text-gray-700">{cert.credentialId}</span>
-                  </div>
-                  <div className="text-sm text-gray-500">
-                    Formateur: <span className="text-gray-700">{cert.instructor}</span>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2 mb-4">
-                  {cert.skills.map((skill, idx) => (
-                    <span
-                      key={idx}
-                      className="text-xs bg-[#fff7ed] text-[#e97e42] px-2 py-1 rounded-lg"
-                    >
-                      {skill}
-                    </span>
-                  ))}
-                </div>
-
-                <div className="flex gap-2">
-                  <Button
-                    className="flex-1 bg-gradient-to-r from-[#e97e42] to-[#d56a2e] hover:from-[#d56a2e] hover:to-[#c45a20] text-white"
-                  >
-                    <Download className="w-4 h-4 mr-2" />
-                    Télécharger
-                  </Button>
-                  <Button variant="outline" className="border-[#e97e42] text-[#e97e42] hover:bg-[#fff7ed]">
-                    <Share2 className="w-4 h-4" />
-                  </Button>
-                  <Button variant="outline" className="border-[#e97e42] text-[#e97e42] hover:bg-[#fff7ed]">
-                    <ExternalLink className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Formations en cours */}
+    <div className="space-y-8">
       <div>
-        <h2 className="text-lg font-bold text-gray-800 mb-4">Formations en cours</h2>
-        <div className="bg-[#fbf8f3] rounded-2xl border border-[#f0ebe3] overflow-hidden">
-          {inProgressCourses.map((course, idx) => (
-            <div
-              key={course.id}
-              className={`p-4 flex items-center gap-4 ${
-                idx < inProgressCourses.length - 1 ? 'border-b border-[#f0ebe3]' : ''
-              }`}
-            >
-              <div className="w-12 h-12 bg-gradient-to-br from-gray-200 to-gray-300 rounded-xl flex items-center justify-center">
-                <Award className="w-6 h-6 text-gray-400" />
-              </div>
-              <div className="flex-1">
-                <h4 className="font-semibold text-gray-800">{course.title}</h4>
-                <p className="text-sm text-gray-500">{course.instructor}</p>
-              </div>
-              <div className="w-32">
-                <div className="flex items-center justify-between text-sm mb-1">
-                  <span className="text-gray-500">Progression</span>
-                  <span className="font-semibold text-[#e97e42]">{course.progress}%</span>
-                </div>
-                <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#e97e42] to-[#d56a2e] rounded-full"
-                    style={{ width: `${course.progress}%` }}
-                  />
-                </div>
-              </div>
-              <Link
-                href={`/dashboard/courses`}
-                className="text-[#e97e42] hover:text-[#d56a2e] font-medium text-sm"
-              >
-                Continuer
-              </Link>
-            </div>
-          ))}
-        </div>
+        <h1 className="text-2xl font-bold text-gray-800">Mes certificats</h1>
+        <p className="text-gray-500">Un certificat par formation terminée.</p>
       </div>
+
+      <section aria-labelledby="certificats-obtenus">
+        <h2 id="certificats-obtenus" className="mb-4 flex items-center gap-2 text-lg font-bold text-gray-800">
+          <Award className="h-5 w-5 text-[#e97e42]" />
+          Certificats obtenus ({terminees.length})
+        </h2>
+        {terminees.length === 0 ? (
+          <p className="rounded-2xl border border-[#f0ebe3] bg-[#fbf8f3] p-6 text-sm text-gray-600">
+            Vous n’avez pas encore terminé de formation. Votre premier certificat apparaîtra ici dès que ce sera fait.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {terminees.map((f) => (
+              <article key={f.formation_id} className="overflow-hidden rounded-2xl border border-[#f0ebe3] bg-[#fbf8f3]">
+                <div className="bg-gradient-to-r from-[#e97e42] to-[#d56a2e] p-4 text-white">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="flex items-center gap-2 text-sm font-medium">
+                      <Award className="h-6 w-6" />
+                      Studia Academy
+                    </span>
+                    <CheckCircle className="h-5 w-5" />
+                  </div>
+                  <h3 className="text-lg font-bold">{f.titre}</h3>
+                </div>
+                <div className="space-y-3 p-4">
+                  {jour(f.termineeLe) && (
+                    <p className="flex items-center gap-2 text-sm text-gray-600">
+                      <Calendar className="h-4 w-4 text-gray-400" />
+                      Terminée le {jour(f.termineeLe)}
+                    </p>
+                  )}
+                  {f.meilleurQuiz !== null && (
+                    <p className="text-sm text-gray-600">Quiz final : {f.meilleurQuiz} % de bonnes réponses</p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {f.objectifs.slice(0, 4).map((o) => (
+                      <span key={o} className="rounded-lg bg-[#fff7ed] px-2 py-1 text-xs text-[#a84d16]">{o}</span>
+                    ))}
+                  </div>
+                  <Link href="/dashboard/skills" className="inline-block text-sm font-semibold text-[#a84d16] underline underline-offset-2">
+                    Voir les compétences validées
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {restantes.length > 0 && (
+        <section aria-labelledby="certificats-a-obtenir">
+          <h2 id="certificats-a-obtenir" className="mb-4 text-lg font-bold text-gray-800">À obtenir</h2>
+          <ul className="divide-y divide-[#f0ebe3] overflow-hidden rounded-2xl border border-[#f0ebe3] bg-[#fbf8f3]">
+            {restantes.map((f) => (
+              <li key={f.formation_id} className="flex flex-wrap items-center gap-4 p-4">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-semibold text-gray-800">{f.titre}</p>
+                  <p className="text-sm text-gray-500">{f.etat === 'en_cours' ? 'En cours' : 'Pas encore commencée'}</p>
+                </div>
+                <div className="w-32">
+                  <div className="mb-1 text-right text-sm font-semibold tabular-nums text-[#a84d16]">{f.avancement} %</div>
+                  <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+                    <div className="h-full rounded-full bg-gradient-to-r from-[#e97e42] to-[#d56a2e]" style={{ width: `${f.avancement}%` }} />
+                  </div>
+                </div>
+                <Link href={`/formations/${f.slug}/suivre`} className="text-sm font-semibold text-[#a84d16]">
+                  {f.etat === 'en_cours' ? 'Continuer' : 'Commencer'}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   )
 }
