@@ -19,6 +19,8 @@ export interface Parcours {
   sessions: SourcesActivite['sessions']
   /** Jours consécutifs d'activité (leçons Academy ou série Studia Live). */
   serie: number
+  /** Date de chaque action datée de l'élève : leçon terminée, quiz, session, progression Studia Live. */
+  actions: string[]
   /** Points gagnés sur les 7 derniers jours dans le lecteur Academy. */
   pointsSemaine: number
 }
@@ -171,8 +173,16 @@ export async function lireParcours(): Promise<Parcours | null> {
   const serieLive = Math.max(0, ...((lives ?? []) as Ligne[]).map((l) => nombre(l.serie_jours)))
   const leconsSemaine = joursLecons.filter((d) => d >= depuis).length
 
+  const actions = [
+    ...joursLecons,
+    ...passages.map((q) => q.date),
+    ...sessions.map((x) => x.date),
+    ...formations.map((f) => (f.surLive && f.live && f.live.reussis > 0 ? f.live.majLe : null)),
+  ].filter((d): d is string => !!d)
+
   return {
     formations,
+    actions,
     resume: resumer(formations),
     activite: filActivite({ formations, demandes, sessions, quiz: passages }),
     sessions,

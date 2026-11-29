@@ -16,18 +16,15 @@ import {
   CheckCircle,
   TrendingUp,
   Flame,
-  Bot,
-  Send,
+  PlayCircle,
   Trophy,
   Award,
 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 
 export default function DashboardPage() {
   const router = useRouter()
   const { user, profile, isLoading: authLoading, isAuthenticated } = useAuthContext()
-  const [aiQuestion, setAiQuestion] = useState('')
+  const [periode, setPeriode] = useState<7 | 30>(7)
   const [stats, setStats] = useState<UserStudiaStats | null>(null)
 
   // Redirect si non authentifié
@@ -59,6 +56,13 @@ export default function DashboardPage() {
   }
 
   const userName = profile?.full_name || user?.email?.split('@')[0] || 'Utilisateur'
+
+  const jours = (stats?.activity ?? []).slice(-periode)
+  const totalActions = jours.reduce((n, j) => n + j.actions, 0)
+  const joursActifs = jours.filter((j) => j.actions > 0).length
+  const maxActions = Math.max(1, ...jours.map((j) => j.actions))
+  const libelleJour = (iso: string) =>
+    new Date(iso.length === 10 ? `${iso}T12:00:00Z` : iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -145,80 +149,108 @@ export default function DashboardPage() {
           {/* Formations en ligne Studia Live : progression par formation */}
           <DashboardLiveProgressions />
 
-          {/* Bottom Row - Study Progress & AI Assistant */}
+          {/* Activité et prochaine étape */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
-            {/* Avancement réel par formation */}
+            {/* Activité réelle de l'élève, jour par jour */}
             <div className="bg-[#fbf8f3] rounded-2xl sm:rounded-3xl border border-[#f0ebe3] p-4 sm:p-6">
-              <div className="flex items-center justify-between mb-3 sm:mb-4">
-                <h2 className="text-base sm:text-lg font-bold text-gray-800">Ma progression</h2>
-                <Link href="/dashboard/courses" className="text-xs sm:text-sm text-gray-500 hover:text-[#e97e42] transition-colors">
-                  Voir tout
-                </Link>
-              </div>
-              {!stats || stats.formations.length === 0 ? (
-                <p className="text-sm text-gray-500">Votre progression s’affichera ici dès votre première formation.</p>
-              ) : (
-                <ul className="space-y-3">
-                  {stats.formations.slice(0, 4).map((f) => (
-                    <li key={f.slug}>
-                      <div className="flex items-center justify-between gap-2 text-xs sm:text-sm mb-1">
-                        <span className="truncate font-medium text-gray-700">{f.titre}</span>
-                        <span className="font-semibold tabular-nums text-[#a84d16]">{f.avancement}%</span>
-                      </div>
-                      <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${f.etat === 'terminee' ? 'bg-green-500' : 'bg-[#e97e42]'}`}
-                          style={{ width: `${f.avancement}%` }}
-                        />
-                      </div>
-                    </li>
+              <div className="flex items-center justify-between mb-1">
+                <h2 className="text-base sm:text-lg font-bold text-gray-800">Mon activité</h2>
+                <div className="flex rounded-lg border border-[#f0ebe3] bg-white p-0.5 text-xs sm:text-sm" role="group" aria-label="Période">
+                  {([7, 30] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={periode === n}
+                      onClick={() => setPeriode(n)}
+                      className={`rounded-md px-2 py-0.5 font-medium transition-colors ${periode === n ? 'bg-[#e97e42] text-white' : 'text-gray-500 hover:text-[#a84d16]'}`}
+                    >
+                      {n} jours
+                    </button>
                   ))}
-                </ul>
-              )}
+                </div>
+              </div>
+              <p className="text-xs sm:text-sm text-gray-500 mb-3">
+                {totalActions === 0
+                  ? 'Aucune activité sur la période.'
+                  : `${totalActions} action${totalActions > 1 ? 's' : ''} sur ${joursActifs} jour${joursActifs > 1 ? 's' : ''} : leçons, exercices, quiz, sessions.`}
+              </p>
+              <div
+                className="flex items-end gap-[3px] h-28 sm:h-32"
+                role="img"
+                aria-label={`Activité des ${periode} derniers jours : ${totalActions} action${totalActions > 1 ? 's' : ''}`}
+              >
+                {jours.map((j) => (
+                  <div key={j.jour} className="flex-1 h-full flex items-end" title={`${libelleJour(j.jour)} : ${j.actions} action${j.actions > 1 ? 's' : ''}`}>
+                    <div
+                      className={`w-full rounded-t ${j.actions > 0 ? 'bg-[#e97e42]' : 'bg-gray-200'}`}
+                      style={{ height: j.actions > 0 ? `${Math.max(12, (j.actions / maxActions) * 100)}%` : '4px' }}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-between text-[10px] sm:text-xs text-gray-500 mt-1">
+                <span>{jours[0] ? libelleJour(jours[0].jour) : ''}</span>
+                <span>Aujourd’hui</span>
+              </div>
             </div>
 
-            {/* AI Assistant */}
-            <div className="bg-gradient-to-br from-pink-100 to-pink-50 rounded-2xl sm:rounded-3xl p-4 sm:p-6 relative overflow-hidden">
-              <div className="absolute -right-10 -bottom-10 w-32 sm:w-40 h-32 sm:h-40 bg-gradient-to-br from-pink-200 to-pink-300 rounded-full opacity-50" />
-              <div className="absolute -right-5 -top-5 w-16 sm:w-20 h-16 sm:h-20 bg-gradient-to-br from-pink-200 to-pink-300 rounded-full opacity-30" />
-
-              <div className="relative">
-                <div className="flex items-center justify-between mb-3 sm:mb-4">
-                  <div className="flex items-center gap-2">
-                    <Bot className="w-4 h-4 sm:w-5 sm:h-5 text-[#e97e42]" />
-                    <span className="text-xs sm:text-sm text-gray-500">Model</span>
+            {/* Prochaine étape et derniers faits du compte */}
+            <div className="bg-[#fbf8f3] rounded-2xl sm:rounded-3xl border border-[#f0ebe3] p-4 sm:p-6">
+              <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3">Ma prochaine étape</h2>
+              {stats?.next ? (
+                <div className="rounded-xl bg-white border border-[#f0ebe3] p-3 sm:p-4">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-[#a84d16]">
+                    {stats.next.etat === 'en_cours' ? 'À continuer' : 'À démarrer'}
+                  </p>
+                  <p className="mt-0.5 font-semibold text-gray-900 line-clamp-2">{stats.next.titre}</p>
+                  <div className="mt-2 flex items-center gap-2">
+                    <div className="h-2 flex-1 bg-gray-200 rounded-full overflow-hidden">
+                      <div className="h-full bg-[#e97e42] rounded-full" style={{ width: `${stats.next.avancement}%` }} />
+                    </div>
+                    <span className="text-sm font-semibold tabular-nums text-[#a84d16]">{stats.next.avancement}%</span>
                   </div>
-                  <button className="text-gray-400 hover:text-gray-600 text-sm">•••</button>
+                  <p className="mt-1 text-xs text-gray-500">{stats.next.detail}</p>
+                  <Link
+                    href={`/formations/${stats.next.slug}/suivre`}
+                    className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#e97e42] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d56a2e]"
+                  >
+                    <PlayCircle className="w-4 h-4" />
+                    {stats.next.etat === 'en_cours' ? 'Reprendre' : 'Commencer'}
+                  </Link>
                 </div>
-
-                <div className="mb-12 sm:mb-20">
-                  <h3 className="text-lg sm:text-xl font-bold text-gray-800 mb-1 sm:mb-2">Assistant IA</h3>
-                  <p className="text-xs sm:text-sm text-gray-500">Posez vos questions sur vos formations</p>
+              ) : (
+                <div className="rounded-xl bg-white border border-[#f0ebe3] p-3 sm:p-4">
+                  <p className="text-sm text-gray-600">
+                    {stats && stats.completed > 0
+                      ? 'Toutes vos formations sont terminées. Choisissez la suivante.'
+                      : 'Vous ne suivez pas encore de formation.'}
+                  </p>
+                  <Link
+                    href="/formations/en-ligne"
+                    className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#e97e42] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d56a2e]"
+                  >
+                    Voir les formations
+                  </Link>
                 </div>
+              )}
 
-                <form
-                  className="flex gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    const q = aiQuestion.trim()
-                    router.push(
-                      q
-                        ? `/dashboard/assistants?q=${encodeURIComponent(q)}`
-                        : '/dashboard/assistants'
-                    )
-                  }}
-                >
-                  <Input
-                    placeholder="Demandez quelque chose..."
-                    value={aiQuestion}
-                    onChange={(e) => setAiQuestion(e.target.value)}
-                    className="flex-1 bg-white border-0 shadow-sm text-sm"
-                  />
-                  <Button type="submit" className="bg-[#e97e42] hover:bg-[#d56a2e] text-white rounded-xl px-3 sm:px-4">
-                    <Send className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                  </Button>
-                </form>
-              </div>
+              {stats && stats.recent.length > 0 && (
+                <>
+                  <div className="mt-4 mb-2 flex items-center justify-between">
+                    <h3 className="text-sm font-semibold text-gray-700">Dernières activités</h3>
+                    <Link href="/dashboard/notifications" className="text-xs text-gray-500 hover:text-[#e97e42]">Tout voir</Link>
+                  </div>
+                  <ul className="space-y-2">
+                    {stats.recent.map((e) => (
+                      <li key={e.id} className="text-xs sm:text-sm">
+                        <span className="font-medium text-gray-800">{e.titre}</span>
+                        <span className="text-gray-500"> · {libelleJour(e.date)}</span>
+                        <span className="block truncate text-gray-500">{e.detail}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </div>
           </div>
         </div>
