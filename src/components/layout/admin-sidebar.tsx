@@ -16,6 +16,7 @@ import {
   FlaskConical,
   Building2,
   MessageCircle,
+  Smartphone,
   UserCog,
   GalleryHorizontalEnd,
   Radio,
@@ -53,6 +54,11 @@ export function AdminSidebar({ className }: AdminSidebarProps) {
       title: 'Messagerie',
       href: '/messagerie',
       icon: MessageCircle,
+    },
+    {
+      title: 'Connexion WhatsApp',
+      href: '/admin/whatsapp',
+      icon: Smartphone,
     },
     {
       title: 'Collaborateurs',
