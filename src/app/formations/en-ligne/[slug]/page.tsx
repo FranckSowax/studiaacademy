@@ -22,7 +22,7 @@ import { PlacesLimiteesBandeau } from '@/components/formations/PlacesLimiteesBan
 import { detailPlaces, etatPlaces } from '@/lib/formations/places'
 import { getPlacesFormations } from '@/lib/formations/places-data'
 import type { Formation, FormationLesson, FormationEnrollment } from '@/types/formation'
-import { isEbillingConfigured } from '@/lib/ebilling/client'
+import { isPaiementIntegreDisponible } from '@/lib/ebilling/client'
 
 export default async function FormationDetailPage({
   params,
@@ -165,7 +165,7 @@ export default async function FormationDetailPage({
                       paymentMethod={enrollment?.payment_method ?? null}
                       adminNote={enrollment?.admin_note ?? null}
                       airtelNumber={airtelNumber}
-                      paiementIntegre={isEbillingConfigured()}
+                      paiementIntegre={isPaiementIntegreDisponible()}
                       complet={places?.complet ?? false}
                     />
                     <ul className="mt-5 space-y-2">

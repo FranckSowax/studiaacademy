@@ -6,7 +6,7 @@
 
 import type { EnrollmentStatus } from '@/types/formation'
 
-// `mobile_money` : paiement intégré (demande envoyée sur le téléphone, confirmée
+// `mobile_money` : paiement intégré (page de paiement Airtel / Moov, confirmé
 // automatiquement). `airtel_money` : ancien transfert manuel avec capture
 // d'écran, gardé pour l'historique et en repli si le paiement intégré est absent.
 export const PAYMENT_METHODS = ['cash', 'airtel_money', 'mobile_money'] as const
@@ -20,7 +20,7 @@ export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
 
 /**
  * Une demande en attente réglée par Mobile Money peut être relancée tant que
- * le paiement n'est pas arrivé (l'élève a fermé la page ou refusé la demande).
+ * le paiement n'est pas arrivé (l'élève a fermé la page de paiement ou l'a abandonnée).
  *
  * @example
  * peutRelancerPaiement('pending', 'mobile_money') // true

@@ -17,10 +17,6 @@ import {
   PROOF_MAX_BYTES,
   type PaymentMethod,
 } from '@/lib/formations/enrollment-payment'
-import { AttentePaiementMobile } from '@/components/paiement/AttentePaiementMobile'
-import {
-  ChampsMobileMoney, MOBILE_MONEY_INITIAL, operateurEffectif, type MobileMoneyValue,
-} from '@/components/paiement/ChampsMobileMoney'
 import { afficherNumeroWhatsApp, WHATSAPP_NUMBER } from '@/lib/formations-ia'
 import type { EnrollmentStatus } from '@/types/formation'
 
@@ -71,8 +67,6 @@ export function EnrollCTA({
   const [error, setError] = useState<string | null>(null)
   const [sent, setSent] = useState<PaymentMethod | null>(null)
   const [method, setMethod] = useState<PaymentMethod>(paiementIntegre ? 'mobile_money' : 'airtel_money')
-  const [mobile, setMobile] = useState<MobileMoneyValue>(MOBILE_MONEY_INITIAL)
-  const [paiementId, setPaiementId] = useState<string | null>(null)
   const [form, setForm] = useState({ phone: '', reference: '', message: '' })
   const [proof, setProof] = useState<File | null>(null)
   const [preview, setPreview] = useState<string | null>(null)
@@ -168,21 +162,6 @@ export function EnrollCTA({
   const prix = `${formatNumber(prixFcfa)} FCFA`
   const pendingMethod = sent ?? (enrollmentStatus === 'pending' ? paymentMethod : null)
 
-  // Demande de paiement envoyée sur le téléphone : on attend sa confirmation.
-  if (paiementId) {
-    return (
-      <AttentePaiementMobile
-        paiementId={paiementId}
-        messagePaye="Votre accès est ouvert. Vous recevez aussi un message WhatsApp."
-        onPaid={() => router.refresh()}
-        onRetry={() => {
-          setPaiementId(null)
-          setOpen(true)
-        }}
-      />
-    )
-  }
-
   // Demande Mobile Money restée sans paiement : le formulaire reste accessible.
   const aRelancer = !sent && enrollmentStatus === 'pending' && paymentMethod === 'mobile_money'
 
@@ -248,8 +227,8 @@ export function EnrollCTA({
         Paiement non finalisé
       </p>
       <p className="mt-1 text-xs text-amber-700">
-        Votre inscription est enregistrée mais nous n’avons pas encore reçu votre paiement. Vous pouvez renvoyer la
-        demande sur votre téléphone ou choisir les espèces.
+        Votre inscription est enregistrée mais nous n’avons pas encore reçu votre paiement. Vous pouvez relancer le
+        paiement Mobile Money ou choisir les espèces.
       </p>
     </div>
   )
@@ -295,21 +274,20 @@ export function EnrollCTA({
       if (form.reference) body.set('reference', form.reference)
       if (proof) body.set('proof', proof)
     }
-    if (method === 'mobile_money') {
-      if (mobile.payerPhone.trim()) body.set('payer_phone', mobile.payerPhone)
-      body.set('operateur', operateurEffectif(mobile, form.phone))
-    }
 
     setLoading(true)
     try {
       const res = await fetch('/api/formations/inscription', { method: 'POST', body })
       const data = (await res.json().catch(() => null)) as
-        | { success?: boolean; error?: string; paiementId?: string; paye?: boolean }
+        | { success?: boolean; error?: string; redirection?: string; paye?: boolean }
         | null
       if (res.ok && data?.success) {
-        // Mobile Money : on attend la confirmation, sauf si elle est déjà là.
-        if (method === 'mobile_money' && data.paiementId && !data.paye) setPaiementId(data.paiementId)
-        else if (method !== 'mobile_money') setSent(method)
+        // Mobile Money : direction la page de paiement, sauf s'il est déjà réglé.
+        if (method === 'mobile_money' && data.redirection) {
+          window.location.assign(data.redirection)
+          return
+        }
+        if (method !== 'mobile_money') setSent(method)
         router.refresh()
       } else {
         setError(data?.error || 'Inscription impossible pour le moment. Réessayez.')
@@ -362,8 +340,8 @@ export function EnrollCTA({
         <p className="mb-1 font-semibold text-gray-900">2. {method === 'cash' ? 'Comment régler' : 'Payez'}</p>
         {method === 'mobile_money' ? (
           <p className="text-xs">
-            Vous recevez une demande de paiement de <strong>{prix}</strong> sur votre téléphone : validez-la avec votre
-            code secret Mobile Money. Votre accès s’ouvre aussitôt.
+            Vous êtes redirigé vers la page de paiement sécurisée pour régler <strong>{prix}</strong> avec Airtel
+            Money ou Moov Money. Votre accès s’ouvre dès le paiement confirmé.
           </p>
         ) : method === 'airtel_money' ? (
           <ol className="list-decimal space-y-1 pl-4 text-xs">
@@ -406,10 +384,6 @@ export function EnrollCTA({
             className="rounded-xl border-[#e2e8f0] focus:border-[#e97e42]"
           />
         </div>
-
-        {method === 'mobile_money' && (
-          <ChampsMobileMoney idPrefix="enroll" value={mobile} onChange={setMobile} fallbackPhone={form.phone} />
-        )}
 
         {method === 'airtel_money' && (
           <>

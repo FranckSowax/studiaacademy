@@ -1,40 +1,54 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
-  EbillingError,
-  createInvoice,
-  getBillState,
-  isEbillingConfigured,
-  resetEbillingToken,
-  sendUssdPush,
+  PortailError,
+  cheminPortail,
+  isPaiementIntegreDisponible,
+  lancerPaiementPortail,
+  lireStatutPortail,
+  nouvelleReference,
+  urlRetour,
 } from './client'
+import { REFERENCE_RE } from './rules'
 
-const ENV = {
-  EBILLING_API_ID: 'id-test',
-  EBILLING_API_SECRET: 'secret-test',
-  EBILLING_AUTH_URL: 'https://ebilling.test/auth',
-  EBILLING_CREATE_INVOICE_URL: 'https://ebilling.test/create-invoice',
-  EBILLING_SEND_USSD_PUSH_URL: 'https://ebilling.test/send-ussd-push',
-  EBILLING_USER_NAME: 'user-test',
-  EBILLING_SHARED_KEY: 'key-test',
-  EBILLING_SERVER_URL: 'https://read.test/e_bills/',
-}
+const REFERENCE = 'STUD_1764410000000_A1B2C3D4E5F6'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+const html = () => new Response('<!DOCTYPE html><html><body>Vérification…</body></html>', { status: 200 })
 
-const INVOICE = {
-  amount: 95000,
-  reference: 'STU-F1-0001-1700000000',
-  description: 'Inscription STU-F1-0001',
-  payerMsisdn: '077123456',
-  payerLastName: 'Nom',
+const INIT_OK = { success: true, data: { external_reference: REFERENCE, status: 'pending', amount: 25000 } }
+const FACTURE_OK = {
+  success: true,
+  data: {
+    bill_id: 5550012345,
+    external_reference: REFERENCE,
+    amount: 25000,
+    post_url: 'https://pay.test/facture',
+    portal_url: 'https://portail.test/paiement/portal.php?x=1',
+  },
+}
+
+const PAIEMENT = {
+  reference: REFERENCE,
+  amount: 25000,
+  description: 'Formation Excel',
+  payerPhone: '+241 77 12 34 56',
+  payerName: 'Jean Client',
+  payerEmail: 'jean@exemple.test',
 }
 
 let fetchMock: ReturnType<typeof vi.fn>
 
+/** Champs du formulaire envoyé au n-ième appel. */
+const champs = (appel: number) => new URLSearchParams(String((fetchMock.mock.calls[appel][1] as RequestInit).body))
+const adresse = (appel: number) => String(fetchMock.mock.calls[appel][0])
+
 beforeEach(() => {
-  for (const [key, value] of Object.entries(ENV)) vi.stubEnv(key, value)
-  resetEbillingToken()
+  vi.stubEnv('PAIEMENT_PORTAIL_URL', 'https://portail.test/paiement/')
+  vi.stubEnv('NEXT_PUBLIC_APP_URL', 'https://studia.test/')
+  vi.stubEnv('PAIEMENT_PORTAIL_NUMERO', '')
+  vi.stubEnv('PAIEMENT_PORTAIL_EMAIL', '')
+  vi.stubEnv('PAIEMENT_MOBILE_MONEY', '')
   fetchMock = vi.fn()
   vi.stubGlobal('fetch', fetchMock)
 })
@@ -45,126 +59,160 @@ afterEach(() => {
 })
 
 describe('configuration', () => {
-  it('complète quand toutes les variables sont là', () => {
-    expect(isEbillingConfigured()).toBe(true)
+  it('actif sans aucune clé, coupé par PAIEMENT_MOBILE_MONEY=off', () => {
+    expect(isPaiementIntegreDisponible()).toBe(true)
+    vi.stubEnv('PAIEMENT_MOBILE_MONEY', 'OFF')
+    expect(isPaiementIntegreDisponible()).toBe(false)
   })
-  it('incomplète dès qu’une variable manque', async () => {
-    vi.stubEnv('EBILLING_SHARED_KEY', '')
-    expect(isEbillingConfigured()).toBe(false)
-    await expect(getBillState('42')).rejects.toMatchObject({ kind: 'config' })
-    expect(fetchMock).not.toHaveBeenCalled()
+
+  it('référence imprévisible au bon format, différente à chaque appel', () => {
+    const a = nouvelleReference()
+    expect(REFERENCE_RE.test(a)).toBe(true)
+    expect(nouvelleReference()).not.toBe(a)
+  })
+
+  it('adresses de retour et d’ouverture construites depuis la référence', () => {
+    expect(urlRetour(REFERENCE)).toBe(`https://studia.test/paiement/verification?ref=${REFERENCE}`)
+    expect(cheminPortail(REFERENCE)).toBe(`/paiement/${REFERENCE}/portail`)
   })
 })
 
-describe('création de facture', () => {
-  it('s’authentifie puis envoie la facture avec le jeton Bearer', async () => {
-    fetchMock
-      .mockResolvedValueOnce(json({ access_token: 'tok', expires_in: 3600 }))
-      .mockResolvedValueOnce(json({ e_bills: [{ bill_id: '5550001' }] }))
+describe('lancement : inscription puis facture', () => {
+  it('inscrit le paiement puis crée la facture, et renvoie bill_id et post_url', async () => {
+    fetchMock.mockResolvedValueOnce(json(INIT_OK)).mockResolvedValueOnce(json(FACTURE_OK))
 
-    await expect(createInvoice(INVOICE)).resolves.toBe('5550001')
+    await expect(lancerPaiementPortail(PAIEMENT)).resolves.toEqual({
+      billId: '5550012345',
+      postUrl: 'https://pay.test/facture',
+    })
 
-    const [authUrl, authInit] = fetchMock.mock.calls[0]
-    expect(authUrl).toBe(ENV.EBILLING_AUTH_URL)
-    expect(authInit.headers['Content-Type']).toBe('application/x-www-form-urlencoded')
-    expect(authInit.body).toBe('api_id=id-test&api_secret=secret-test')
-
-    const [invoiceUrl, invoiceInit] = fetchMock.mock.calls[1]
-    expect(invoiceUrl).toBe(ENV.EBILLING_CREATE_INVOICE_URL)
-    expect(invoiceInit.headers.Authorization).toBe('Bearer tok')
-    expect(JSON.parse(invoiceInit.body)).toEqual({
-      payer_email: '',
-      payer_msisdn: '077123456',
-      amount: 95000,
-      short_description: 'Inscription STU-F1-0001',
-      label: 'STU-F1-0001-1700000000',
-      payer_last_name: 'Nom',
-      payer_first_name: '',
+    expect(adresse(0)).toBe('https://portail.test/paiement/init.php')
+    expect(Object.fromEntries(champs(0))).toEqual({
+      external_reference: REFERENCE,
+      amount: '25000',
+      phone_number: '077123456',
+      description: 'Formation Excel',
+    })
+    expect(adresse(1)).toBe('https://portail.test/paiement/portal.php?format=json')
+    expect(Object.fromEntries(champs(1))).toEqual({
+      amount: '25000',
+      short_description: 'Formation Excel',
+      reference: REFERENCE,
+      email: 'jean@exemple.test',
+      msisdn: '24177123456',
+      name: 'Jean Client',
+      callback_url: `https://studia.test/paiement/verification?ref=${REFERENCE}`,
+      expiry_period: '60',
+      format: 'json',
     })
   })
 
-  it('réutilise le jeton en cache', async () => {
-    fetchMock
-      .mockResolvedValueOnce(json({ access_token: 'tok', expires_in: 3600 }))
-      .mockResolvedValueOnce(json({ e_bills: [{ bill_id: 1 }] }))
-      .mockResolvedValueOnce(json({ e_bills: [{ bill_id: 2 }] }))
-    await createInvoice(INVOICE)
-    await createInvoice(INVOICE)
-    expect(fetchMock).toHaveBeenCalledTimes(3)
+  it('envoie les en-têtes de navigateur attendus par la protection du portail', async () => {
+    fetchMock.mockResolvedValueOnce(json(INIT_OK)).mockResolvedValueOnce(json(FACTURE_OK))
+    await lancerPaiementPortail(PAIEMENT)
+    const headers = (fetchMock.mock.calls[0][1] as RequestInit).headers as Record<string, string>
+    expect(headers['User-Agent']).toMatch(/Mozilla/)
+    expect(headers.Origin).toBe('https://studia.test')
+    expect(headers.Referer).toBe('https://studia.test/')
+    expect(headers.Accept).toBe('application/json')
+    expect(headers['Content-Type']).toBe('application/x-www-form-urlencoded')
   })
 
-  it('refus : remonte error_description et vide le jeton', async () => {
-    fetchMock
-      .mockResolvedValueOnce(json({ access_token: 'tok' }))
-      .mockResolvedValueOnce(json({ error_description: 'label déjà utilisé' }, 422))
-      .mockResolvedValueOnce(json({ access_token: 'tok2' }))
-      .mockResolvedValueOnce(json({ e_bills: [{ bill_id: '9' }] }))
-
-    await expect(createInvoice(INVOICE)).rejects.toMatchObject({ kind: 'refus', status: 422, message: 'label déjà utilisé' })
-    await expect(createInvoice(INVOICE)).resolves.toBe('9')
-    expect(fetchMock.mock.calls[2][0]).toBe(ENV.EBILLING_AUTH_URL)
+  it('numéro non gabonais : un numéro fixe valide est envoyé à la place', async () => {
+    fetchMock.mockResolvedValueOnce(json(INIT_OK)).mockResolvedValueOnce(json(FACTURE_OK))
+    vi.stubEnv('PAIEMENT_PORTAIL_NUMERO', '066 11 22 33')
+    await lancerPaiementPortail({ ...PAIEMENT, payerPhone: '+33 6 12 34 56 78', payerEmail: null })
+    expect(champs(0).get('phone_number')).toBe('066112233')
+    expect(champs(1).get('msisdn')).toBe('24166112233')
+    expect(champs(1).get('email')).toMatch(/@/)
   })
 
-  it('refuse un montant non entier sans appeler eBilling', async () => {
-    await expect(createInvoice({ ...INVOICE, amount: 95000.5 })).rejects.toBeInstanceOf(EbillingError)
-    await expect(createInvoice({ ...INVOICE, amount: 0 })).rejects.toBeInstanceOf(EbillingError)
+  it('montant hors bornes : refusé sans appel réseau', async () => {
+    await expect(lancerPaiementPortail({ ...PAIEMENT, amount: 50 })).rejects.toMatchObject({ kind: 'refus' })
+    await expect(lancerPaiementPortail({ ...PAIEMENT, amount: 600_000 })).rejects.toMatchObject({ kind: 'refus' })
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('réponse sans bill_id : issue inconnue', async () => {
-    fetchMock.mockResolvedValueOnce(json({ access_token: 'tok' })).mockResolvedValueOnce(json({ e_bills: [] }))
-    await expect(createInvoice(INVOICE)).rejects.toMatchObject({ kind: 'reseau' })
+  it('inscription refusée : aucune facture n’est créée', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ success: false, error: 'Failed to initialize transaction in MySQL', details: 'External reference already exists' }),
+    )
+    const error = await lancerPaiementPortail(PAIEMENT).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(PortailError)
+    expect(error).toMatchObject({ kind: 'refus', step: 'inscription', message: 'External reference already exists' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
-  it('authentification refusée', async () => {
-    fetchMock.mockResolvedValueOnce(json({ message: 'invalid credentials' }, 401))
-    await expect(createInvoice(INVOICE)).rejects.toMatchObject({ kind: 'refus', status: 401, step: 'authentification' })
+  it('page HTML à la place du JSON : portail bloqué', async () => {
+    fetchMock.mockResolvedValueOnce(html())
+    await expect(lancerPaiementPortail(PAIEMENT)).rejects.toMatchObject({ kind: 'bloque', step: 'inscription' })
   })
 
-  it('jeton accepté mais facture refusée : l’étape distingue les deux cas', async () => {
+  it('facture refusée ou sans identifiant : erreur à l’étape facture', async () => {
+    fetchMock.mockResolvedValueOnce(json(INIT_OK)).mockResolvedValueOnce(json({ success: false, error: 'Paramètre "amount" invalide' }))
+    await expect(lancerPaiementPortail(PAIEMENT)).rejects.toMatchObject({ kind: 'refus', step: 'facture' })
+
+    fetchMock.mockResolvedValueOnce(json(INIT_OK)).mockResolvedValueOnce(json({ success: true, data: { post_url: 'https://pay.test' } }))
+    await expect(lancerPaiementPortail(PAIEMENT)).rejects.toMatchObject({ kind: 'reseau', step: 'facture' })
+  })
+
+  it('adresse de paiement non https : refusée', async () => {
     fetchMock
-      .mockResolvedValueOnce(json({ access_token: 'tok' }))
-      .mockResolvedValueOnce(json({ message: 'You are not authorized to perform this action' }, 401))
-    await expect(createInvoice(INVOICE)).rejects.toMatchObject({ kind: 'refus', status: 401, step: 'facture' })
+      .mockResolvedValueOnce(json(INIT_OK))
+      .mockResolvedValueOnce(json({ success: true, data: { bill_id: '1', post_url: 'javascript:alert(1)' } }))
+    await expect(lancerPaiementPortail(PAIEMENT)).rejects.toMatchObject({ kind: 'reseau', step: 'facture' })
+  })
+
+  it('timeout : erreur réseau, issue inconnue', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('timeout'))
+    await expect(lancerPaiementPortail(PAIEMENT)).rejects.toMatchObject({ kind: 'reseau' })
   })
 })
 
-describe('push USSD', () => {
-  it('envoie le nom de collecte de l’opérateur', async () => {
-    fetchMock.mockResolvedValueOnce(json({ access_token: 'tok' })).mockResolvedValueOnce(json({}))
-    await sendUssdPush('5550001', 'moov_money', '066123456')
-    const [url, init] = fetchMock.mock.calls[1]
-    expect(url).toBe(ENV.EBILLING_SEND_USSD_PUSH_URL)
-    expect(JSON.parse(init.body)).toEqual({ bill_id: '5550001', payment_system_name: 'moovmoney1', payer_msisdn: '066123456' })
+describe('statut', () => {
+  it('paiement terminé : montant payé, opérateur et transaction', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({
+        success: true,
+        data: {
+          external_reference: REFERENCE,
+          status: 'completed',
+          amount: 25000,
+          currency: 'XAF',
+          payment_system: 'airtelmoney',
+          transaction_id: 'TX-1',
+          is_completed: true,
+          is_failed: false,
+          is_pending: false,
+        },
+      }),
+    )
+    const etat = await lireStatutPortail(REFERENCE)
+    expect(adresse(0)).toBe(`https://portail.test/paiement/check_status.php?external_reference=${REFERENCE}`)
+    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('GET')
+    expect(etat).toMatchObject({ issue: 'paye', montant: 25000, transactionId: 'TX-1', paymentSystem: 'airtelmoney' })
+    expect(etat.brut.status).toBe('completed')
   })
 
-  it('erreur 5xx : type réseau', async () => {
-    fetchMock.mockResolvedValueOnce(json({ access_token: 'tok' })).mockResolvedValueOnce(json({ message: 'oops' }, 503))
-    await expect(sendUssdPush('1', 'airtel_money', '077123456')).rejects.toMatchObject({ kind: 'reseau', status: 503 })
-  })
-})
+  it('échoué, en attente ou introuvable', async () => {
+    fetchMock.mockResolvedValueOnce(json({ success: true, data: { status: 'expired', is_failed: true } }))
+    expect((await lireStatutPortail(REFERENCE)).issue).toBe('echec')
 
-describe('lecture d’état', () => {
-  it('utilise Basic auth et lit les trois champs', async () => {
-    fetchMock.mockResolvedValueOnce(json({ state: 'processed', ps_transaction_id: 'MP123', payment_system_name: 'airtelmoney' }))
-    await expect(getBillState('5550001')).resolves.toEqual({
-      state: 'processed',
-      psTransactionId: 'MP123',
-      paymentSystemName: 'airtelmoney',
-    })
-    const [url, init] = fetchMock.mock.calls[0]
-    expect(url).toBe('https://read.test/e_bills/5550001')
-    expect(init.headers.Authorization).toBe(`Basic ${Buffer.from('user-test:key-test').toString('base64')}`)
+    fetchMock.mockResolvedValueOnce(json({ success: true, data: { status: 'pending', amount: 100, is_pending: true } }))
+    expect((await lireStatutPortail(REFERENCE)).issue).toBe('en_attente')
+
+    fetchMock.mockResolvedValueOnce(json({ success: false, data: { status: 'not_found' } }, 404))
+    expect(await lireStatutPortail(REFERENCE)).toMatchObject({ issue: 'en_attente', montant: null })
   })
 
-  it('timeout ou coupure : erreur réseau sans détail technique', async () => {
-    fetchMock.mockRejectedValueOnce(new Error('ECONNRESET secret-in-headers'))
-    const error = await getBillState('1').catch((e: unknown) => e)
-    expect(error).toMatchObject({ kind: 'reseau', message: 'eBilling injoignable' })
-  })
+  it('portail muet, bloqué ou en panne : erreur, jamais un échec de paiement', async () => {
+    fetchMock.mockRejectedValueOnce(new Error('timeout'))
+    await expect(lireStatutPortail(REFERENCE)).rejects.toMatchObject({ kind: 'reseau', step: 'statut' })
 
-  it('réponse illisible : erreur réseau', async () => {
-    fetchMock.mockResolvedValueOnce(new Response('<html>', { status: 200 }))
-    await expect(getBillState('1')).rejects.toMatchObject({ kind: 'reseau' })
+    fetchMock.mockResolvedValueOnce(html())
+    await expect(lireStatutPortail(REFERENCE)).rejects.toMatchObject({ kind: 'bloque' })
+
+    fetchMock.mockResolvedValueOnce(json({ error: 'panne' }, 503))
+    await expect(lireStatutPortail(REFERENCE)).rejects.toMatchObject({ kind: 'reseau', status: 503 })
   })
 })
