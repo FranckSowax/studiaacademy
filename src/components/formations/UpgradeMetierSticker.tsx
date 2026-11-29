@@ -8,7 +8,7 @@ export const COLLECTION_METIER = 'Upgrade Métier'
 export function UpgradeMetierSticker({ className = '' }: { className?: string }) {
   return (
     <span
-      className={`inline-flex -rotate-3 items-center rounded-lg bg-[#e97e42] px-3 py-1 font-heading text-xs font-extrabold uppercase tracking-wider text-[#0f0d0b] shadow-lg ring-2 ring-white ${className}`}
+      className={`inline-flex -rotate-3 items-center rounded-lg bg-[#facc15] px-3 py-1 font-heading text-xs font-extrabold uppercase tracking-wider text-black shadow-lg ring-2 ring-white ${className}`}
     >
       {COLLECTION_METIER}
     </span>
