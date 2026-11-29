@@ -49,6 +49,7 @@ export async function loadOffers(): Promise<Offer[]> {
     price: amount(f.prix_fcfa),
     cover: text(f.cover_image),
     url: `${siteUrl}/formations/en-ligne/${encodeURIComponent(String(f.slug))}`,
+    ref: String(f.slug),
     date: null,
     place: null,
     duration: text(f.duree_estimee),
@@ -65,6 +66,7 @@ export async function loadOffers(): Promise<Offer[]> {
       price: amount(e.prix_fcfa),
       cover: text(e.cover_image),
       url: `${siteUrl}/formations/presentiel`,
+      ref: String(e.id),
       date: text(e.date_debut),
       place: [text(e.lieu), text(e.ville)].filter(Boolean).join(', ') || null,
       duration: null,
@@ -177,7 +179,7 @@ export async function sendOffersFromInbox(
   const messages = selectionMessages({ firstName: input.firstName, offers, intro: input.intro })
   // Une seule offre sans mot d'accueil : la fiche suffit.
   const withIntro = offers.length > 1 || !!input.intro?.trim()
-  const total = (withIntro ? 1 : 0) + messages.cards.length + (messages.recap ? 1 : 0)
+  const total = (withIntro ? 1 : 0) + messages.cards.length + 1
 
   await markChatSeen(conv.chat_id as string)
   let sent = 0
@@ -199,10 +201,8 @@ export async function sendOffersFromInbox(
       }
       await record(raw ?? (await sendTextToChat(conv.chat_id as string, card.text)))
     }
-    if (messages.recap) {
-      await pause()
-      await record(await sendTextToChat(conv.chat_id as string, messages.recap))
-    }
+    await pause()
+    await record(await sendTextToChat(conv.chat_id as string, messages.recap))
   } catch (error) {
     // Envoi interrompu : on garde ce qui est parti, et on le dit.
     if (sent === 0) throw error
@@ -213,22 +213,51 @@ export async function sendOffersFromInbox(
   return { sent, total, message: await finish(admin, conv as Row, me, lastId) }
 }
 
-/** Envoie la cover d'une offre comme image, avec une légende libre. */
+/** Longueur maximale d'une légende d'image ; au-delà, le texte part dans un second message. */
+const CAPTION_MAX = 1000
+
+/**
+ * Envoie la cover d'une offre comme image, avec le texte en légende.
+ * Avec `texteSeulSiBesoin`, le texte part quand même si l'offre n'a pas de
+ * cover utilisable ou si WhatsApp refuse l'image : une proposition ne se
+ * perd jamais pour une question d'image.
+ */
 export async function sendCoverFromInbox(
   me: InboxIdentity,
   conversationId: string,
   key: string,
   caption: string | null,
+  texteSeulSiBesoin = false,
 ): Promise<OffersSendResult> {
   if (!parseOfferKey(key)) throw new InboxSendError('Offre inconnue')
   const offer = (await loadOffers()).find((o) => o.key === key)
   if (!offer) throw new InboxSendError('Cette offre n’est plus disponible.')
+  const texte = caption?.trim() ?? ''
+  if (texte.length > 4096) throw new InboxSendError('Message trop long (4096 caractères max)')
   const cover = await downloadCover(offer.cover)
-  if (!cover) throw new InboxSendError('Cette offre n’a pas de cover utilisable.')
+  if (!cover && !(texteSeulSiBesoin && texte)) throw new InboxSendError('Cette offre n’a pas de cover utilisable.')
 
   const { admin, conv } = await conversation(conversationId)
-  await markChatSeen(conv.chat_id as string)
-  const raw = await sendMediaToChat(conv.chat_id as string, 'image', cover, caption?.trim().slice(0, 1000) || undefined)
-  const lastId = await recordSentMessage(raw, me)
-  return { sent: 1, total: 1, message: await finish(admin, conv as Row, me, lastId) }
+  const chat = conv.chat_id as string
+  await markChatSeen(chat)
+  const legende = texte.length <= CAPTION_MAX ? texte : ''
+  let sent = 0
+  let lastId: string | null = null
+  const record = async (raw: unknown) => {
+    sent++
+    lastId = (await recordSentMessage(raw, me)) ?? lastId
+  }
+
+  let image: unknown = null
+  if (cover) {
+    const envoi = sendMediaToChat(chat, 'image', cover, legende || undefined)
+    image = texteSeulSiBesoin && texte ? await envoi.catch(() => null) : await envoi
+    if (image) await record(image)
+  }
+  // Texte seul : pas d'image partie, ou texte trop long pour une légende.
+  if (texte && (!image || !legende)) {
+    if (image) await pause()
+    await record(await sendTextToChat(chat, texte))
+  }
+  return { sent, total: sent, message: await finish(admin, conv as Row, me, lastId) }
 }

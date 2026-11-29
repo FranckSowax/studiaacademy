@@ -15,6 +15,7 @@ export default function robots(): MetadataRoute.Robots {
         '/bilan/',
         '/devis/',
         '/sondage/',
+        '/panier',
         '/formations-ia/merci',
         '/formations-ia/inscription',
       ],

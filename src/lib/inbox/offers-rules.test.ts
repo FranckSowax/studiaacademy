@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { offerCard, offerPresentation, offerPrice, parseOfferKey, selectionMessages, selectionTotal, type Offer } from './offers-rules'
+import { cartUrl, offerCard, offerPresentation, offerPrice, parseCartRefs, parseOfferKey, selectionMessages, selectionTotal, type Offer } from './offers-rules'
 
 const ID = '3123aeec-3076-4af5-8bf6-8ed2ff9307e6'
 const offer = (o: Partial<Offer>): Offer => ({
   key: `formation:${ID}`, source: 'formation', id: ID, group: 'formation', title: 'Clavier Express', subtitle: 'Les raccourcis essentiels',
-  price: 20000, cover: null, url: 'https://www.studia.academy/formations/en-ligne/pc-express-209h', date: null, place: null, duration: '4 heures', ...o,
+  price: 20000, cover: null, url: 'https://www.studia.academy/formations/en-ligne/pc-express-209h', date: null, place: null, duration: '4 heures', ref: 'pc-express-209h', ...o,
 })
 
 describe('parseOfferKey', () => {
@@ -50,25 +50,45 @@ describe('offerPresentation', () => {
 
 describe('selectionMessages', () => {
   const a = offer({})
-  const b = offer({ key: 'formation:11111111-1111-4111-8111-111111111111', title: 'Excel Express', price: 15000 })
+  const b = offer({ key: 'formation:11111111-1111-4111-8111-111111111111', title: 'Excel Express', price: 15000, ref: 'excel-express' })
 
-  it('une seule offre : pas de récapitulatif', () => {
+  it('une seule offre : sa fiche, puis le lien du panier', () => {
     const m = selectionMessages({ firstName: 'Marie', offers: [a] })
     expect(m.cards).toHaveLength(1)
-    expect(m.recap).toBeNull()
     expect(m.intro).toContain('Bonjour Marie 👋')
+    expect(m.recap).toContain('/panier?f=pc-express-209h')
   })
 
-  it('plusieurs offres : une fiche chacune et un récapitulatif avec le total', () => {
-    const m = selectionMessages({ offers: [a, b], intro: '  Voici ma proposition  ' })
+  it('plusieurs offres : une fiche chacune, le total et le lien du panier', () => {
+    const e = offer({ key: `evenement:${ID}`, source: 'evenement', group: 'evenement', title: 'Atelier', price: 0, ref: ID })
+    const m = selectionMessages({ offers: [a, b, e], intro: '  Voici ma proposition  ' })
     expect(m.intro).toBe('Voici ma proposition')
-    expect(m.cards.map((c) => c.offer.title)).toEqual(['Clavier Express', 'Excel Express'])
+    expect(m.cards.map((c) => c.offer.title)).toEqual(['Clavier Express', 'Excel Express', 'Atelier'])
+    expect(m.recap).toContain('🛒 *Votre panier*')
     expect(m.recap).toContain('• Clavier Express : ')
     expect(m.recap).toContain('*Total : 35')
+    expect(m.recap).toContain(`/panier?f=pc-express-209h,excel-express&e=${ID}`)
     expect(selectionTotal([a, b])).toBe(35000)
   })
 
   it('tout gratuit : total « Gratuit »', () => {
     expect(selectionMessages({ offers: [offer({ price: 0 }), offer({ price: 0, title: 'B' })] }).recap).toContain('*Total : Gratuit*')
+  })
+})
+
+describe('lien du panier', () => {
+  it('ne porte que des références publiques', () => {
+    const url = cartUrl([{ source: 'formation', ref: 'pc-express-209h' }])
+    expect(url.endsWith('/panier?f=pc-express-209h')).toBe(true)
+    expect(url).not.toMatch(/Clavier|20000|Marie/)
+  })
+
+  it('relit les références, ignore le reste et borne le nombre', () => {
+    expect(parseCartRefs({ f: 'pc-express-209h, Excel-Express ,../admin,<script>', e: `${ID},pas-un-id` })).toEqual({
+      formations: ['pc-express-209h', 'excel-express'],
+      evenements: [ID],
+    })
+    expect(parseCartRefs({ f: 'a,b,c,d,e,f,g', e: ID })).toEqual({ formations: ['a', 'b', 'c', 'd', 'e'], evenements: [] })
+    expect(parseCartRefs({ f: ['x'], e: undefined })).toEqual({ formations: [], evenements: [] })
   })
 })

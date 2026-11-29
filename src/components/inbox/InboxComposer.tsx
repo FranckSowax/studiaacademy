@@ -57,6 +57,8 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
   const [text, setText] = useState(() => drafts.get(conversationId) ?? '')
   const [panel, setPanel] = useState<Panel>(null)
   const [cartTab, setCartTab] = useState<'offres' | 'fia'>('offres')
+  /** Offre proposée dont la cover partira avec le message. */
+  const [attached, setAttached] = useState<Offer | null>(null)
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
@@ -65,6 +67,7 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
     setText(drafts.get(conversationId) ?? '')
     setPanel(null)
     setError(null)
+    setAttached(null)
   }, [conversationId])
 
   useEffect(() => {
@@ -114,13 +117,43 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
     }
   }
 
+  /** Envoie la cover de l'offre proposée, avec le brouillon en légende. */
+  const sendProposal = async (offer: Offer, value: string) => {
+    setSending(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/inbox/conversations/${conversationId}/offers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ kind: 'cover', key: offer.key, caption: value, textFallback: true }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.ok) throw new Error(data.error ?? "L'envoi a échoué")
+      onSent(data.message ?? null)
+      return true
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "L'envoi a échoué")
+      return false
+    } finally {
+      setSending(false)
+    }
+  }
+
   const sendText = async () => {
     const value = text.trim()
     if (!value || sending) return
-    if (await send({ kind: 'text', text: value })) {
+    const ok = attached ? await sendProposal(attached, value) : await send({ kind: 'text', text: value })
+    if (ok) {
       setText('')
+      setAttached(null)
       drafts.delete(conversationId)
     }
+  }
+
+  /** « Proposer » : la présentation va dans le brouillon, la cover est jointe. */
+  const propose = (offer: Offer) => {
+    insert(offerPresentation(offer, firstNameOf(contact.name)))
+    setAttached(offer.cover ? offer : null)
   }
 
   const toggle = (p: Panel) => setPanel((current) => (current === p ? null : p))
@@ -192,7 +225,7 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
           {panel === 'quick' && (
             <QuickRepliesPanel
               onPick={(t) => insert(fillTemplate(t, contact))}
-              onPickOffer={(o) => insert(offerPresentation(o, firstNameOf(contact.name)))}
+              onPickOffer={propose}
             />
           )}
           {panel === 'analysis' && <AnalysisPanel conversationId={conversationId} onAction={runAction} />}
@@ -206,7 +239,7 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
                 ))}
               </div>
               {cartTab === 'offres' ? (
-                <OffersPanel conversationId={conversationId} contact={contact} onInsert={insert} onSent={onSent} />
+                <OffersPanel conversationId={conversationId} contact={contact} onPropose={propose} onSent={onSent} />
               ) : (
                 <CartPanel conversationId={conversationId} contact={contact} onSent={() => onSent(null)} />
               )}
@@ -244,6 +277,19 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
       )}
 
       {error && <p className="bg-red-50 px-3 py-1.5 text-xs text-red-700">{error} — le brouillon est conservé.</p>}
+
+      {attached && (
+        <div className="flex items-center gap-2 border-b bg-emerald-50 px-3 py-1.5 text-xs text-emerald-900" role="status">
+          {/* eslint-disable-next-line @next/next/no-img-element -- cover hébergée hors du domaine d'images configuré */}
+          <img src={attached.cover ?? ''} alt="" className="h-8 w-14 shrink-0 rounded object-cover" />
+          <span className="min-w-0 flex-1">
+            Cover jointe : <strong>{attached.title}</strong>. Elle part en image avec votre message.
+          </span>
+          <Button variant="ghost" size="icon-sm" onClick={() => setAttached(null)} aria-label="Retirer la cover jointe">
+            <X />
+          </Button>
+        </div>
+      )}
 
       <div className="flex items-end gap-2 p-2">
         <div className="flex shrink-0 gap-0.5">
