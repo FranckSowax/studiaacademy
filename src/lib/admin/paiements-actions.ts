@@ -94,7 +94,13 @@ async function regulariser(
     const depot = depotDe(origine)
     const { data: relue } = await admin.from(depot.table).select(depot.colonnes).eq('id', paiementId).maybeSingle()
     if (relue) await depot.apresConfirmation?.(admin, relue as unknown as LignePaiement)
-    message = 'Accès ouvert. Un message WhatsApp est envoyé si le numéro est connu : vérifiez qu’il est bien arrivé.'
+    // WHY: pour un cadeau, apresConfirmation passe par envoyerCadeau (le cadeau
+    // vient d'être mis « payé » par la fonction SQL) ; ce message-ci n'a rien
+    // à voir avec le WhatsApp d'une inscription.
+    message =
+      (relue as { cible_type?: string } | null)?.cible_type === 'cadeau'
+        ? 'Paiement régularisé : les cadeaux sont envoyés aux bénéficiaires.'
+        : 'Accès ouvert. Un message WhatsApp est envoyé si le numéro est connu : vérifiez qu’il est bien arrivé.'
   }
   revalider()
   return { success: true, message }

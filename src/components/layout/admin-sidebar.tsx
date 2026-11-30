@@ -21,6 +21,7 @@ import {
   GalleryHorizontalEnd,
   Radio,
   Wallet,
+  Gift,
 } from 'lucide-react'
 import { InboxNavBadge } from '@/components/inbox/InboxNavBadge'
 import { OuvrirStudiaLiveButton } from '@/components/studia-live/OuvrirStudiaLiveButton'
@@ -80,6 +81,11 @@ export function AdminSidebar({ className }: AdminSidebarProps) {
       title: 'Paiements',
       href: '/admin/paiements',
       icon: Wallet,
+    },
+    {
+      title: 'Cadeaux',
+      href: '/admin/cadeaux',
+      icon: Gift,
     },
     {
       title: 'Événements',

@@ -16,6 +16,11 @@ describe('erreurs SQL', () => {
     expect(messageErreurSql('CIBLE_INTROUVABLE')).toBe('Le dossier réglé par ce paiement est introuvable.')
     expect(messageErreurSql('ERROR: RESERVATION_ANNULEE')).toMatch(/annulée/)
   })
+  it('cadeau annulé : dit quoi faire à la place', () => {
+    expect(messageErreurSql('ERROR: CADEAU_ANNULE')).toBe(
+      'Ce cadeau a été annulé et ses places rendues : classez le paiement sans suite ou marquez-le remboursé.',
+    )
+  })
   it('formation complète : dit quoi faire au lieu de « réessayez »', () => {
     expect(messageErreurSql('FORMATION_COMPLETE')).toMatch(/complète/)
   })

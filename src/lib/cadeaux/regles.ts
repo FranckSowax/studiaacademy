@@ -18,13 +18,18 @@ const optionnel = (max: number) => z.string().trim().max(max).optional()
  * WHY: `strictObject` partout — aucun champ de prix ou de montant n'est
  * accepté, le serveur relit le prix en base.
  */
+export const BeneficiaireSchema = z.strictObject({
+  prenom: texte(60),
+  nom: texte(60),
+  email: optionnel(200),
+  phone: optionnel(30),
+})
+export type SaisieBeneficiaire = z.infer<typeof BeneficiaireSchema>
+
 export const CommandeCadeauSchema = z.strictObject({
   cible: z.strictObject({ type: z.enum(['formation', 'evenement']), id: z.uuid() }),
   acheteur: z.strictObject({ nom: texte(120), phone: texte(30), email: optionnel(200) }),
-  beneficiaires: z
-    .array(z.strictObject({ prenom: texte(60), nom: texte(60), email: optionnel(200), phone: optionnel(30) }))
-    .min(1)
-    .max(BENEFICIAIRES_MAX),
+  beneficiaires: z.array(BeneficiaireSchema).min(1).max(BENEFICIAIRES_MAX),
   message: optionnel(MESSAGE_MAX),
 })
 export type CommandeCadeau = z.infer<typeof CommandeCadeauSchema>
@@ -59,20 +64,53 @@ export function verifierCommande(
 
   const beneficiaires: BeneficiaireValide[] = []
   const vus = new Set<string>()
-  for (const b of commande.beneficiaires) {
-    const email = b.email?.toLowerCase() || null
-    const phone = b.phone ? normalizePhone(b.phone) : null
-    if (!email && !phone) return { ok: false, error: 'Indiquez un e-mail ou un numéro WhatsApp pour chaque bénéficiaire.' }
-    if (email && !EMAIL.test(email)) return { ok: false, error: `L’adresse e-mail de ${b.prenom} est invalide.` }
-    if (phone && !isValidPhone(phone)) return { ok: false, error: `Le numéro WhatsApp de ${b.prenom} est invalide.` }
-    for (const cle of [email, phone]) {
+  for (const saisie of commande.beneficiaires) {
+    const r = verifierBeneficiaire(saisie)
+    if (!r.ok) return r
+    for (const cle of [r.beneficiaire.email, r.beneficiaire.phone]) {
       if (!cle) continue
       if (vus.has(cle)) return { ok: false, error: 'Deux bénéficiaires ont les mêmes coordonnées.' }
       vus.add(cle)
     }
-    beneficiaires.push({ prenom: b.prenom, nom: b.nom, email, phone })
+    beneficiaires.push(r.beneficiaire)
   }
   return { ok: true, acheteur: { nom: commande.acheteur.nom, phone: acheteurPhone, email: acheteurEmail }, beneficiaires }
+}
+
+/**
+ * Contrôle un bénéficiaire pris seul : au moins un moyen de contact, e-mail et
+ * numéro valides ; rend ses coordonnées nettoyées. Sert à la commande et à la
+ * correction par l'admin.
+ * WHY: une seule définition des règles — la correction ne doit pas accepter
+ * ce que la commande refuserait.
+ *
+ * @example
+ * verifierBeneficiaire({ prenom: 'Awa', nom: 'Ndong', email: 'Awa@Exemple.test' })
+ * // { ok: true, beneficiaire: { prenom: 'Awa', nom: 'Ndong', email: 'awa@exemple.test', phone: null } }
+ */
+export function verifierBeneficiaire(
+  b: SaisieBeneficiaire,
+): { ok: true; beneficiaire: BeneficiaireValide } | { ok: false; error: string } {
+  const email = b.email?.toLowerCase() || null
+  const phone = b.phone ? normalizePhone(b.phone) : null
+  if (!email && !phone) return { ok: false, error: 'Indiquez un e-mail ou un numéro WhatsApp pour chaque bénéficiaire.' }
+  if (email && !EMAIL.test(email)) return { ok: false, error: `L’adresse e-mail de ${b.prenom} est invalide.` }
+  if (phone && !isValidPhone(phone)) return { ok: false, error: `Le numéro WhatsApp de ${b.prenom} est invalide.` }
+  return { ok: true, beneficiaire: { prenom: b.prenom, nom: b.nom, email, phone } }
+}
+
+/**
+ * Vrai si l'un des moyens de contact (e-mail ou numéro, déjà nettoyés) est
+ * déjà porté par un autre bénéficiaire du même cadeau.
+ *
+ * @example
+ * coordonneesDejaPrises({ email: 'a@x.ga', phone: null }, [{ email: 'a@x.ga', phone: null }]) // true
+ */
+export function coordonneesDejaPrises(
+  b: { email: string | null; phone: string | null },
+  autres: { email: string | null; phone: string | null }[],
+): boolean {
+  return autres.some((o) => (b.email !== null && o.email === b.email) || (b.phone !== null && o.phone === b.phone))
 }
 
 /**

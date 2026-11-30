@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import {
   BENEFICIAIRES_MAX,
   CommandeCadeauSchema,
+  coordonneesDejaPrises,
   etatLien,
   nettoyerSaisiePlace,
   totalCadeau,
+  verifierBeneficiaire,
   verifierCommande,
 } from './regles'
 
@@ -88,6 +90,25 @@ describe('contrôles de la commande', () => {
   it('e-mails mis en minuscules, textes nettoyés', () => {
     const r = verifierCommande(lire(commande({ beneficiaires: [beneficiaire({ email: ' Awa@Exemple.test ', prenom: '  Awa ' })] })))
     expect(r.ok && r.beneficiaires[0]).toMatchObject({ email: 'awa@exemple.test', prenom: 'Awa' })
+  })
+})
+
+describe('un bénéficiaire seul (correction par l’admin)', () => {
+  it('mêmes règles que la commande : contact obligatoire, valeurs nettoyées', () => {
+    expect(verifierBeneficiaire({ prenom: 'Awa', nom: 'Ndong' }).ok).toBe(false)
+    expect(verifierBeneficiaire({ prenom: 'Awa', nom: 'Ndong', email: 'pas-un-email' }).ok).toBe(false)
+    expect(verifierBeneficiaire({ prenom: 'Awa', nom: 'Ndong', phone: '12' }).ok).toBe(false)
+    expect(verifierBeneficiaire({ prenom: 'Awa', nom: 'Ndong', email: 'Awa@Exemple.test' })).toEqual({
+      ok: true,
+      beneficiaire: { prenom: 'Awa', nom: 'Ndong', email: 'awa@exemple.test', phone: null },
+    })
+  })
+  it('détecte des coordonnées déjà portées par un autre bénéficiaire', () => {
+    const autres = [{ email: 'awa@exemple.test', phone: '24177123456' }]
+    expect(coordonneesDejaPrises({ email: 'awa@exemple.test', phone: null }, autres)).toBe(true)
+    expect(coordonneesDejaPrises({ email: null, phone: '24177123456' }, autres)).toBe(true)
+    expect(coordonneesDejaPrises({ email: 'autre@exemple.test', phone: null }, autres)).toBe(false)
+    expect(coordonneesDejaPrises({ email: null, phone: null }, [{ email: null, phone: null }])).toBe(false)
   })
 })
 

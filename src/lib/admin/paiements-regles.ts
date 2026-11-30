@@ -8,7 +8,7 @@ import type { MobileMoneyMethod, PaymentStatus } from '@/lib/ebilling/rules'
 
 /** Registre d'où vient la ligne : paiements d'inscription ou Formations IA. */
 export type OriginePaiement = 'inscription' | 'fia'
-export type TypePaiement = 'formation' | 'evenement' | 'fia'
+export type TypePaiement = 'formation' | 'evenement' | 'fia' | 'cadeau'
 export type StatutAffiche = 'en_attente' | 'paye' | 'a_regulariser' | 'echec' | 'rembourse'
 export type ActionPaiement = 'reverifier' | 'regulariser' | 'classer' | 'rembourser'
 
@@ -16,6 +16,7 @@ export const TYPE_LABELS: Record<TypePaiement, string> = {
   formation: 'Formation en ligne',
   evenement: 'Événement',
   fia: 'Formation IA',
+  cadeau: 'Cadeau',
 }
 
 export const STATUT_LABELS: Record<StatutAffiche, string> = {
