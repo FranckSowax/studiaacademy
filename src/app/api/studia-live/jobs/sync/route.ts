@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { notifierFormateurs } from '@/lib/formateur/notifications'
 import { checkCronAuth } from '@/lib/inbox/cron-auth'
 import { liaisonLiveConfiguree } from '@/lib/studia-live/pilotage'
 import { synchroniserSessionsLive } from '@/lib/studia-live/suivi'
@@ -19,6 +20,12 @@ export async function POST(request: NextRequest) {
   if (auth === 'denied') return NextResponse.json({ error: 'Accès refusé' }, { status: 401 })
   if (!liaisonLiveConfiguree()) return NextResponse.json({ error: 'Liaison Studia Live non configurée' }, { status: 503 })
 
-  const r = await synchroniserSessionsLive(createAdminClient())
-  return r.ok ? NextResponse.json(r.bilan) : NextResponse.json({ error: r.message }, { status: 502 })
+  const admin = createAdminClient()
+  const r = await synchroniserSessionsLive(admin)
+  // WHY: les rappels de la veille ne dépendent pas de Studia Live — ils partent
+  // même si la synchronisation a échoué.
+  const notifications = await notifierFormateurs(admin)
+  return r.ok
+    ? NextResponse.json({ ...r.bilan, notifications })
+    : NextResponse.json({ error: r.message, notifications }, { status: 502 })
 }
