@@ -36,11 +36,13 @@ interface LigneBrute {
 
 interface Cible {
   personne: string
+  email: string | null
+  userId: string | null
   telephone: string | null
   objet: string
 }
 
-const INCONNUE: Cible = { personne: '—', telephone: null, objet: 'Dossier introuvable' }
+const INCONNUE: Cible = { personne: '—', email: null, userId: null, telephone: null, objet: 'Dossier introuvable' }
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -61,13 +63,15 @@ async function ciblesFormations(admin: Admin, ids: string[]): Promise<Map<string
   if (ids.length === 0) return cibles
   const { data } = await admin
     .from('formation_enrollments')
-    .select('id, phone, formations(titre), profiles!formation_enrollments_user_id_fkey(full_name, email)')
+    .select('id, user_id, phone, formations(titre), profiles!formation_enrollments_user_id_fkey(full_name, email)')
     .in('id', ids)
   for (const r of data ?? []) {
     const formation = r.formations as unknown as { titre?: string } | null
     const profil = r.profiles as unknown as { full_name?: string | null; email?: string | null } | null
     cibles.set(r.id as string, {
       personne: profil?.full_name || profil?.email || '—',
+      email: profil?.email ?? null,
+      userId: (r.user_id as string | null) ?? null,
       telephone: (r.phone as string | null) ?? null,
       objet: formation?.titre ?? 'Formation supprimée',
     })
@@ -80,7 +84,7 @@ async function ciblesEvenements(admin: Admin, ids: string[]): Promise<Map<string
   if (ids.length === 0) return cibles
   const { data: resas } = await admin
     .from('presentiel_reservations')
-    .select('id, prenom, nom, phone, session_id')
+    .select('id, user_id, prenom, nom, email, phone, session_id')
     .in('id', ids)
   const sessionIds = [...new Set((resas ?? []).map((r) => r.session_id as string))]
   const { data: sessions } = sessionIds.length
@@ -90,6 +94,8 @@ async function ciblesEvenements(admin: Admin, ids: string[]): Promise<Map<string
   for (const r of resas ?? []) {
     cibles.set(r.id as string, {
       personne: `${r.prenom ?? ''} ${r.nom ?? ''}`.trim() || '—',
+      email: (r.email as string | null) ?? null,
+      userId: (r.user_id as string | null) ?? null,
       telephone: (r.phone as string | null) ?? null,
       objet: titres.get(r.session_id as string) ?? 'Événement supprimé',
     })
@@ -102,12 +108,15 @@ async function ciblesFia(admin: Admin, ids: string[]): Promise<Map<string, Cible
   if (ids.length === 0) return cibles
   const { data } = await admin
     .from('fia_inscriptions')
-    .select('id, code_public, nom, prenom, telephone_whatsapp, fia_sessions(fia_formations(titre))')
+    .select('id, code_public, nom, prenom, email, telephone_whatsapp, fia_sessions(fia_formations(titre))')
     .in('id', ids)
   for (const r of data ?? []) {
     const session = r.fia_sessions as unknown as { fia_formations?: { titre?: string } | null } | null
     cibles.set(r.id as string, {
       personne: `${r.prenom ?? ''} ${r.nom ?? ''}`.trim() || '—',
+      email: (r.email as string | null) ?? null,
+      // Les inscriptions Formations IA se font sans compte Studia Academy.
+      userId: null,
       telephone: (r.telephone_whatsapp as string | null) ?? null,
       objet: `${session?.fia_formations?.titre ?? 'Formation IA'} (${r.code_public ?? '—'})`,
     })
@@ -121,6 +130,8 @@ function versLigne(origine: OriginePaiement, brute: LigneBrute, cible: Cible): L
     id: brute.id,
     type: origine === 'fia' ? 'fia' : brute.cible_type === 'presentiel_reservation' ? 'evenement' : 'formation',
     personne: cible.personne,
+    email: cible.email,
+    userId: cible.userId,
     telephone: cible.telephone,
     objet: cible.objet,
     montant: brute.montant,

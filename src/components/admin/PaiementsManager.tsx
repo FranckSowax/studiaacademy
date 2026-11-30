@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle, Clock, Loader2, RefreshCw, Search, Undo2, Wallet, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -163,7 +164,7 @@ export function PaiementsManager({
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
           <Input
             aria-label="Rechercher un paiement"
-            placeholder="Nom, téléphone ou référence"
+            placeholder="Nom, e-mail, téléphone ou référence"
             value={filtre.recherche}
             onChange={(e) => changerFiltre({ recherche: e.target.value })}
             className="pl-9"
@@ -231,6 +232,7 @@ export function PaiementsManager({
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-sm font-semibold text-gray-900">{l.personne}</span>
+                      <span className="block truncate text-xs text-gray-600">{[l.email, l.telephone].filter(Boolean).join(' · ') || 'Coordonnées inconnues'}</span>
                       <span className="block truncate text-xs text-gray-500">{date(l.creeLe)}</span>
                     </span>
                     <span className="hidden min-w-0 sm:block">
@@ -247,8 +249,10 @@ export function PaiementsManager({
                     <div className="space-y-3 border-t bg-gray-50 px-4 py-4 text-sm">
                       <dl className="grid gap-x-6 gap-y-1.5 sm:grid-cols-2">
                         {[
-                          ['Objet', `${l.objet} — ${TYPE_LABELS[l.type]}`],
+                          ['Payé par', l.personne],
+                          ['E-mail', l.email ?? '—'],
                           ['Téléphone', l.telephone ?? '—'],
+                          ['Objet', `${l.objet} — ${TYPE_LABELS[l.type]}`],
                           ['Montant facturé', fcfa(l.montant)],
                           ['Montant payé', l.montantPaye === null ? '—' : fcfa(l.montantPaye)],
                           ['Opérateur', l.methode ? METHODE_LABELS[l.methode] : '—'],
@@ -262,6 +266,17 @@ export function PaiementsManager({
                           </div>
                         ))}
                       </dl>
+                      <p className="text-xs text-gray-600">
+                        {l.userId ? (
+                          <Link href={`/admin/users/${l.userId}`} className="font-semibold text-[#a84d16] underline underline-offset-2">
+                            Ouvrir la fiche de l’utilisateur
+                          </Link>
+                        ) : l.origine === 'fia' ? (
+                          'Inscription Formations IA : faite sans compte Studia Academy.'
+                        ) : (
+                          'Paiement sans compte Studia Academy relié.'
+                        )}
+                      </p>
                       {l.notes && <p className="whitespace-pre-line rounded-lg bg-white p-3 text-xs text-gray-700">{l.notes}</p>}
                       {l.reponse && (
                         <details className="text-xs text-gray-600">
