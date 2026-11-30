@@ -6,6 +6,7 @@ import { CheckCircle, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { avecRetour } from '@/lib/auth/retour'
 import { activerMaPlace, activerMonCadeau } from '@/lib/cadeaux/activation-actions'
 
 interface Props {
@@ -31,9 +32,8 @@ const CHAMP = 'rounded-xl border-[#e2e8f0]'
  * compte connecté. Événement : aucun compte, il confirme prénom, nom et
  * numéro WhatsApp.
  *
- * WHY: la page de connexion n'honore aucun paramètre de retour : le jeton ne
- * quitte donc jamais l'adresse de cette page, et la personne rouvre son lien
- * après s'être connectée.
+ * WHY: les liens de connexion et d'inscription portent « ?redirect=/cadeau/<jeton> » :
+ * la personne revient sur cette page dès qu'elle est connectée.
  *
  * @example
  * <ActiverCadeau jeton={jeton} type="formation" connecte prenom="Awa" nom="Ndong" phone={null} suite="/formations/excel/suivre" />
@@ -76,17 +76,17 @@ export function ActiverCadeau({ jeton, type, connecte, prenom, nom, phone, suite
     if (!connecte) {
       return (
         <div className="space-y-3">
-          <Link href="/login" className={LIEN}>
+          <Link href={avecRetour('/login', `/cadeau/${jeton}`)} className={LIEN}>
             Me connecter
           </Link>
           <Link
-            href="/signup"
+            href={avecRetour('/signup', `/cadeau/${jeton}`)}
             className="block text-center text-sm font-medium text-[#a84d16] underline hover:text-[#e97e42]"
           >
             Créer mon compte
           </Link>
           <p className="text-center text-sm text-gray-600">
-            Connectez-vous, puis rouvrez ce lien pour activer votre cadeau.
+            Vous reviendrez ici dès que vous serez connecté, pour activer votre cadeau.
           </p>
         </div>
       )
