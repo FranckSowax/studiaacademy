@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Loader2, RefreshCw, Search } from 'lucide-react'
+import { Loader2, RefreshCw, Search, UserCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { synchroniserLive } from '@/lib/studia-live/pilotage-actions'
@@ -82,10 +82,19 @@ export function LiveSessionsList({
           </p>
         </div>
         <div className="text-right">
-          <Button onClick={synchroniser} disabled={enCours || !configuree}>
-            {enCours ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
-            {enCours ? 'Synchronisation…' : 'Synchroniser avec Studia Live'}
-          </Button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Link
+              href="/admin/studia-live/attribution"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              <UserCheck className="h-4 w-4" />
+              Attribuer les sessions
+            </Link>
+            <Button onClick={synchroniser} disabled={enCours || !configuree}>
+              {enCours ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+              {enCours ? 'Synchronisation…' : 'Synchroniser avec Studia Live'}
+            </Button>
+          </div>
           <p className="mt-1 text-xs text-muted-foreground">
             {derniereSynchro ? `Dernière synchronisation : ${jourHeure(derniereSynchro)}` : 'Jamais synchronisé'}
           </p>
