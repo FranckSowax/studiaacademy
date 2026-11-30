@@ -31,10 +31,22 @@ describe('faut-il envoyer un bilan ?', () => {
     const c = { ...cadeau, dernierBilanLe: J(7) }
     expect(bilanAEnvoyer(c, [ligne({ activeLe: J(9), derniereActivite: null, leconsDepuis: 0 })], J(14))).toBe('hebdomadaire')
   })
-  it('bilan final quand tous ceux qui ont activé ont terminé, sans attendre la semaine', () => {
+  it('bilan final quand tous les bénéficiaires ont activé et terminé, sans attendre la semaine', () => {
     const c = { ...cadeau, dernierBilanLe: J(7) }
-    const lignes = [ligne({ termineLe: J(9), leconsFaites: 10 }), ligne({ nom: 'Paul', activeLe: null, leconsFaites: 0, derniereActivite: null })]
+    const lignes = [ligne({ termineLe: J(9), leconsFaites: 10 }), ligne({ nom: 'Paul', termineLe: J(9), leconsFaites: 10 })]
     expect(bilanAEnvoyer(c, lignes, J(10))).toBe('final')
+  })
+  it('un bénéficiaire n’a pas activé : pas de bilan final, bilan hebdomadaire normal', () => {
+    const c = { ...cadeau, dernierBilanLe: J(7) }
+    const lignes = [ligne({ termineLe: J(9), leconsFaites: 10 }), ligne({ nom: 'Paul', activeLe: null, leconsFaites: 0, derniereActivite: null, leconsDepuis: 0 })]
+    // Moins de sept jours depuis le dernier bilan : on attend, on ne clôt pas.
+    expect(bilanAEnvoyer(c, lignes, J(10))).toBe('attendre')
+    expect(bilanAEnvoyer(c, lignes, J(14))).toBe('hebdomadaire')
+  })
+  it('un bénéficiaire a activé sans terminer : pas de bilan final', () => {
+    const c = { ...cadeau, dernierBilanLe: J(7) }
+    const lignes = [ligne({ termineLe: J(9), leconsFaites: 10 }), ligne({ nom: 'Paul', termineLe: null })]
+    expect(bilanAEnvoyer(c, lignes, J(10))).toBe('attendre')
   })
   it('personne n’a activé : pas de bilan final', () => {
     expect(bilanAEnvoyer(cadeau, [ligne({ activeLe: null, derniereActivite: null, leconsDepuis: 0 })], J(30))).toBe('attendre')

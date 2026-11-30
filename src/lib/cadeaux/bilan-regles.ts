@@ -47,9 +47,10 @@ export function bilanAEnvoyer(
   const now = instant(maintenant)
   if (cadeau.clos || (now - instant(cadeau.payeLe)) / JOUR_MS > DUREE_MAX_JOURS) return 'clore'
 
-  const actives = lignes.filter((l) => l.activeLe !== null)
-  // WHY: le bilan final part dès que tout le monde a terminé, sans attendre la semaine.
-  if (actives.length > 0 && actives.every((l) => l.termineLe !== null)) return 'final'
+  // WHY: le bilan final clôt le suivi ; il ne part que si TOUS les bénéficiaires
+  // non annulés ont activé ET terminé. Sinon un bénéficiaire qui n'a pas encore
+  // activé son cadeau ne serait plus jamais suivi.
+  if (lignes.length > 0 && lignes.every((l) => l.activeLe !== null && l.termineLe !== null)) return 'final'
 
   const reference = cadeau.dernierBilanLe ?? cadeau.payeLe
   const ref = instant(reference)

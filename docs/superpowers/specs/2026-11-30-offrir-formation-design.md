@@ -109,7 +109,9 @@ Demande ajoutée par le propriétaire : celui qui offre reçoit par e-mail un
 bilan de la progression et de l'activité de ses bénéficiaires.
 
 - **Rythme** : un e-mail par semaine tant qu'un bénéficiaire est en cours,
-  puis un dernier quand tous ceux qui ont activé leur cadeau ont terminé.
+  puis un dernier, qui clôt le suivi, uniquement quand TOUS les bénéficiaires
+  non annulés ont activé leur cadeau ET terminé. Tant qu'un bénéficiaire n'a
+  pas activé ou n'a pas terminé, le rythme hebdomadaire normal continue.
 - **Pas d'e-mail pour rien** : une semaine sans aucun fait nouveau
   (activation, leçon terminée, quiz passé, formation terminée) ne produit pas
   d'envoi.
