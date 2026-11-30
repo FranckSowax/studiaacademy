@@ -97,7 +97,29 @@ export function totalCadeau(prix: number, nb: number): { ok: true; montant: numb
   }
 }
 
-export type StatutBeneficiaire = 'en_attente' | 'envoye' | 'active' | 'annule'
+/**
+ * Saisie du bénéficiaire d'un événement à l'activation : prénom, nom et
+ * numéro WhatsApp. Ne fait confiance à rien — les valeurs viennent du
+ * navigateur, de type inconnu.
+ *
+ * @example
+ * nettoyerSaisiePlace({ prenom: ' Awa ', nom: 'Ndong', phone: '077123456' })
+ * // { ok: true, prenom: 'Awa', nom: 'Ndong', phone: '24177123456' }
+ */
+export function nettoyerSaisiePlace(
+  saisie: unknown,
+): { ok: true; prenom: string; nom: string; phone: string } | { ok: false; error: string } {
+  const s = (saisie && typeof saisie === 'object' ? saisie : {}) as Record<string, unknown>
+  const prenom = typeof s.prenom === 'string' ? s.prenom.trim() : ''
+  const nom = typeof s.nom === 'string' ? s.nom.trim() : ''
+  if (!prenom || !nom) return { ok: false, error: 'Indiquez votre prénom et votre nom.' }
+  if (prenom.length > 60 || nom.length > 60) return { ok: false, error: 'Prénom et nom : 60 caractères au plus.' }
+  const phone = normalizePhone(typeof s.phone === 'string' ? s.phone : '')
+  if (!isValidPhone(phone)) return { ok: false, error: 'Numéro WhatsApp invalide.' }
+  return { ok: true, prenom, nom, phone }
+}
+
+export type StatutBeneficiaire ='en_attente' | 'envoye' | 'active' | 'annule'
 export type StatutCadeau = 'en_attente_paiement' | 'paye' | 'annule'
 export type EtatLien = 'activable' | 'deja_active' | 'expire' | 'indisponible'
 

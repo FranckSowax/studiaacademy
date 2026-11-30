@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest'
-import { BENEFICIAIRES_MAX, CommandeCadeauSchema, etatLien, totalCadeau, verifierCommande } from './regles'
+import {
+  BENEFICIAIRES_MAX,
+  CommandeCadeauSchema,
+  etatLien,
+  nettoyerSaisiePlace,
+  totalCadeau,
+  verifierCommande,
+} from './regles'
+
+describe('saisie de la place offerte', () => {
+  it('nettoie et normalise', () => {
+    expect(nettoyerSaisiePlace({ prenom: ' Awa ', nom: 'Ndong', phone: '+24177123456' })).toEqual({
+      ok: true,
+      prenom: 'Awa',
+      nom: 'Ndong',
+      phone: '24177123456',
+    })
+  })
+  it('refuse un nom vide, trop long ou un numéro invalide', () => {
+    expect(nettoyerSaisiePlace({ prenom: ' ', nom: 'N', phone: '+24177123456' }).ok).toBe(false)
+    expect(nettoyerSaisiePlace({ prenom: 'x'.repeat(61), nom: 'N', phone: '+24177123456' }).ok).toBe(false)
+    expect(nettoyerSaisiePlace({ prenom: 'A', nom: 'N', phone: '12' }).ok).toBe(false)
+  })
+  it('ne fait confiance à aucun type', () => {
+    expect(nettoyerSaisiePlace(null).ok).toBe(false)
+    expect(nettoyerSaisiePlace({ prenom: 1, nom: {}, phone: [] }).ok).toBe(false)
+  })
+})
 
 const beneficiaire = (over: Record<string, unknown> = {}) => ({
   prenom: 'Awa',
