@@ -11,6 +11,8 @@ import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
 import { dateEvenement } from '@/lib/events/rules'
+// WHY: envoi.ts n'importe jamais ce fichier — pas de cycle.
+import { envoyerCadeau, lireCible } from '@/lib/cadeaux/envoi'
 import {
   COLONNES_LIGNE,
   lancerLigne,
@@ -22,9 +24,10 @@ import {
   type ReconcileReport,
 } from './flux'
 
-export type CibleType = 'formation_enrollment' | 'presentiel_reservation'
+export type CibleType = 'formation_enrollment' | 'presentiel_reservation' | 'cadeau'
 
-const TABLES: Record<CibleType, string> = {
+// WHY: un cadeau n'a pas de table d'inscription — son montant vient de `cadeaux`.
+const TABLES: Record<Exclude<CibleType, 'cadeau'>, string> = {
   formation_enrollment: 'formation_enrollments',
   presentiel_reservation: 'presentiel_reservations',
 }
@@ -48,6 +51,8 @@ async function formationDe(admin: Admin, ligne: CibleLigne) {
 
 /** Message WhatsApp de confirmation, identique à celui d'une validation par l'équipe. */
 async function notifier(admin: Admin, ligne: CibleLigne): Promise<void> {
+  // WHY: les messages d'un cadeau partent de `envoyerCadeau`, jamais d'ici.
+  if (ligne.cible_type === 'cadeau') return
   try {
     if (ligne.cible_type === 'formation_enrollment') {
       const { phone, formation } = await formationDe(admin, ligne)
@@ -96,6 +101,10 @@ export const depotInscriptions: Depot<CibleLigne> = {
   rpc: 'confirmer_paiement_mobile_money',
   journal: 'paiement',
   async montantAttendu(admin, ligne) {
+    if (ligne.cible_type === 'cadeau') {
+      const { data } = await admin.from('cadeaux').select('montant').eq('id', ligne.cible_id).maybeSingle()
+      return typeof data?.montant === 'number' ? data.montant : null
+    }
     const { data } = await admin
       .from(TABLES[ligne.cible_type])
       .select('payment_amount_fcfa')
@@ -103,8 +112,33 @@ export const depotInscriptions: Depot<CibleLigne> = {
       .maybeSingle()
     return typeof data?.payment_amount_fcfa === 'number' ? data.payment_amount_fcfa : null
   },
-  apresConfirmation: notifier,
+  async apresConfirmation(admin, ligne) {
+    if (ligne.cible_type === 'cadeau') {
+      await envoyerCadeau(admin, ligne.cible_id)
+      return
+    }
+    await notifier(admin, ligne)
+  },
+  async apresEchec(admin, ligne) {
+    // WHY: un cadeau dont le paiement n'aboutit pas est annulé et rend ses
+    // places ; l'acheteur recommence une commande. La fonction SQL ne fait
+    // rien si le cadeau est déjà payé ou annulé.
+    if (ligne.cible_type !== 'cadeau') return
+    const { error } = await admin.rpc('annuler_cadeau', { p_cadeau_id: ligne.cible_id })
+    if (error) console.error(`[cadeaux] annulation impossible: ${error.code ?? ''}`)
+  },
   async retour(admin, ligne) {
+    if (ligne.cible_type === 'cadeau') {
+      const { data } = await admin
+        .from('cadeaux')
+        .select('cible_type, formation_id, session_id')
+        .eq('id', ligne.cible_id)
+        .maybeSingle()
+      const cible = data
+        ? await lireCible(admin, data as { cible_type: 'formation' | 'evenement'; formation_id: string | null; session_id: string | null })
+        : null
+      return cible?.chemin ?? '/formations'
+    }
     if (ligne.cible_type === 'presentiel_reservation') return '/formations/presentiel'
     const { formation } = await formationDe(admin, ligne)
     return formation ? `/formations/en-ligne/${formation.slug}` : '/formations'
