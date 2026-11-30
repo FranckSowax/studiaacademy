@@ -24,6 +24,7 @@ const BOUTON =
 export function VerificationPaiement({ reference }: { reference: string | null }) {
   const [phase, setPhase] = useState<Phase>(reference ? 'verification' : 'introuvable')
   const [retour, setRetour] = useState('/formations')
+  const [cadeau, setCadeau] = useState(false)
 
   useEffect(() => {
     if (!reference) return
@@ -40,9 +41,10 @@ export function VerificationPaiement({ reference }: { reference: string | null }
         const response = await fetch(`/api/paiements/${encodeURIComponent(reference)}`, { cache: 'no-store' })
         if (annule) return
         if (response.status === 404) return setPhase('introuvable')
-        const data = (await response.json().catch(() => null)) as { status?: string; retour?: string } | null
+        const data = (await response.json().catch(() => null)) as { status?: string; retour?: string; cadeau?: boolean } | null
         if (annule) return
         if (typeof data?.retour === 'string' && data.retour.startsWith('/')) setRetour(data.retour)
+        if (data?.cadeau === true) setCadeau(true)
         if (data?.status === 'success' || data?.status === 'failed' || data?.status === 'a_verifier') {
           return setPhase(data.status)
         }
@@ -64,9 +66,13 @@ export function VerificationPaiement({ reference }: { reference: string | null }
       <div role="status" className={`${CARTE} border-green-200`}>
         <CheckCircle className="mx-auto mb-3 h-8 w-8 text-green-600" />
         <p className="text-base font-semibold text-green-800">Paiement confirmé</p>
-        <p className="mt-1 text-sm text-gray-600">Merci ! Votre inscription est validée.</p>
+        <p className="mt-1 text-sm text-gray-600">
+          {cadeau
+            ? 'Merci ! Vos cadeaux sont en route : chaque bénéficiaire reçoit son lien par e-mail et WhatsApp.'
+            : 'Merci ! Votre inscription est validée.'}
+        </p>
         <Link href={retour} className={BOUTON}>
-          Continuer
+          {cadeau ? 'Retour à la formation' : 'Continuer'}
         </Link>
       </div>
     )

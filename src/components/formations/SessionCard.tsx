@@ -8,6 +8,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { OffrirFormation } from '@/components/cadeaux/OffrirFormation'
 import { cn, formatNumber } from '@/lib/utils'
 import {
   PAYMENT_LABELS, PROOF_ACCEPT, PROOF_MAX_BYTES, type PaymentMethod,
@@ -180,6 +181,18 @@ export function SessionCard({
           </div>
         </div>
       </div>
+
+      {/* Offrir une place : sur la carte elle-même, hors de la fenêtre d'inscription, pleine largeur sur mobile */}
+      {payant && !full && paiementIntegre && (
+        <div className="border-t border-[#f0ebe3] px-5 py-3">
+          <OffrirFormation
+            cible={{ type: 'evenement', id: session.id }}
+            titre={session.titre}
+            prixFcfa={session.prix_fcfa}
+            className="w-full max-w-xl"
+          />
+        </div>
+      )}
 
       {done && (
         <p role="status" className="border-t border-[#f0ebe3] bg-green-50 px-5 py-3 text-sm text-green-800">

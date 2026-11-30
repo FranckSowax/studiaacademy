@@ -28,6 +28,8 @@ export interface SuiviPaiement {
   status: StatutPublic
   /** Page du site où poursuivre (fiche de la formation, événements, dossier). */
   retour: string
+  /** Vrai si le paiement est celui d'un cadeau : la page de retour ne parle pas d'inscription. */
+  cadeau: boolean
 }
 
 /**
@@ -56,7 +58,9 @@ export async function suivrePaiement(reference: string): Promise<SuiviPaiement |
       journalPortail(depot.journal, 'lecture de statut', error)
     }
   }
-  return { status, retour: await depot.retour(admin, ligne) }
+  // WHY: seule la ligne du registre des inscriptions porte `cible_type` ; le dépôt Formations IA n'en a pas.
+  const cadeau = 'cible_type' in ligne && ligne.cible_type === 'cadeau'
+  return { status, retour: await depot.retour(admin, ligne), cadeau }
 }
 
 export type OuverturePaiement =
