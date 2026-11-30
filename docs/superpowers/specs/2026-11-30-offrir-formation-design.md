@@ -103,6 +103,37 @@ Tous partent après la confirmation du paiement, jamais avant.
   enregistré, et l'admin peut renvoyer.
 - Le mot personnel est inséré comme texte, jamais comme mise en forme.
 
+## Bilan envoyé à l'acheteur
+
+Demande ajoutée par le propriétaire : celui qui offre reçoit par e-mail un
+bilan de la progression et de l'activité de ses bénéficiaires.
+
+- **Rythme** : un e-mail par semaine tant qu'un bénéficiaire est en cours,
+  puis un dernier quand tous ceux qui ont activé leur cadeau ont terminé.
+- **Pas d'e-mail pour rien** : une semaine sans aucun fait nouveau
+  (activation, leçon terminée, quiz passé, formation terminée) ne produit pas
+  d'envoi.
+- **Un seul e-mail par cadeau**, qui récapitule tous ses bénéficiaires.
+- **Contenu, par bénéficiaire** :
+  - cadeau pas encore activé, ou activé le … ;
+  - formation en ligne : leçons terminées sur le total et pourcentage, leçons
+    terminées depuis le dernier bilan, date de la dernière activité, dernier
+    score de quiz s'il y en a un, « Formation terminée le … » le cas échéant ;
+  - événement : place confirmée ou non.
+- **Arrêt** : après le bilan final, ou six mois après le paiement. Un cadeau
+  annulé ou remboursé n'en reçoit plus.
+- **Sans adresse e-mail de l'acheteur**, aucun bilan n'est envoyé : le
+  formulaire le précise à côté du champ, qui reste facultatif.
+- **Déclencheur** : la tâche planifiée nocturne déjà en place. Le bilan part
+  donc au plus tôt sept jours après le paiement, puis tous les sept jours.
+
+**Le bénéficiaire en est informé.** La page de son cadeau indique, avant
+l'activation : « {acheteur} recevra chaque semaine un bilan de votre
+progression dans cette formation. » Le bilan ne contient que ce qui est listé
+ci-dessus : ni ses réponses, ni ses documents, ni ses autres formations.
+
+Deux colonnes sur `cadeaux` : `dernier_bilan_le` et `bilans_clos`.
+
 ## Paiement
 
 Le paiement d'un cadeau est une ligne du registre `paiements_mobile_money`,
