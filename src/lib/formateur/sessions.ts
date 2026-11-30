@@ -11,6 +11,7 @@ import type { ActiviteLive, DonneesSessionLive, IndicateursLive } from '@/lib/st
 import { TABLE_ABSENTE } from '@/lib/studia-live/suivi'
 import type { FicheDuFormateur } from './acces'
 import {
+  echapperMotifIlike,
   estAnimeePar,
   participantsPublics,
   regrouperParticipants,
@@ -62,6 +63,7 @@ export async function lireSessionsAVenir(fiche: FicheDuFormateur, aujourdhui: st
   }))
 }
 
+/** Ligne de la liste : ni détail ni réponses, seulement l'adresse de l'animateur. */
 interface LigneSuiviFormateur {
   live_session_id: string
   code: string
@@ -69,10 +71,18 @@ interface LigneSuiviFormateur {
   formation_label: string | null
   date_formation: string | null
   resume: Record<string, unknown> | null
-  donnees: DonneesSessionLive | null
+  animateur: string | null
 }
 
-const COLONNES = 'live_session_id, code, titre, formation_label, date_formation, resume, donnees'
+type ParticipantLive = NonNullable<DonneesSessionLive['participants']>[number]
+
+interface LigneAvecParticipants extends LigneSuiviFormateur {
+  participants: ParticipantLive[] | null
+}
+
+const COLONNES_LISTE = 'live_session_id, code, titre, formation_label, date_formation, resume, animateur:donnees->formateur->>email'
+const COLONNES_PARTICIPANTS = `${COLONNES_LISTE}, participants:donnees->participants`
+const COLONNES_DETAIL = 'live_session_id, code, titre, formation_label, date_formation, resume, supprimee_live_le, donnees'
 
 /**
  * Lignes de suivi des sessions que ce formateur a animées. `indisponible`
@@ -81,13 +91,20 @@ const COLONNES = 'live_session_id, code, titre, formation_label, date_formation,
  * WHY: le filtre porte sur l'animateur enregistré par Studia Live
  * (donnees.formateur.email), puis il est revérifié ici sans tenir compte de
  * la casse — la base peut contenir une adresse saisie avec des majuscules.
+ * On ne lit pas tout le jsonb `donnees` (réponses de chaque participant,
+ * jusqu'à 300 sessions) : seulement l'adresse, et les participants quand
+ * la page en a besoin.
  */
-async function lireLignes(fiche: FicheDuFormateur): Promise<{ lignes: LigneSuiviFormateur[]; indisponible: boolean }> {
+async function lireLignes<T extends LigneSuiviFormateur>(
+  fiche: FicheDuFormateur,
+  colonnes: string,
+): Promise<{ lignes: T[]; indisponible: boolean }> {
   if (!fiche.email) return { lignes: [], indisponible: false }
   const { data, error } = await createAdminClient()
     .from('live_sessions_suivi')
-    .select(COLONNES)
-    .ilike('donnees->formateur->>email', fiche.email.replace(/[%_\\]/g, '\\$&'))
+    // Le client ne type pas les alias de chemin JSON : cast local.
+    .select(colonnes as '*')
+    .ilike('donnees->formateur->>email', echapperMotifIlike(fiche.email))
     .is('supprimee_live_le', null)
     .order('date_formation', { ascending: false, nullsFirst: false })
     .limit(MAX_ANIMEES)
@@ -95,12 +112,12 @@ async function lireLignes(fiche: FicheDuFormateur): Promise<{ lignes: LigneSuivi
     if (!TABLE_ABSENTE.has(error.code ?? '')) console.error(`[formateur] lecture du suivi impossible: ${error.code ?? ''}`)
     return { lignes: [], indisponible: true }
   }
-  const lignes = ((data ?? []) as unknown as LigneSuiviFormateur[]).filter((l) => estAnimeePar(l.donnees?.formateur?.email, fiche.email))
+  const lignes = ((data ?? []) as unknown as T[]).filter((l) => estAnimeePar(l.animateur, fiche.email))
   return { lignes, indisponible: false }
 }
 
-const versBruts = (donnees: DonneesSessionLive | null): ParticipantBrut[] =>
-  (donnees?.participants ?? []).map((p) => ({
+const versBruts = (participants: ParticipantLive[] | null | undefined): ParticipantBrut[] =>
+  (participants ?? []).map((p) => ({
     prenom: p.prenom,
     email: p.email,
     reussite: p.reussite_pct,
@@ -115,16 +132,16 @@ const versBruts = (donnees: DonneesSessionLive | null): ParticipantBrut[] =>
  * const { sessions, indisponible } = await lireSessionsAnimees(acces.fiche)
  */
 export async function lireSessionsAnimees(fiche: FicheDuFormateur): Promise<{ sessions: SessionAnimee[]; indisponible: boolean }> {
-  const { lignes, indisponible } = await lireLignes(fiche)
+  const { lignes, indisponible } = await lireLignes<LigneSuiviFormateur>(fiche, COLONNES_LISTE)
   return { sessions: lignes.map(versSessionAnimee), indisponible }
 }
 
 /** Personnes formées au fil de ses sessions. Aucune adresse e-mail dans le résultat. */
 export async function lireParticipants(fiche: FicheDuFormateur): Promise<{ participants: ParticipantFormateur[]; indisponible: boolean }> {
-  const { lignes, indisponible } = await lireLignes(fiche)
+  const { lignes, indisponible } = await lireLignes<LigneAvecParticipants>(fiche, COLONNES_PARTICIPANTS)
   return {
     participants: regrouperParticipants(
-      lignes.map((l) => ({ titre: l.titre, date: l.date_formation, participants: versBruts(l.donnees) })),
+      lignes.map((l) => ({ titre: l.titre, date: l.date_formation, participants: versBruts(l.participants) })),
     ),
     indisponible,
   }
@@ -144,9 +161,12 @@ export interface ResultatsSession {
  */
 export async function lireResultatsSession(fiche: FicheDuFormateur, sessionId: string): Promise<ResultatsSession | null> {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionId)) return null
-  const { data } = await createAdminClient().from('live_sessions_suivi').select(COLONNES).eq('live_session_id', sessionId).maybeSingle()
-  const ligne = data as unknown as LigneSuiviFormateur | null
-  if (!ligne || !estAnimeePar(ligne.donnees?.formateur?.email, fiche.email)) return null
+  const { data } = await createAdminClient().from('live_sessions_suivi').select(COLONNES_DETAIL).eq('live_session_id', sessionId).maybeSingle()
+  const ligne = data as unknown as
+    | (Omit<LigneSuiviFormateur, 'animateur'> & { supprimee_live_le: string | null; donnees: DonneesSessionLive | null })
+    | null
+  // Une session supprimée dans Studia Live n'est plus visible, comme dans les listes.
+  if (!ligne || ligne.supprimee_live_le || !estAnimeePar(ligne.donnees?.formateur?.email, fiche.email)) return null
   return {
     session: versSessionAnimee(ligne),
     indicateurs: ligne.donnees?.indicateurs ?? null,
@@ -158,6 +178,6 @@ export async function lireResultatsSession(fiche: FicheDuFormateur, sessionId: s
       taux_bonne_reponse: a.taux_bonne_reponse,
       nb_reponses: a.nb_reponses,
     })),
-    participants: participantsPublics(versBruts(ligne.donnees)),
+    participants: participantsPublics(versBruts(ligne.donnees?.participants)),
   }
 }

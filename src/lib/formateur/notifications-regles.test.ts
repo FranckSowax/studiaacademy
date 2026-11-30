@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { demainDe, notificationAttribuee, notificationRappel, notificationResultats, notificationRetiree } from './notifications-regles'
+import { demainDe, destinatairesAttribution, notificationAttribuee, notificationRappel, notificationResultats, notificationRetiree } from './notifications-regles'
 
 const S = '11111111-1111-4111-8111-111111111111'
 
@@ -26,6 +26,18 @@ describe('contenu des notifications', () => {
     expect(resultats.link).toBe(`/professeur/sessions/${S}`)
     expect(rappel.title).toBe('Rappel : session demain')
     expect(resultats.type).toBe('success')
+  })
+})
+
+describe('destinataires après une attribution', () => {
+  it('nouvel animateur seul quand il n’y en avait pas', () => {
+    expect(destinatairesAttribution(null, 'c2')).toEqual({ nouveau: true, ancien: null })
+  })
+  it('prévient aussi l’ancien quand il change', () => {
+    expect(destinatairesAttribution('c1', 'c2')).toEqual({ nouveau: true, ancien: 'c1' })
+  })
+  it('même formateur : aucune notification', () => {
+    expect(destinatairesAttribution('c2', 'c2')).toEqual({ nouveau: false, ancien: null })
   })
 })
 

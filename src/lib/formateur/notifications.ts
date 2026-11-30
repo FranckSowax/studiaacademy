@@ -7,7 +7,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { TABLE_ABSENTE } from '@/lib/studia-live/suivi'
-import { estAnimeePar } from './sessions-regles'
+import { echapperMotifIlike, estAnimeePar } from './sessions-regles'
 import { aujourdhuiLibreville } from './sessions'
 import {
   demainDe,
@@ -26,9 +26,29 @@ const RESULTATS_JOURS = 14
  * WHY: une notification appartient à un utilisateur ; une fiche sans compte
  * n'en reçoit pas (l'e-mail d'attribution lui parvient toujours).
  */
-async function compteDe(admin: Admin, collaboratorId: string): Promise<string | null> {
-  const { data } = await admin.from('collaborators').select('user_id').eq('id', collaboratorId).maybeSingle()
-  return (data?.user_id as string | null) ?? null
+async function compteDe(admin: Admin, collaboratorId: string, memo?: Map<string, string | null>): Promise<string | null> {
+  if (memo?.has(collaboratorId)) return memo.get(collaboratorId) ?? null
+  const { data } = await admin.from('collaborators').select('user_id, email').eq('id', collaboratorId).maybeSingle()
+  const userId = data ? await compteDeFiche(admin, data) : null
+  memo?.set(collaboratorId, userId)
+  return userId
+}
+
+/**
+ * Compte d'une fiche collaborateur : le compte lié, sinon le profil dont
+ * l'adresse est celle de la fiche.
+ * WHY: `collaborators.user_id` n'est posé que par la connexion par code
+ * équipe ; un formateur qui se connecte normalement est relié à sa fiche par
+ * son e-mail (comme `lireAccesFormateur`) et n'aurait jamais de notification.
+ * Plusieurs profils pour la même adresse : ambigu, on ne notifie personne.
+ */
+async function compteDeFiche(admin: Admin, fiche: { user_id?: unknown; email?: unknown }): Promise<string | null> {
+  if (typeof fiche.user_id === 'string' && fiche.user_id) return fiche.user_id
+  const email = typeof fiche.email === 'string' ? fiche.email.trim().toLowerCase() : ''
+  if (!email) return null
+  const { data } = await admin.from('profiles').select('id, email').ilike('email', echapperMotifIlike(email)).limit(5)
+  const exacts = (data ?? []).filter((p) => typeof p.email === 'string' && p.email.trim().toLowerCase() === email)
+  return exacts.length === 1 ? (exacts[0].id as string) : null
 }
 
 /**
@@ -85,6 +105,8 @@ export interface BilanNotifications {
 export async function notifierFormateurs(admin: Admin, maintenant: Date = new Date()): Promise<BilanNotifications> {
   const bilan: BilanNotifications = { rappels: 0, resultats: 0 }
   const aujourdhui = aujourdhuiLibreville(maintenant)
+  // Un compte est résolu une seule fois par collaborateur et par exécution.
+  const comptes = new Map<string, string | null>()
 
   // 1. Rappels : sessions attribuées dont la date est demain, pas encore clôturées.
   const { data: demain } = await admin
@@ -93,7 +115,7 @@ export async function notifierFormateurs(admin: Admin, maintenant: Date = new Da
     .eq('date_formation', demainDe(aujourdhui))
     .neq('statut_live', 'cloturee')
   for (const a of demain ?? []) {
-    const userId = await compteDe(admin, a.collaborator_id as string)
+    const userId = await compteDe(admin, a.collaborator_id as string, comptes)
     if (!userId) continue
     const contenu = notificationRappel({
       id: a.live_session_id as string,
@@ -108,8 +130,10 @@ export async function notifierFormateurs(admin: Admin, maintenant: Date = new Da
   const depuis = new Date(maintenant.getTime() - RESULTATS_JOURS * 24 * 3600 * 1000).toISOString().slice(0, 10)
   const suivi = await admin
     .from('live_sessions_suivi')
-    .select('live_session_id, code, titre, date_formation, donnees')
+    // Le client ne type pas l'alias de chemin JSON : cast local. Seule l'adresse de l'animateur est lue, pas tout `donnees`.
+    .select('live_session_id, code, titre, date_formation, animateur:donnees->formateur->>email' as '*')
     .gte('date_formation', depuis)
+    .is('supprimee_live_le', null)
     .not('donnees', 'is', null)
   if (suivi.error) {
     if (!TABLE_ABSENTE.has(suivi.error.code ?? '')) console.error(`[notifications] lecture du suivi impossible: ${suivi.error.code ?? ''}`)
@@ -117,21 +141,27 @@ export async function notifierFormateurs(admin: Admin, maintenant: Date = new Da
   }
   const { data: formateurs } = await admin
     .from('collaborators')
-    .select('user_id, email')
+    .select('id, user_id, email')
     .eq('role', 'formateur')
     .eq('is_active', true)
-    .not('user_id', 'is', null)
-  for (const s of suivi.data ?? []) {
-    const animateur = (s.donnees as { formateur?: { email?: string | null } | null } | null)?.formateur?.email
-    const formateur = (formateurs ?? []).find((f) => estAnimeePar(animateur, (f.email as string | null) ?? null))
-    if (!formateur?.user_id) continue
+  for (const ligne of suivi.data ?? []) {
+    const s = ligne as unknown as { live_session_id: string; code: string; titre: string; date_formation: string | null; animateur: string | null }
+    const formateur = (formateurs ?? []).find((f) => estAnimeePar(s.animateur, (f.email as string | null) ?? null))
+    if (!formateur) continue
+    // WHY: le compte se résout par fiche (compte lié ou e-mail), pas seulement par `user_id`.
+    let userId = comptes.get(formateur.id as string)
+    if (userId === undefined) {
+      userId = await compteDeFiche(admin, formateur)
+      comptes.set(formateur.id as string, userId)
+    }
+    if (!userId) continue
     const contenu = notificationResultats({
-      id: s.live_session_id as string,
-      titre: s.titre as string,
-      date: s.date_formation as string | null,
-      code: s.code as string,
+      id: s.live_session_id,
+      titre: s.titre,
+      date: s.date_formation,
+      code: s.code,
     })
-    if (await creerNotification(admin, formateur.user_id as string, contenu, { unique: true })) bilan.resultats += 1
+    if (await creerNotification(admin, userId, contenu, { unique: true })) bilan.resultats += 1
   }
   return bilan
 }

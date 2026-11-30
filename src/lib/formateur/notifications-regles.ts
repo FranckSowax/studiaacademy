@@ -44,6 +44,21 @@ export function notificationResultats(s: SessionNotifiee): ContenuNotification {
 }
 
 /**
+ * Qui prévenir après une attribution locale. Réattribuer à la même personne
+ * ne notifie personne.
+ *
+ * @example
+ * destinatairesAttribution('c1', 'c2') // { nouveau: true, ancien: 'c1' }
+ */
+export function destinatairesAttribution(
+  ancien: string | null,
+  nouveau: string,
+): { nouveau: boolean; ancien: string | null } {
+  if (ancien === nouveau) return { nouveau: false, ancien: null }
+  return { nouveau: true, ancien }
+}
+
+/**
  * Lendemain d'une date AAAA-MM-JJ.
  *
  * @example

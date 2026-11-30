@@ -43,19 +43,16 @@ export async function activateTeacherMode(formData: {
   const { data: existant } = await supabase.from('teacher_profiles').select('user_id').eq('user_id', user.id).maybeSingle()
   if (!existant) return { success: false, error: 'L’espace professeur est réservé aux formateurs de Studia Academy.' }
 
-  // Créer le profil professeur
+  // Mettre à jour le profil professeur (la RLS n'autorise plus l'insertion)
   const { data: teacherProfile, error: tpError } = await supabase
     .from('teacher_profiles')
-    .upsert(
-      {
-        user_id: user.id,
-        matiere: formData.matiere,
-        niveau_enseignement: formData.niveau_enseignement,
-        etablissement: formData.etablissement,
-        ville: formData.ville || 'Libreville',
-      },
-      { onConflict: 'user_id' }
-    )
+    .update({
+      matiere: formData.matiere,
+      niveau_enseignement: formData.niveau_enseignement,
+      etablissement: formData.etablissement,
+      ville: formData.ville || 'Libreville',
+    })
+    .eq('user_id', user.id)
     .select()
     .single()
 

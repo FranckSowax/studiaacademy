@@ -12,7 +12,7 @@ import { requireAdmin } from '@/lib/auth/require-admin'
 import { isEmailConfigured, sendEmail } from '@/lib/email/send'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notifierCollaborateur } from '@/lib/formateur/notifications'
-import { notificationAttribuee, notificationRetiree } from '@/lib/formateur/notifications-regles'
+import { destinatairesAttribution, notificationAttribuee, notificationRetiree } from '@/lib/formateur/notifications-regles'
 import { attribuerSessionLive, listerToutesSessionsLive } from './attribution-api'
 import { motifNonAttribuable, peutAttribuer, prenomDe } from './attribution-regles'
 import { enregistrerAttribution, lireFormateurs } from './attributions'
@@ -73,10 +73,9 @@ export async function attribuerSession(
   } else {
     // Notifications internes : seulement si l'enregistrement local a réussi, et sans jamais faire échouer l'action.
     const notifiee = { id: session.id, titre: session.titre, date: session.date_formation, code: session.code }
-    await notifierCollaborateur(admin, collaboratorId, notificationAttribuee(notifiee))
-    if (ancienCollaborateur && ancienCollaborateur !== collaboratorId) {
-      await notifierCollaborateur(admin, ancienCollaborateur, notificationRetiree(notifiee))
-    }
+    const aPrevenir = destinatairesAttribution(ancienCollaborateur, collaboratorId)
+    if (aPrevenir.nouveau) await notifierCollaborateur(admin, collaboratorId, notificationAttribuee(notifiee))
+    if (aPrevenir.ancien) await notifierCollaborateur(admin, aPrevenir.ancien, notificationRetiree(notifiee))
   }
 
   // E-mails : au nouveau formateur, et à l'ancien s'il était connu et différent.

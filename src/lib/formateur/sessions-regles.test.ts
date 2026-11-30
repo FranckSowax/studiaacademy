@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   calculerIndicateurs,
+  echapperMotifIlike,
   estAnimeePar,
   moyennePonderee,
   participantsPublics,
@@ -133,5 +134,12 @@ describe('participants', () => {
       { prenom: 'Paul', reussite: 40, participation: 50, rang: 3 },
     ])
     expect(JSON.stringify(p)).not.toMatch(/@|email/)
+  })
+})
+
+describe('echapperMotifIlike', () => {
+  it('neutralise %, _ et \\ pour une égalité insensible à la casse', () => {
+    expect(echapperMotifIlike('a_b%c\\d@x.test')).toBe('a\\_b\\%c\\\\d@x.test')
+    expect(echapperMotifIlike('awa@exemple.test')).toBe('awa@exemple.test')
   })
 })

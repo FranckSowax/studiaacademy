@@ -18,6 +18,17 @@ export function estAnimeePar(emailAnimateur: unknown, emailFormateur: string | n
   return a !== '' && a === adresse(emailFormateur)
 }
 
+/**
+ * Échappe `%`, `_` et `\` d'une valeur destinée à un `ilike`, pour que la
+ * comparaison soit une égalité insensible à la casse.
+ *
+ * @example
+ * echapperMotifIlike('a_b@x.test') // 'a\\_b@x.test'
+ */
+export function echapperMotifIlike(valeur: string): string {
+  return valeur.replace(/[%_\\]/g, '\\$&')
+}
+
 export interface SessionAnimee {
   id: string
   code: string

@@ -63,6 +63,7 @@ function fauxClientService() {
         select: () => requete,
         eq: () => requete,
         in: () => requete,
+        is: () => requete,
         not: () => requete,
         neq: () => requete,
         gte: () => requete,

@@ -24,7 +24,13 @@ export async function POST(request: NextRequest) {
   const r = await synchroniserSessionsLive(admin)
   // WHY: les rappels de la veille ne dépendent pas de Studia Live — ils partent
   // même si la synchronisation a échoué.
-  const notifications = await notifierFormateurs(admin)
+  // Les notifications ne doivent jamais faire échouer la tâche nocturne.
+  let notifications: Awaited<ReturnType<typeof notifierFormateurs>> | null = null
+  try {
+    notifications = await notifierFormateurs(admin)
+  } catch {
+    console.error('[studia-live] notifications formateurs impossibles')
+  }
   return r.ok
     ? NextResponse.json({ ...r.bilan, notifications })
     : NextResponse.json({ error: r.message, notifications }, { status: 502 })

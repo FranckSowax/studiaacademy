@@ -13,7 +13,7 @@ export function TuilesIndicateurs({ indicateurs }: { indicateurs: IndicateursFor
   const tuiles = [
     { libelle: 'Sessions à venir', valeur: entier(indicateurs.aVenir), detail: 'qui vous sont attribuées', icone: CalendarDays, couleur: '#e97e42', href: '/professeur/sessions' },
     { libelle: 'Sessions animées', valeur: entier(indicateurs.animees), detail: 'clôturées', icone: CheckCircle, couleur: '#16a34a', href: '/professeur/sessions' },
-    { libelle: 'Participants formés', valeur: entier(indicateurs.participants), detail: 'sur vos sessions', icone: Users, couleur: '#2563eb', href: '/professeur/participants' },
+    { libelle: 'Participations', valeur: entier(indicateurs.participants), detail: 'sur vos sessions clôturées', icone: Users, couleur: '#2563eb', href: '/professeur/participants' },
     { libelle: 'Satisfaction', valeur: noteSur(indicateurs.satisfaction, 5), detail: 'moyenne des participants', icone: Smile, couleur: '#db2777', href: '/professeur/sessions' },
     { libelle: 'Réussite', valeur: pct(indicateurs.reussite), detail: 'moyenne aux activités', icone: Target, couleur: '#7c3aed', href: '/professeur/sessions' },
     { libelle: 'Participation', valeur: pct(indicateurs.participation), detail: 'moyenne aux activités', icone: Zap, couleur: '#ca8a04', href: '/professeur/sessions' },
