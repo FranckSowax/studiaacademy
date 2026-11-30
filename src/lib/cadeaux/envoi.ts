@@ -81,13 +81,20 @@ export async function envoyerLien(admin: Admin, cadeau: CadeauComplet, cible: Ci
   const { jeton, empreinte } = nouveauJeton()
   // WHY: l'empreinte est écrite AVANT l'envoi — un message parti avec un lien
   // que la base ne connaît pas serait un cadeau perdu.
-  const { error } = await admin
+  const { data: modifiees, error } = await admin
     .from('cadeaux_beneficiaires')
     .update({ jeton_hash: empreinte })
     .eq('id', b.id)
     .in('statut', ['en_attente', 'envoye'])
+    .select('id')
   if (error) {
     console.error(`[cadeaux] jeton non enregistré: ${error.code ?? ''}`)
+    return false
+  }
+  // WHY: aucune ligne modifiée = bénéficiaire activé ou annulé entre-temps ; un
+  // message avec un lien que la base ne connaît pas ne doit pas partir.
+  if (!modifiees || modifiees.length === 0) {
+    console.error('[cadeaux] jeton non enregistré: bénéficiaire non modifiable')
     return false
   }
   const contenu = messageBeneficiaire({
