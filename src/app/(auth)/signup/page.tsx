@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { Suspense, useState } from 'react'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { avecRetour, cookieRetour, lireRetour, PARAM_RETOUR } from '@/lib/auth/retour'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,8 +12,22 @@ import { toast } from 'sonner'
 import Link from 'next/link'
 import { Eye, EyeOff, Loader2, CheckCircle, Sparkles, GraduationCap, Building2 } from 'lucide-react'
 
+/**
+ * Page d'inscription. « ?redirect=<chemin du site> » ramène la personne à la
+ * page d'où elle vient une fois son compte créé.
+ */
 export default function SignupPage() {
+  // WHY: useSearchParams impose une frontière Suspense au rendu statique.
+  return (
+    <Suspense fallback={null}>
+      <FormulaireInscription />
+    </Suspense>
+  )
+}
+
+function FormulaireInscription() {
   const router = useRouter()
+  const retour = lireRetour(useSearchParams().get(PARAM_RETOUR))
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -28,6 +43,8 @@ export default function SignupPage() {
     setIsLoading(true)
 
     try {
+      // Gardé pour le lien de confirmation reçu par e-mail (même navigateur).
+      document.cookie = cookieRetour(retour)
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
@@ -48,7 +65,7 @@ export default function SignupPage() {
       // Si la session est immédiate (confirmation e-mail désactivée), on route
       // directement vers l'espace adapté.
       if (data.session) {
-        const dest = accountType === 'pro' ? '/pro' : '/dashboard'
+        const dest = retour ?? (accountType === 'pro' ? '/pro' : '/dashboard')
         toast.success('Compte créé !')
         router.push(dest)
         router.refresh()
@@ -68,6 +85,7 @@ export default function SignupPage() {
   const handleGoogleSignup = async () => {
     setIsLoading(true)
     try {
+      document.cookie = cookieRetour(retour)
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -104,7 +122,7 @@ export default function SignupPage() {
               <div className="space-y-3">
                 <Button
                   className="w-full bg-gradient-to-r from-[#e97e42] to-[#d56a2e] hover:from-[#d56a2e] hover:to-[#c45a20] text-white shadow-lg shadow-[#e97e42]/30"
-                  onClick={() => router.push('/login')}
+                  onClick={() => router.push(avecRetour('/login', retour))}
                 >
                   Aller à la connexion
                 </Button>
@@ -266,7 +284,7 @@ export default function SignupPage() {
 
           <div className="mt-6 text-center text-sm text-gray-600">
             Déjà un compte?{' '}
-            <Link href="/login" className="text-[#e97e42] hover:text-[#d56a2e] font-medium">
+            <Link href={avecRetour('/login', retour)} className="text-[#e97e42] hover:text-[#d56a2e] font-medium">
               Se connecter
             </Link>
           </div>

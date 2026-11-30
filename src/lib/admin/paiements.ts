@@ -8,6 +8,7 @@
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import type { MobileMoneyMethod, PaymentStatus } from '@/lib/ebilling/rules'
+import { lireCible, type CadeauComplet } from '@/lib/cadeaux/envoi'
 import { statutAffiche, trierPaiements, type LignePaiementAdmin, type OriginePaiement } from './paiements-regles'
 
 const COLONNES =
@@ -29,7 +30,7 @@ interface LigneBrute {
   reponse_psp: Record<string, unknown> | null
   date_confirmation: string | null
   created_at: string
-  cible_type?: 'formation_enrollment' | 'presentiel_reservation'
+  cible_type?: 'formation_enrollment' | 'presentiel_reservation' | 'cadeau'
   cible_id?: string
   inscription_id?: string
 }
@@ -103,6 +104,36 @@ async function ciblesEvenements(admin: Admin, ids: string[]): Promise<Map<string
   return cibles
 }
 
+/**
+ * Cadeaux payés : l'acheteur est la personne, l'objet dit ce qui est offert.
+ * WHY: le titre est lu une fois par cible (formation ou événement), pas une
+ * fois par cadeau.
+ */
+async function ciblesCadeaux(admin: Admin, ids: string[]): Promise<Map<string, Cible>> {
+  const cibles = new Map<string, Cible>()
+  if (ids.length === 0) return cibles
+  const { data } = await admin
+    .from('cadeaux')
+    .select('id, acheteur_nom, acheteur_phone, cible_type, formation_id, session_id, nb_beneficiaires')
+    .in('id', ids)
+  const titres = new Map<string, string>()
+  for (const r of data ?? []) {
+    const cadeau = r as unknown as Pick<CadeauComplet, 'id' | 'acheteur_nom' | 'acheteur_phone' | 'cible_type' | 'formation_id' | 'session_id' | 'nb_beneficiaires'>
+    const cleCible = `${cadeau.cible_type}:${cadeau.formation_id ?? cadeau.session_id}`
+    if (!titres.has(cleCible)) titres.set(cleCible, (await lireCible(admin, cadeau))?.titre ?? 'Formation supprimée')
+    const nb = cadeau.nb_beneficiaires
+    cibles.set(cadeau.id, {
+      personne: cadeau.acheteur_nom,
+      email: null,
+      // Un cadeau se paie sans compte Studia Academy.
+      userId: null,
+      telephone: cadeau.acheteur_phone,
+      objet: `« ${titres.get(cleCible)} » offert à ${nb} personne${nb > 1 ? 's' : ''}`,
+    })
+  }
+  return cibles
+}
+
 async function ciblesFia(admin: Admin, ids: string[]): Promise<Map<string, Cible>> {
   const cibles = new Map<string, Cible>()
   if (ids.length === 0) return cibles
@@ -128,7 +159,14 @@ function versLigne(origine: OriginePaiement, brute: LigneBrute, cible: Cible): L
   return {
     origine,
     id: brute.id,
-    type: origine === 'fia' ? 'fia' : brute.cible_type === 'presentiel_reservation' ? 'evenement' : 'formation',
+    type:
+      origine === 'fia'
+        ? 'fia'
+        : brute.cible_type === 'cadeau'
+          ? 'cadeau'
+          : brute.cible_type === 'presentiel_reservation'
+            ? 'evenement'
+            : 'formation',
     personne: cible.personne,
     email: cible.email,
     userId: cible.userId,
@@ -167,20 +205,19 @@ export async function lirePaiements(
 
   const idsDe = (type: LigneBrute['cible_type']) =>
     [...new Set(inscriptions.filter((l) => l.cible_type === type).map((l) => l.cible_id as string))]
-  const [formations, evenements, dossiersFia] = await Promise.all([
+  const [formations, evenements, cadeaux, dossiersFia] = await Promise.all([
     ciblesFormations(admin, idsDe('formation_enrollment')),
     ciblesEvenements(admin, idsDe('presentiel_reservation')),
+    ciblesCadeaux(admin, idsDe('cadeau')),
     ciblesFia(admin, [...new Set(fia.map((l) => l.inscription_id as string))]),
   ])
+  const cibleDe = (l: LigneBrute) =>
+    (l.cible_type === 'cadeau' ? cadeaux : l.cible_type === 'presentiel_reservation' ? evenements : formations).get(
+      l.cible_id as string,
+    ) ?? INCONNUE
 
   const lignes = trierPaiements([
-    ...inscriptions.map((l) =>
-      versLigne(
-        'inscription',
-        l,
-        (l.cible_type === 'presentiel_reservation' ? evenements : formations).get(l.cible_id as string) ?? INCONNUE,
-      ),
-    ),
+    ...inscriptions.map((l) => versLigne('inscription', l, cibleDe(l))),
     ...fia.map((l) => versLigne('fia', l, dossiersFia.get(l.inscription_id as string) ?? INCONNUE)),
   ])
   return { lignes, depuis }

@@ -48,6 +48,11 @@ export interface Depot<L extends LignePaiement = LignePaiement> {
   montantAttendu(admin: Admin, ligne: L): Promise<number | null>
   /** Appelé une seule fois, quand la confirmation vient d'ouvrir l'accès. */
   apresConfirmation?(admin: Admin, ligne: L): Promise<void>
+  /**
+   * Appelé quand une ligne en attente passe en échec (refus, expiration,
+   * facture non créée, remplacement). Ne doit pas lever.
+   */
+  apresEchec?(admin: Admin, ligne: L): Promise<void>
   /** Page du site où renvoyer la personne après la vérification. */
   retour(admin: Admin, ligne: L): Promise<string>
 }
@@ -117,7 +122,7 @@ export async function verifierLigne<L extends LignePaiement>(
 
   const maintenant = new Date().toISOString()
   if (decision === 'echec' || decision === 'expirer') {
-    await admin
+    const maj = await admin
       .from(depot.table)
       .update({
         statut: 'echec',
@@ -126,6 +131,10 @@ export async function verifierLigne<L extends LignePaiement>(
       })
       .eq('id', ligne.id)
       .eq('statut', 'en_attente')
+      .select('id')
+    // WHY: seulement si la ligne vient bien de passer en échec — une relecture
+    // d'un échec déjà enregistré ne déclenche rien une seconde fois.
+    if (maj.data?.length) await depot.apresEchec?.(admin, ligne).catch(() => undefined)
     return 'failed'
   }
 
@@ -230,11 +239,13 @@ export async function lancerLigne<L extends LignePaiement>(
     if (statut === 'success' || statut === 'a_verifier') return ouverte(existante, statut)
     if (statut === 'pending') {
       if (reutilisable(existante, input.montant)) return ouverte(existante, 'pending')
-      await admin
+      const maj = await admin
         .from(depot.table)
         .update({ statut: 'echec', notes: 'Remplacé par une nouvelle tentative', updated_at: new Date().toISOString() })
         .eq('id', existante.id)
         .eq('statut', 'en_attente')
+        .select('id')
+      if (maj.data?.length) await depot.apresEchec?.(admin, existante).catch(() => undefined)
     }
   }
 
@@ -272,11 +283,13 @@ export async function lancerLigne<L extends LignePaiement>(
     journalPortail(depot.journal, 'création de facture', error)
     // WHY: en échec plutôt que supprimée — si la facture existe malgré l'erreur,
     // la réconciliation la retrouve par sa référence pendant la fenêtre tardive.
-    await admin
+    const maj = await admin
       .from(depot.table)
       .update({ statut: 'echec', notes: 'Facture non créée', updated_at: new Date().toISOString() })
       .eq('id', ligne.id)
       .eq('statut', 'en_attente')
+      .select('id')
+    if (maj.data?.length) await depot.apresEchec?.(admin, ligne).catch(() => undefined)
     return { ok: false, motif: 'indisponible', error: INDISPONIBLE }
   }
   return ouverte(ligne, 'pending')

@@ -1,6 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { avecRetour, cookieRetour, lireRetour, PARAM_RETOUR } from '@/lib/auth/retour'
 import { createClient } from '@/lib/supabase/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,7 +12,21 @@ import { toast } from 'sonner'
 import Link from 'next/link'
 import { Eye, EyeOff, Loader2, Sparkles } from 'lucide-react'
 
+/**
+ * Page de connexion. « ?redirect=<chemin du site> » ramène la personne à la
+ * page d'où elle vient (lien de cadeau, fiche de formation…) une fois connectée.
+ */
 export default function LoginPage() {
+  // WHY: useSearchParams impose une frontière Suspense au rendu statique.
+  return (
+    <Suspense fallback={null}>
+      <FormulaireConnexion />
+    </Suspense>
+  )
+}
+
+function FormulaireConnexion() {
+  const retour = lireRetour(useSearchParams().get(PARAM_RETOUR))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -40,7 +56,7 @@ export default function LoginPage() {
         // l'espace d'arrivée (élève, professeur, formateur, pro). Les
         // cookies de session tout juste posés partent avec la requête.
         redirige = true
-        window.location.assign('/auth/apres-connexion')
+        window.location.assign(avecRetour('/auth/apres-connexion', retour))
       }
     } catch (error) {
       toast.error('Une erreur est survenue')
@@ -53,6 +69,9 @@ export default function LoginPage() {
   const handleGoogleLogin = async () => {
     setIsLoading(true)
     try {
+      // Le chemin de retour attend dans un cookie pendant le passage chez
+      // Google ; sans retour demandé, un ancien cookie est effacé.
+      document.cookie = cookieRetour(retour)
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -182,7 +201,7 @@ export default function LoginPage() {
 
           <div className="mt-6 text-center text-sm text-gray-600">
             Pas encore de compte?{' '}
-            <Link href="/signup" className="text-[#e97e42] hover:text-[#d56a2e] font-medium">
+            <Link href={avecRetour('/signup', retour)} className="text-[#e97e42] hover:text-[#d56a2e] font-medium">
               S'inscrire
             </Link>
           </div>

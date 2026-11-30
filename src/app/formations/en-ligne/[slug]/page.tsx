@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { codeLiveActif } from '@/lib/studia-live/lancement'
 import { EnrollCTA } from '@/components/formations/EnrollCTA'
+import { OffrirFormation } from '@/components/cadeaux/OffrirFormation'
 import { accesFormationAutorise } from '@/lib/formations/free-access'
 import { FormationIntroVideo } from '@/components/formations/FormationIntroVideo'
 import { UpgradeMetierSticker } from '@/components/formations/UpgradeMetierSticker'
@@ -168,6 +169,9 @@ export default async function FormationDetailPage({
                       paiementIntegre={isPaiementIntegreDisponible()}
                       complet={places?.complet ?? false}
                     />
+                    {f.prix_fcfa > 0 && isPaiementIntegreDisponible() && (
+                      <OffrirFormation cible={{ type: 'formation', id: f.id }} titre={f.titre} prixFcfa={f.prix_fcfa} className="mt-3" />
+                    )}
                     <ul className="mt-5 space-y-2">
                       {['Accès à vie au contenu', 'Supports téléchargeables', 'Certificat de réussite', 'Support par l\'équipe'].map((b) => (
                         <li key={b} className="flex items-center gap-2 text-sm text-gray-600">

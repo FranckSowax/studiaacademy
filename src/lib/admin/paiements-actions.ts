@@ -26,6 +26,12 @@ const depotDe = (origine: OriginePaiement): Depot<LignePaiement> =>
 
 const estOrigine = (valeur: unknown): valeur is OriginePaiement => valeur === 'inscription' || valeur === 'fia'
 
+/** Vrai si le paiement (registre `paiements_mobile_money`) règle un cadeau. */
+async function estPaiementCadeau(paiementId: string): Promise<boolean> {
+  const { data } = await createAdminClient().from('paiements_mobile_money').select('cible_type').eq('id', paiementId).maybeSingle()
+  return (data as { cible_type?: string } | null)?.cible_type === 'cadeau'
+}
+
 function revalider(): void {
   revalidatePath('/admin/paiements')
   revalidatePath('/admin/formations/inscriptions')
@@ -94,7 +100,13 @@ async function regulariser(
     const depot = depotDe(origine)
     const { data: relue } = await admin.from(depot.table).select(depot.colonnes).eq('id', paiementId).maybeSingle()
     if (relue) await depot.apresConfirmation?.(admin, relue as unknown as LignePaiement)
-    message = 'Accès ouvert. Un message WhatsApp est envoyé si le numéro est connu : vérifiez qu’il est bien arrivé.'
+    // WHY: pour un cadeau, apresConfirmation passe par envoyerCadeau (le cadeau
+    // vient d'être mis « payé » par la fonction SQL) ; ce message-ci n'a rien
+    // à voir avec le WhatsApp d'une inscription.
+    message =
+      (relue as { cible_type?: string } | null)?.cible_type === 'cadeau'
+        ? 'Paiement régularisé : les cadeaux sont envoyés aux bénéficiaires.'
+        : 'Accès ouvert. Un message WhatsApp est envoyé si le numéro est connu : vérifiez qu’il est bien arrivé.'
   }
   revalider()
   return { success: true, message }
@@ -150,6 +162,18 @@ export async function rembourserPaiement(
   if (data !== 'ok' && data !== 'ok_sans_retrait') return { success: false, error: DEJA_TRAITE }
   revalider()
   revalidatePath('/formations/presentiel')
+  // WHY: un cadeau ne retire pas d'accès d'office — les liens non activés sont
+  // annulés, les cadeaux déjà activés gardent leur accès (nombre noté sur le
+  // paiement). Le message ne doit pas promettre un retrait qui n'a pas lieu.
+  if (origine === 'inscription' && (await estPaiementCadeau(paiementId))) {
+    return {
+      success: true,
+      message:
+        data === 'ok'
+          ? 'Paiement marqué remboursé. Les liens non activés sont annulés ; les cadeaux déjà activés gardent leur accès (le nombre est noté sur le paiement).'
+          : 'Paiement marqué remboursé. Si le cadeau n’était pas encore payé, il est annulé et ses places sont rendues ; sinon il n’a pas été modifié.',
+    }
+  }
   return {
     success: true,
     message:
