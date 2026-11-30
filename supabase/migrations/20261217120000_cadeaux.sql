@@ -252,6 +252,8 @@ grant execute on function public.confirmer_paiement_mobile_money(uuid, text, tex
 -- Lève une exception (tout est annulé) si le dossier est introuvable ou si la
 -- réservation a été annulée entre-temps (sa place a été libérée).
 -- Branche ajoutée : if v_type = 'cadeau' (CADEAU_ANNULE si le cadeau est annulé).
+-- Classer sans suite (p_ouvrir = false) un paiement de cadeau encore impayé
+-- annule le cadeau et rend ses places.
 create or replace function public.admin_regulariser_paiement(
   p_origine text,
   p_paiement_id uuid,
@@ -292,7 +294,13 @@ begin
   where id = p_paiement_id and statut = 'paye' and a_regulariser
   returning cible_type, cible_id into v_type, v_cible;
   if v_cible is null then return 'deja'; end if;
-  if not p_ouvrir then return 'ok'; end if;
+  if not p_ouvrir then
+    -- WHY: classer sans suite un paiement de cadeau encore impayé ne doit pas
+    -- laisser ses places retenues : on annule le cadeau. annuler_cadeau ne fait
+    -- rien s'il est déjà payé ou annulé.
+    if v_type = 'cadeau' then perform public.annuler_cadeau(v_cible); end if;
+    return 'ok';
+  end if;
 
   if v_type = 'cadeau' then
     select statut into v_statut from public.cadeaux where id = v_cible;
@@ -333,6 +341,8 @@ grant execute on function public.admin_regulariser_paiement(text, uuid, uuid, te
 --                     (double paiement)
 --   'deja'            ligne déjà traitée : aucun effet
 -- Branche ajoutée : if v_type = 'cadeau' (liens non activés désactivés).
+-- Un paiement « à régulariser » remboursé sur un cadeau encore impayé annule le
+-- cadeau (places rendues) avant de répondre 'ok_sans_retrait'.
 create or replace function public.admin_rembourser_paiement(
   p_origine text,
   p_paiement_id uuid,
@@ -392,6 +402,13 @@ begin
     where cible_type = v_type and cible_id = v_cible and id <> p_paiement_id
       and statut = 'paye' and not a_regulariser
   ) into v_autre;
+  -- WHY: un paiement « à régulariser » sur un cadeau encore impayé n'a rien
+  -- ouvert, mais le cadeau retient des places : on l'annule. Sans effet si le
+  -- cadeau est déjà payé ou annulé (annuler_cadeau), ou si un autre paiement
+  -- valide le couvre.
+  if v_type = 'cadeau' and v_sans_acces and not v_autre then
+    perform public.annuler_cadeau(v_cible);
+  end if;
   if v_sans_acces or v_autre then return 'ok_sans_retrait'; end if;
 
   if v_type = 'cadeau' then
