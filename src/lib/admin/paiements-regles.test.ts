@@ -13,6 +13,8 @@ const ligne = (over: Partial<LignePaiementAdmin> = {}): LignePaiementAdmin => ({
   id: 'p1',
   type: 'formation',
   personne: 'Jean Client',
+  email: 'jean@example.com',
+  userId: 'u-1',
   telephone: '+24177123456',
   objet: 'Formation Excel',
   montant: 25_000,
@@ -84,10 +86,14 @@ describe('totaux', () => {
 describe('filtres', () => {
   const lignes = [
     ligne({ id: 'a', statut: 'paye', type: 'formation' }),
-    ligne({ id: 'b', statut: 'echec', type: 'evenement', personne: 'Awa Ndong', telephone: '+24166000000' }),
+    ligne({ id: 'b', statut: 'echec', type: 'evenement', personne: 'Awa Ndong', email: 'awa@exemple.ga', telephone: '+24166000000' }),
     ligne({ id: 'c', statut: 'a_regulariser', type: 'fia', reference: 'STUD_1764410000001_FFFFFFFFFFFF' }),
   ]
   const ids = (r: LignePaiementAdmin[]) => r.map((l) => l.id)
+
+  it('par e-mail', () => {
+    expect(ids(filtrerPaiements(lignes, { statut: 'tous', type: 'tous', recherche: 'AWA@exemple' }))).toEqual(['b'])
+  })
 
   it('par statut et par type', () => {
     expect(ids(filtrerPaiements(lignes, { statut: 'echec', type: 'tous', recherche: '' }))).toEqual(['b'])

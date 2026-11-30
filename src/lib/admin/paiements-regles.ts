@@ -36,6 +36,10 @@ export interface LignePaiementAdmin {
   id: string
   type: TypePaiement
   personne: string
+  /** E-mail du compte ou du dossier ; null si inconnu. */
+  email: string | null
+  /** Compte Studia Academy qui a payé, pour ouvrir sa fiche ; null s'il n'y en a pas. */
+  userId: string | null
   telephone: string | null
   /** Titre de la formation ou de l'événement réglé. */
   objet: string
@@ -119,7 +123,7 @@ export function filtrerPaiements(lignes: LignePaiementAdmin[], filtre: FiltrePai
     if (filtre.statut !== 'tous' && l.statut !== filtre.statut) return false
     if (filtre.type !== 'tous' && l.type !== filtre.type) return false
     if (!q) return true
-    return [l.personne, l.telephone ?? '', l.reference].some((champ) => compact(champ).includes(q))
+    return [l.personne, l.email ?? '', l.telephone ?? '', l.reference].some((champ) => compact(champ).includes(q))
   })
 }
 
