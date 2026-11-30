@@ -27,7 +27,13 @@ const OTHER = 'Autres formations'
 const COLOR_BY_CATEGORY = new Map(SECTEURS.map((s) => [s.label, s.couleur]))
 const ORDER = SECTEURS.map((s) => s.label)
 
-function CourseCard({ f, places }: { f: CatalogFormation; places: EtatPlaces | null }) {
+/**
+ * Carte d'une formation en ligne : la même sur l'accueil et sur /formations/en-ligne.
+ *
+ * @example
+ * <CourseCard f={formation} places={etatPlaces(max, prises)} />
+ */
+export function CourseCard({ f, places }: { f: CatalogFormation; places: EtatPlaces | null }) {
   const cat = f.categorie ?? OTHER
   const color = COLOR_BY_CATEGORY.get(cat) ?? '#e97e42'
 

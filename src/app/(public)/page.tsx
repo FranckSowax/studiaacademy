@@ -29,7 +29,7 @@ import { horsCollectionMetier } from '@/lib/formations/secteur-link'
 import { CourseCatalog, type CatalogFormation } from '@/components/home/CourseCatalog'
 import { getPlacesFormations } from '@/lib/formations/places-data'
 import { HomeHeroSlider } from '@/components/home/HomeHeroSlider'
-import { StudiaLiveSection } from '@/components/home/StudiaLiveSection'
+import { PourquoiStudiaSection, StudiaLiveSection } from '@/components/home/StudiaLiveSection'
 import { createClient } from '@/lib/supabase/server'
 import { formationsIA, WHATSAPP_NUMBER } from '@/lib/formations-ia'
 import { getSessionsBySlug } from '@/lib/formations-ia-data'
@@ -517,24 +517,6 @@ export default async function HomePage() {
       {/* ─── STUDIA LIVE : la pédagogie interactive ────────────────── */}
       <StudiaLiveSection />
 
-      {/* ─── PARTENAIRES ───────────────────────────────────────────── */}
-      <section className="w-full py-12">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="mb-6 text-center text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
-            Ils nous font confiance
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
-            {['BGFIBank', 'Total Energies', 'Université Omar Bongo', 'SEEG', 'Airtel Gabon', 'Port Autonome'].map(
-              (partner) => (
-                <span key={partner} className="select-none text-sm font-semibold text-gray-400 md:text-base">
-                  {partner}
-                </span>
-              ),
-            )}
-          </div>
-        </div>
-      </section>
-
       {/* ─── 1 · FORMATIONS EN LIGNE ───────────────────────────────── */}
       <section id="formations" className="w-full scroll-mt-20 bg-white py-20 md:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -658,6 +640,27 @@ export default async function HomePage() {
                 <ArrowRight className="ml-3 h-5 w-5 flex-shrink-0 text-[#e97e42]" />
               </Link>
             </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* ─── POURQUOI STUDIA ACADEMY (sous les événements) ─────────── */}
+      <PourquoiStudiaSection />
+
+      {/* ─── PARTENAIRES ───────────────────────────────────────────── */}
+      <section className="w-full py-12">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <p className="mb-6 text-center text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
+            Ils nous font confiance
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
+            {['BGFIBank', 'Total Energies', 'Université Omar Bongo', 'SEEG', 'Airtel Gabon', 'Port Autonome'].map(
+              (partner) => (
+                <span key={partner} className="select-none text-sm font-semibold text-gray-400 md:text-base">
+                  {partner}
+                </span>
+              ),
             )}
           </div>
         </div>
