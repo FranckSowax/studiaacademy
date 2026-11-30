@@ -5,7 +5,6 @@ import Image from 'next/image'
 import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard,
-  FileCheck,
   Users,
   GraduationCap,
   ArrowLeft,
@@ -23,14 +22,12 @@ const ICONES: Record<IconeMenu, typeof LayoutDashboard> = {
   participants: Users,
   ressources: Library,
   notifications: Bell,
-  correction: FileCheck,
-  classes: GraduationCap,
 }
 
 interface TeacherSidebarProps {
   className?: string
   onNavigate?: () => void
-  menu: { principal: EntreeMenu[]; scolaire: EntreeMenu[] }
+  menu: EntreeMenu[]
   /** Notifications non lues, affichées sur l'entrée Notifications. */
   nonLues: number
 }
@@ -94,13 +91,7 @@ export function TeacherSidebar({ className, onNavigate, menu, nonLues }: Teacher
       </div>
 
       <nav className="flex-1">
-        <ul className="space-y-2">{menu.principal.map(ligne)}</ul>
-        {menu.scolaire.length > 0 && (
-          <>
-            <p className="mt-6 mb-2 px-4 text-xs font-semibold uppercase tracking-wide text-gray-400">Outils scolaires</p>
-            <ul className="space-y-2">{menu.scolaire.map(ligne)}</ul>
-          </>
-        )}
+        <ul className="space-y-2">{menu.map(ligne)}</ul>
       </nav>
 
       {/* Visible seulement pour un compte autorisé (cf. peutEntrerCommeFormateur) */}

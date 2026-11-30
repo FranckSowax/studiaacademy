@@ -41,10 +41,7 @@ export const lireAccesFormateur = cache(async (): Promise<AccesFormateur | null>
 
   const admin = createAdminClient()
   const colonnes = 'id, full_name, email, role, is_active'
-  const [liee, profilProf] = await Promise.all([
-    admin.from('collaborators').select(colonnes).eq('user_id', user.id).maybeSingle(),
-    admin.from('teacher_profiles').select('user_id').eq('user_id', user.id).maybeSingle(),
-  ])
+  const liee = await admin.from('collaborators').select(colonnes).eq('user_id', user.id).maybeSingle()
 
   let ligne = liee.data
   if (!ligne && !liee.error) {
@@ -59,7 +56,6 @@ export const lireAccesFormateur = cache(async (): Promise<AccesFormateur | null>
   return {
     userId: user.id,
     formateur: estFormateur,
-    ancienProfesseur: Boolean(profilProf.data),
     fiche:
       estFormateur && ligne
         ? {

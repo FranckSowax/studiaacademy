@@ -1,5 +1,7 @@
-import { NouvelleCorrectionForm } from '@/components/teacher/NouvelleCorrectionForm'
+import { redirect } from 'next/navigation'
 
-export default function NouvelleCorrectionPage() {
-  return <NouvelleCorrectionForm />
+// WHY: La correction de copies et les classes sont retirées de l'espace formateur.
+// Le code et les données restent ; seule la gestion est fermée.
+export default function PageRetiree() {
+  redirect('/professeur')
 }
