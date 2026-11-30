@@ -5,7 +5,6 @@
 // quand. Lue et écrite avec le service_role ; l'appelant vérifie les droits.
 
 import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
 import type { FormateurAttribuable, SessionAttribuable, StatutSessionLive } from './attribution-regles'
 import { TABLE_ABSENTE } from './suivi'
 
@@ -101,52 +100,4 @@ export async function rafraichirAttributions(
       .update({ code: s.code, titre: s.titre, formation_label: s.formation_label, date_formation: s.date_formation, statut_live: s.statut })
       .eq('live_session_id', a.live_session_id)
   }
-}
-
-/**
- * Sessions attribuées au compte connecté, s'il est un formateur désigné.
- * La fiche liée au compte l'emporte ; sinon celle de son e-mail confirmé,
- * encore libre (même règle que l'entrée dans Studia Live).
- *
- * @example
- * const sessions = await lireMesSessions()
- */
-export async function lireMesSessions(): Promise<Attribution[]> {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) return []
-
-  const admin = createAdminClient()
-  const fiche = async (): Promise<string | null> => {
-    const liee = await admin
-      .from('collaborators')
-      .select('id, role, is_active')
-      .eq('user_id', user.id)
-      .maybeSingle()
-    // WHY: comme `ficheFormateur`, une fiche liée au compte l'emporte, même
-    // inactive ou d'un autre rôle : on ne retombe pas alors sur l'e-mail.
-    if (liee.data) return liee.data.role === 'formateur' && liee.data.is_active === true ? (liee.data.id as string) : null
-    const email = user.email?.trim().toLowerCase()
-    if (!email || !user.email_confirmed_at) return null
-    const parEmail = await admin
-      .from('collaborators')
-      .select('id')
-      .eq('email', email)
-      .is('user_id', null)
-      .eq('role', 'formateur')
-      .eq('is_active', true)
-      .maybeSingle()
-    return (parEmail.data?.id as string | undefined) ?? null
-  }
-
-  const collaboratorId = await fiche()
-  if (!collaboratorId) return []
-  const { data } = await admin
-    .from(TABLE)
-    .select(COLONNES)
-    .eq('collaborator_id', collaboratorId)
-    .order('date_formation', { ascending: true, nullsFirst: false })
-  return (data ?? []) as unknown as Attribution[]
 }
