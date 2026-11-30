@@ -6,6 +6,8 @@ import { createClient } from '@/lib/supabase/server'
 import { getTeacherProfile } from '../actions'
 import { ActivateTeacher } from '@/components/teacher/ActivateTeacher'
 import { CarteStudiaLive } from '@/components/studia-live/CarteStudiaLive'
+import { CarteMesSessions } from '@/components/studia-live/CarteMesSessions'
+import { lireMesSessions, type Attribution } from '@/lib/studia-live/attributions'
 import { estFormateurDesigne, peutOuvrirStudiaLive } from '@/lib/studia-live/etat'
 
 export default async function ProfesseurDashboard({
@@ -18,13 +20,15 @@ export default async function ProfesseurDashboard({
     estFormateurDesigne(),
     peutOuvrirStudiaLive(),
   ])
+  // Sessions attribuées par un admin : seulement pour un formateur désigné.
+  const mesSessions = formateur ? await lireMesSessions() : []
 
   if (!teacherProfile) {
     // Formateur désigné par un administrateur : son accueil, avec Studia
     // Live. Les outils de professeur (correction, QCM, Kahoot) restent
     // facultatifs et s'activent à la demande.
     if (formateur && (await searchParams).outils !== 'activer') {
-      return <AccueilFormateur liveDisponible={liveDisponible} />
+      return <AccueilFormateur liveDisponible={liveDisponible} sessions={mesSessions} />
     }
     // Pas encore professeur → wizard d'activation
     return <ActivateTeacher />
@@ -111,6 +115,11 @@ export default async function ProfesseurDashboard({
       {(formateur || liveDisponible) && (
         <div className="mb-8">
           <CarteStudiaLive disponible={liveDisponible} />
+          {formateur && (
+            <div className="mt-6">
+              <CarteMesSessions sessions={mesSessions} />
+            </div>
+          )}
         </div>
       )}
 
@@ -187,7 +196,7 @@ export default async function ProfesseurDashboard({
 }
 
 /** Accueil d'un formateur désigné qui n'a pas activé les outils de professeur. */
-function AccueilFormateur({ liveDisponible }: { liveDisponible: boolean }) {
+function AccueilFormateur({ liveDisponible, sessions }: { liveDisponible: boolean; sessions: Attribution[] }) {
   const liens = [
     {
       icon: FileCheck,
@@ -216,6 +225,10 @@ function AccueilFormateur({ liveDisponible }: { liveDisponible: boolean }) {
       </div>
 
       <CarteStudiaLive disponible={liveDisponible} />
+
+      <div className="mt-6">
+        <CarteMesSessions sessions={sessions} />
+      </div>
 
       <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-5">
         {liens.map((l) => (
