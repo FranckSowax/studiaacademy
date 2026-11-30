@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { getProfile, getWallet } from '@/lib/supabase/api'
+import { cookieRetour } from '@/lib/auth/retour'
 import type { User, Session } from '@supabase/supabase-js'
 import type { Profile, Wallet } from '@/types/database'
 
@@ -164,6 +165,9 @@ export function useAuth() {
   }
 
   const signInWithGoogle = async () => {
+    // WHY: un cookie de retour resté d'une tentative précédente ramènerait ici
+    // vers une page sans rapport avec cette connexion ; on l'efface.
+    document.cookie = cookieRetour(null)
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
