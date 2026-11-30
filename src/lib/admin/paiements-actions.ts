@@ -26,6 +26,12 @@ const depotDe = (origine: OriginePaiement): Depot<LignePaiement> =>
 
 const estOrigine = (valeur: unknown): valeur is OriginePaiement => valeur === 'inscription' || valeur === 'fia'
 
+/** Vrai si le paiement (registre `paiements_mobile_money`) règle un cadeau. */
+async function estPaiementCadeau(paiementId: string): Promise<boolean> {
+  const { data } = await createAdminClient().from('paiements_mobile_money').select('cible_type').eq('id', paiementId).maybeSingle()
+  return (data as { cible_type?: string } | null)?.cible_type === 'cadeau'
+}
+
 function revalider(): void {
   revalidatePath('/admin/paiements')
   revalidatePath('/admin/formations/inscriptions')
@@ -156,6 +162,18 @@ export async function rembourserPaiement(
   if (data !== 'ok' && data !== 'ok_sans_retrait') return { success: false, error: DEJA_TRAITE }
   revalider()
   revalidatePath('/formations/presentiel')
+  // WHY: un cadeau ne retire pas d'accès d'office — les liens non activés sont
+  // annulés, les cadeaux déjà activés gardent leur accès (nombre noté sur le
+  // paiement). Le message ne doit pas promettre un retrait qui n'a pas lieu.
+  if (origine === 'inscription' && (await estPaiementCadeau(paiementId))) {
+    return {
+      success: true,
+      message:
+        data === 'ok'
+          ? 'Paiement marqué remboursé. Les liens non activés sont annulés ; les cadeaux déjà activés gardent leur accès (le nombre est noté sur le paiement).'
+          : 'Paiement marqué remboursé. Si le cadeau n’était pas encore payé, il est annulé et ses places sont rendues ; sinon il n’a pas été modifié.',
+    }
+  }
   return {
     success: true,
     message:
