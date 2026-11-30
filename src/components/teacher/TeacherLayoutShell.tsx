@@ -13,7 +13,7 @@ export function TeacherLayoutShell({
   nonLues,
 }: {
   children: React.ReactNode
-  menu: { principal: EntreeMenu[]; scolaire: EntreeMenu[] }
+  menu: EntreeMenu[]
   nonLues: number
 }) {
   const [mobileOpen, setMobileOpen] = useState(false)

@@ -96,12 +96,26 @@ export const MESSAGES_ECHEC: Record<EchecTicketFormateur, string> = {
  * signé comme la demande de ticket des élèves : HMAC-SHA256 de
  * `${timestamp}.${corps}` sur le corps exact envoyé (sérialisé une fois).
  * L'adresse reçue n'est ni journalisée ni stockée.
+ *
+ * Avec `sessionsSeules`, le corps porte `cours: []` : le formateur n'est
+ * limité qu'aux sessions qui lui sont attribuées dans Studia Live.
+ * WHY: Studia Live reconnaît un formateur restreint à la liste de cours
+ * VIDE annoncée à chaque entrée ; l'absence de `cours` laisse l'accès complet
+ * (administrateur Academy).
+ *
+ * @example
+ * await demanderTicketFormateur(config, { email: 'a@b.ga', prenom: 'Awa', sessionsSeules: true })
+ * // corps envoyé : {"email":"a@b.ga","prenom":"Awa","cours":[]}
  */
 export async function demanderTicketFormateur(
   config: ConfigLancement,
-  formateur: { email: string; prenom: string }
+  formateur: { email: string; prenom: string; sessionsSeules?: boolean }
 ): Promise<ResultatTicketFormateur> {
-  const corps = JSON.stringify({ email: formateur.email.trim().toLowerCase(), prenom: formateur.prenom })
+  const corps = JSON.stringify({
+    email: formateur.email.trim().toLowerCase(),
+    prenom: formateur.prenom,
+    ...(formateur.sessionsSeules ? { cours: [] } : {}),
+  })
   const timestamp = String(Math.floor(Date.now() / 1000))
 
   try {

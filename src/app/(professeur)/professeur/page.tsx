@@ -2,7 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
-import { CalendarDays, FileCheck, GraduationCap, Users } from 'lucide-react'
+import { CalendarDays, GraduationCap } from 'lucide-react'
 import { SessionsAnimees, SessionsAVenir } from '@/components/formateur/ListeSessions'
 import { TuilesIndicateurs } from '@/components/formateur/TuilesIndicateurs'
 import { CarteStudiaLive } from '@/components/studia-live/CarteStudiaLive'
@@ -21,8 +21,7 @@ export default async function ProfesseurHome() {
   if (!acces) redirect('/login')
   const situation = situationAcces(acces)
 
-  if (situation === 'refuse') return <EspaceReserve />
-  if (situation === 'outils_scolaires' || !acces.fiche) return <OutilsScolaires />
+  if (situation === 'refuse' || !acces.fiche) return <EspaceReserve />
 
   const [aVenir, { sessions: animees, indisponible }, liveDisponible] = await Promise.all([
     lireSessionsAVenir(acces.fiche, aujourdhuiLibreville()),
@@ -88,7 +87,7 @@ export default async function ProfesseurHome() {
   )
 }
 
-/** Compte qui n'est ni formateur désigné ni ancien professeur. */
+/** Compte qui n'est pas un formateur désigné (y compris un ancien professeur). */
 function EspaceReserve() {
   return (
     <div className="mx-auto max-w-md rounded-3xl border border-[#f0ebe3] bg-[#fbf8f3] p-8 text-center">
@@ -101,29 +100,6 @@ function EspaceReserve() {
       <Link href="/dashboard" className="mt-5 inline-flex rounded-xl bg-[#e97e42] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#d56f37]">
         Retour à mon tableau de bord
       </Link>
-    </div>
-  )
-}
-
-/** Ancien mode professeur : seuls ses outils scolaires restent. */
-function OutilsScolaires() {
-  const outils = [
-    { href: '/professeur/correction', icone: FileCheck, titre: 'Correction de copies', texte: 'Vos corrections et vos barèmes.' },
-    { href: '/professeur/classes', icone: Users, titre: 'Mes classes', texte: 'Vos classes et vos élèves.' },
-  ]
-  return (
-    <div className="max-w-3xl">
-      <h1 className="font-heading text-2xl font-bold text-gray-900">Outils scolaires</h1>
-      <p className="mt-1 text-sm text-gray-500">Vos outils de professeur restent disponibles.</p>
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {outils.map((o) => (
-          <Link key={o.href} href={o.href} className="rounded-2xl border border-[#f0ebe3] bg-white p-6 transition-all hover:shadow-lg">
-            <o.icone className="h-6 w-6 text-[#e97e42]" />
-            <h2 className="mt-3 font-semibold text-gray-900">{o.titre}</h2>
-            <p className="mt-1 text-sm text-gray-500">{o.texte}</p>
-          </Link>
-        ))}
-      </div>
     </div>
   )
 }

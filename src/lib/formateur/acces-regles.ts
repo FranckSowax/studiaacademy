@@ -5,27 +5,24 @@
 export interface ProfilAcces {
   /** Collaborateur actif au rôle « formateur », désigné par un admin. */
   formateur: boolean
-  /** A activé autrefois le mode professeur en libre-service (teacher_profiles). */
-  ancienProfesseur: boolean
 }
 
-export type SituationAcces = 'formateur' | 'outils_scolaires' | 'refuse'
+export type SituationAcces = 'formateur' | 'refuse'
 
 /**
  * Ce que le compte voit sur /professeur.
- * WHY: le mode professeur en libre-service n'est plus proposé ; il ne donne
- * plus que l'accès aux outils scolaires déjà utilisés, jamais aux modules
- * formateur.
+ * WHY: seul un formateur désigné entre dans l'espace. Un ancien profil
+ * professeur (teacher_profiles) ne donne plus rien : la correction de copies
+ * et les classes sont retirées de l'espace.
  *
  * @example
- * situationAcces({ formateur: false, ancienProfesseur: true }) // 'outils_scolaires'
+ * situationAcces({ formateur: false }) // 'refuse'
  */
 export function situationAcces(profil: ProfilAcces): SituationAcces {
-  if (profil.formateur) return 'formateur'
-  return profil.ancienProfesseur ? 'outils_scolaires' : 'refuse'
+  return profil.formateur ? 'formateur' : 'refuse'
 }
 
-export type IconeMenu = 'accueil' | 'sessions' | 'participants' | 'ressources' | 'notifications' | 'correction' | 'classes'
+export type IconeMenu = 'accueil' | 'sessions' | 'participants' | 'ressources' | 'notifications'
 
 export interface EntreeMenu {
   href: string
@@ -42,15 +39,7 @@ const MODULES_FORMATEUR: EntreeMenu[] = [
   { href: '/professeur/notifications', label: 'Notifications', icone: 'notifications' },
 ]
 
-const OUTILS_SCOLAIRES: EntreeMenu[] = [
-  { href: '/professeur/correction', label: 'Correction de copies', icone: 'correction' },
-  { href: '/professeur/classes', label: 'Mes classes', icone: 'classes' },
-]
-
-/** Entrées du menu latéral : modules formateur, et rubrique « Outils scolaires ». */
-export function menuFormateur(profil: ProfilAcces): { principal: EntreeMenu[]; scolaire: EntreeMenu[] } {
-  return {
-    principal: profil.formateur ? [ACCUEIL, ...MODULES_FORMATEUR] : [ACCUEIL],
-    scolaire: profil.ancienProfesseur ? OUTILS_SCOLAIRES : [],
-  }
+/** Entrées du menu latéral : les modules formateur pour un formateur, l'accueil seul sinon. */
+export function menuFormateur(profil: ProfilAcces): EntreeMenu[] {
+  return profil.formateur ? [ACCUEIL, ...MODULES_FORMATEUR] : [ACCUEIL]
 }

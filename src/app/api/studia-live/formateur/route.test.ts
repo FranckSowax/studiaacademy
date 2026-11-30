@@ -186,6 +186,23 @@ describe('POST /api/studia-live/formateur', () => {
       expect(JSON.parse(fauxFetch.mock.calls[0][1].body as string).email).toBe('awa.ndong@exemple.ga')
     })
 
+    it('formateur : restreint à ses sessions, le corps annonce cours: []', async () => {
+      base.fiches = [fiche()]
+      await POST()
+      expect(JSON.parse(fauxFetch.mock.calls[0][1].body as string)).toEqual({
+        email: 'awa.ndong@exemple.ga',
+        prenom: 'Awa',
+        cours: [],
+      })
+    })
+
+    it('administrateur qui a aussi une fiche formateur : accès complet, pas de « cours »', async () => {
+      etat.role = 'admin'
+      base.fiches = [fiche()]
+      await POST()
+      expect(JSON.parse(fauxFetch.mock.calls[0][1].body as string)).not.toHaveProperty('cours')
+    })
+
     it('fiche pas encore liée, retrouvée par l’e-mail confirmé du compte : ticket délivré', async () => {
       base.fiches = [fiche({ user_id: null })]
       expect((await POST()).status).toBe(200)

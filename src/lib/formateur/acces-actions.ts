@@ -9,7 +9,7 @@ import { situationAcces, type SituationAcces } from './acces-regles'
  * revérifie l'accès.
  *
  * @example
- * const situation = await situationEspaceFormateur() // 'formateur' | 'outils_scolaires' | 'refuse'
+ * const situation = await situationEspaceFormateur() // 'formateur' | 'refuse'
  */
 export async function situationEspaceFormateur(): Promise<SituationAcces> {
   const acces = await lireAccesFormateur()

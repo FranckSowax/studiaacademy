@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { parseStaffRole } from '@/lib/collaborators/roles'
+import { canAccessAdmin, parseStaffRole } from '@/lib/collaborators/roles'
 import { consumeRateLimit, RATE_LIMITS } from '@/lib/security/rate-limit'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -46,6 +46,7 @@ export async function POST() {
   // Droit relu en base à chaque appel : rôle d'équipe effectif, puis fiche
   // collaborateur. Toute lecture impossible vaut refus.
   const { data: role, error: erreurRole } = await supabase.rpc('current_staff_role')
+  const estAdmin = canAccessAdmin(parseStaffRole(role))
   let autorise = false
   if (!erreurRole) {
     try {
@@ -71,6 +72,9 @@ export async function POST() {
   const resultat = await demanderTicketFormateur(config, {
     email,
     prenom: prenomEleve({ profil, metadonnees: user.user_metadata, email }),
+    // WHY: seul un administrateur Academy garde l'accès complet à Studia Live ;
+    // tout autre compte autorisé ici est un formateur désigné, limité à ses sessions.
+    sessionsSeules: !estAdmin,
   })
   if (!resultat.ok) {
     return refus(resultat.echec === 'delai' ? 504 : 502, `studia_live_${resultat.echec}`, MESSAGES_ECHEC[resultat.echec])
