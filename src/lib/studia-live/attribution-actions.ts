@@ -52,6 +52,11 @@ export async function attribuerSession(
   const r = await attribuerSessionLive(sessionId, { email, prenom: prenomDe(formateur.nom) })
   if (!r.ok) return { ok: false, error: r.message }
 
+  // WHY: si Studia Live confirme une autre adresse, on n'enregistre pas un état faux.
+  if (r.data.email?.trim().toLowerCase() !== email) {
+    return { ok: false, error: 'Studia Live a confirmé un autre animateur que celui demandé. Actualisez la page.' }
+  }
+
   const avertissements: string[] = []
   const enregistree = await enregistrerAttribution(admin, { ...session, formateur: r.data }, collaboratorId, userId)
   if (!enregistree) {
@@ -69,11 +74,12 @@ export async function attribuerSession(
     if (!recu) avertissements.push('L’e-mail au formateur n’est pas parti : prévenez-le vous-même.')
     const ancien = session.formateur?.email?.trim().toLowerCase()
     if (ancien && ancien !== email) {
-      await sendEmail({
+      const prevenu = await sendEmail({
         to: ancien,
         subject: `Session réattribuée : ${session.titre}`,
         text: `Bonjour,\n\nLa session « ${session.titre} » (${dateFr(session.date_formation)}, code ${session.code}) est maintenant confiée à un autre formateur. Elle n’apparaît plus dans votre tableau de bord Studia Live.\n\n— Studia Academy`,
       })
+      if (!prevenu) avertissements.push('L’e-mail à l’ancien formateur n’est pas parti.')
     }
   } else {
     avertissements.push('L’envoi d’e-mails n’est pas configuré : prévenez le formateur vous-même.')

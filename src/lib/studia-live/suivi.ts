@@ -28,7 +28,7 @@ const COLONNES_LIGNE =
   'statut_suivi, commanditaire_nom, commanditaire_email, notes, responsable_id'
 
 export const MIGRATION_SUIVI = 'Appliquez la migration 20261204120000_live_sessions_suivi.sql pour activer le suivi.'
-const TABLE_ABSENTE = new Set(['42P01', 'PGRST205', '42704'])
+export const TABLE_ABSENTE = new Set(['42P01', 'PGRST205', '42704'])
 const messageBase = (code: string | undefined) =>
   code && TABLE_ABSENTE.has(code) ? MIGRATION_SUIVI : 'Enregistrement du suivi impossible. Réessayez dans un instant.'
 

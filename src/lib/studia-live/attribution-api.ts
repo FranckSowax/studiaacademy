@@ -6,17 +6,20 @@
 // jamais depuis le navigateur, jamais d'exception levée.
 
 import { configLancement } from './lancement'
-import { BASE, MESSAGES_ERREUR_LIVE, appelSigne, echec, type CodeErreurLive } from './pilotage'
+import { BASE, appelSigne, echec, type CodeErreurLive } from './pilotage'
 import type { SessionAttribuable, StatutSessionLive } from './attribution-regles'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const PAGE = 50
 /** Garde-fou : 20 pages de 50 sessions. */
 const MAX_PAGES = 20
-const DELAI_MS = 20_000
+/** Lecture de la liste : une page lente ne doit pas bloquer l'onglet. */
+const DELAI_LECTURE_MS = 8_000
+const DELAI_ATTRIBUTION_MS = 20_000
+const DATE_ISO = /^\d{4}-\d{2}-\d{2}$/
 const STATUTS: readonly StatutSessionLive[] = ['preparation', 'en_cours', 'cloturee']
 
-export type CodeErreurAttribution = CodeErreurLive | 'liste_indisponible'
+export type CodeErreurAttribution = CodeErreurLive | 'liste_indisponible' | 'liste_tronquee'
 
 export type ResultatAttributionLive<T> =
   | { ok: true; data: T }
@@ -41,7 +44,7 @@ function lireSession(v: unknown): SessionAttribuable | null {
     titre: v.titre,
     formation_code: texte(v.formation_code),
     formation_label: texte(v.formation_label),
-    date_formation: texte(v.date_formation),
+    date_formation: typeof v.date_formation === 'string' && DATE_ISO.test(v.date_formation) ? v.date_formation : null,
     statut: v.statut as StatutSessionLive,
     formateur: lireFormateur(v.formateur),
   }
@@ -67,19 +70,27 @@ export async function listerToutesSessionsLive(): Promise<ResultatAttributionLiv
   const config = configLancement()
   if (!config) return echec('non_configure')
 
-  const sessions: SessionAttribuable[] = []
+  // WHY: une pagination par décalage peut répéter une ligne si la liste bouge
+  // entre deux pages ; on garde chaque session une seule fois.
+  const parId = new Map<string, SessionAttribuable>()
+  let total = 0
   for (let page = 0; page < MAX_PAGES; page++) {
-    const r = await appelSigne(config, 'GET', `${BASE}/toutes?limite=${PAGE}&decalage=${sessions.length}`, '', DELAI_MS, lirePage)
+    const r = await appelSigne(config, 'GET', `${BASE}/toutes?limite=${PAGE}&decalage=${parId.size}`, '', DELAI_LECTURE_MS, lirePage)
     if (!r.ok) {
       // WHY: avant sa mise à jour, Studia Live prend « toutes » pour un
       // identifiant de session et répond 404 — ce n'est pas une panne.
       if (page === 0 && r.code === 'session_introuvable') return { ok: false, code: 'liste_indisponible', message: MISE_A_JOUR }
       return r
     }
-    sessions.push(...r.data.sessions)
-    if (r.data.sessions.length === 0 || sessions.length >= r.data.total) break
+    for (const s of r.data.sessions) if (!parId.has(s.id)) parId.set(s.id, s)
+    total = r.data.total
+    if (r.data.sessions.length === 0 || parId.size >= total) break
   }
-  return { ok: true, data: sessions }
+  // Jamais de liste partielle présentée comme complète.
+  if (parId.size < total) {
+    return { ok: false, code: 'liste_tronquee', message: 'Studia Live a trop de sessions pour les afficher toutes. Contactez le support technique.' }
+  }
+  return { ok: true, data: [...parId.values()] }
 }
 
 function lireAttribution(v: unknown): { email: string | null; nom: string | null } | null {
@@ -103,11 +114,8 @@ export async function attribuerSessionLive(
   const config = configLancement()
   if (!config) return echec('non_configure')
   if (!UUID.test(sessionId)) return echec('session_introuvable')
-  const corps = JSON.stringify({ email: formateur.email, prenom: formateur.prenom })
-  return appelSigne(config, 'POST', `${BASE}/${sessionId}/formateur`, corps, DELAI_MS, lireAttribution)
-}
-
-/** Message d'un code d'erreur (pour un appelant qui n'a que le code). */
-export function messageAttribution(code: CodeErreurAttribution): string {
-  return code === 'liste_indisponible' ? MISE_A_JOUR : MESSAGES_ERREUR_LIVE[code]
+  // WHY: Studia Live exige l'identifiant de session dans le corps signé, pour
+  // qu'un corps capturé ne puisse pas être rejoué sur une autre session.
+  const corps = JSON.stringify({ session_id: sessionId, email: formateur.email, prenom: formateur.prenom })
+  return appelSigne(config, 'POST', `${BASE}/${sessionId}/formateur`, corps, DELAI_ATTRIBUTION_MS, lireAttribution)
 }

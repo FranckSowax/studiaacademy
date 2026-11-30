@@ -53,6 +53,35 @@ describe('liste de toutes les sessions', () => {
     expect(await listerToutesSessionsLive()).toMatchObject({ ok: false, code: 'reponse_invalide' })
   })
 
+  it('liste tronquée (plafond de pages atteint) : erreur plutôt qu’une liste partielle', async () => {
+    let n = 0
+    fetchMock.mockImplementation(async () => {
+      n++
+      const id = `${String(n).padStart(8, '0')}-1111-4111-8111-111111111111`
+      return json({ contrat: 1, total: 5000, limite: 50, decalage: n - 1, sessions: [{ ...SESSION, id }] })
+    })
+    const r = await listerToutesSessionsLive()
+    expect(r).toMatchObject({ ok: false, code: 'liste_tronquee' })
+    expect(!r.ok && r.message).toMatch(/trop de sessions/)
+  })
+
+  it('un identifiant répété d’une page à l’autre n’est gardé qu’une fois', async () => {
+    const S2 = S1.replace(/1/g, '2')
+    fetchMock
+      .mockResolvedValueOnce(json({ contrat: 1, total: 2, sessions: [SESSION] }))
+      .mockResolvedValueOnce(json({ contrat: 1, total: 2, sessions: [SESSION, { ...SESSION, id: S2 }] }))
+    const r = await listerToutesSessionsLive()
+    expect(r.ok && r.data.map((s) => s.id)).toEqual([S1, S2])
+  })
+
+  it('date mal formée : ramenée à null', async () => {
+    fetchMock.mockResolvedValueOnce(
+      json({ contrat: 1, total: 2, sessions: [{ ...SESSION, date_formation: '04/12/2026' }, { ...SESSION, id: S1.replace(/1/g, '2'), date_formation: '2026-12-04T10:00:00Z' }] }),
+    )
+    const r = await listerToutesSessionsLive()
+    expect(r.ok && r.data.map((s) => s.date_formation)).toEqual([null, null])
+  })
+
   it('liaison non configurée : aucun appel', async () => {
     vi.stubEnv('STUDIA_LIVE_URL', '')
     expect(await listerToutesSessionsLive()).toMatchObject({ ok: false, code: 'non_configure' })
@@ -70,7 +99,14 @@ describe('attribution', () => {
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe(`https://live.test/api/integrations/studia-academy/sessions/${S1}/formateur`)
     expect(init.method).toBe('POST')
-    expect(JSON.parse(String(init.body))).toEqual({ email: 'awa@exemple.test', prenom: 'Awa' })
+    expect(JSON.parse(String(init.body))).toEqual({ session_id: S1, email: 'awa@exemple.test', prenom: 'Awa' })
+  })
+
+  it('session_incoherente : refus transmis avec son message', async () => {
+    fetchMock.mockResolvedValueOnce(json({ error: 'session_incoherente' }, 400))
+    const r = await attribuerSessionLive(S1, { email: 'awa@exemple.test', prenom: 'Awa' })
+    expect(r).toMatchObject({ ok: false, code: 'session_incoherente' })
+    expect(!r.ok && r.message).toMatch(/bonne session/)
   })
 
   it('transmet les refus de Studia Live avec leur message', async () => {

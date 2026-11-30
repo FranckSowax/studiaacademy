@@ -89,6 +89,41 @@ export function filtrerSessions(sessions: SessionAttribuable[], filtre: FiltreSe
   })
 }
 
+const PASSEES_MAX = 5
+
+/**
+ * Répartit les sessions d'un formateur : à venir (non clôturées, datées
+ * d'aujourd'hui ou après ou sans date ; la plus proche d'abord, sans date en
+ * dernier), et passées (les 5 plus récentes).
+ *
+ * WHY: `statut_live` n'est rafraîchi que lorsqu'un admin ouvre l'onglet ; la
+ * date empêche une session passée de rester « à venir ».
+ *
+ * @param aujourdhui date du jour au format YYYY-MM-DD
+ *
+ * @example
+ * const { aVenir, passees } = repartirMesSessions(attributions, '2026-12-01')
+ */
+export function repartirMesSessions<
+  T extends { live_session_id: string; titre: string; date_formation: string | null; statut_live: StatutSessionLive },
+>(sessions: T[], aujourdhui: string): { aVenir: T[]; passees: T[] } {
+  const estAVenir = (s: T) =>
+    s.statut_live !== 'cloturee' && (s.date_formation === null || s.date_formation >= aujourdhui)
+  const aVenir = sessions
+    .filter(estAVenir)
+    .sort((a, b) => {
+      if (a.date_formation === b.date_formation) return 0
+      if (a.date_formation === null) return 1
+      if (b.date_formation === null) return -1
+      return a.date_formation.localeCompare(b.date_formation)
+    })
+  const passees = sessions
+    .filter((s) => !estAVenir(s))
+    .sort((a, b) => (b.date_formation ?? '').localeCompare(a.date_formation ?? ''))
+    .slice(0, PASSEES_MAX)
+  return { aVenir, passees }
+}
+
 /** Prénom transmis à Studia Live pour créer le compte : premier mot du nom. */
 export function prenomDe(nomComplet: string): string {
   return (nomComplet.trim().split(/\s+/)[0] || 'Formateur').slice(0, 60)

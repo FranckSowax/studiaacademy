@@ -6,6 +6,7 @@ import {
   motifNonAttribuable,
   peutAttribuer,
   prenomDe,
+  repartirMesSessions,
   type FormateurAttribuable,
   type SessionAttribuable,
 } from './attribution-regles'
@@ -98,5 +99,46 @@ describe('prénom envoyé à Studia Live', () => {
     expect(prenomDe('Awa Ndong')).toBe('Awa')
     expect(prenomDe('  ')).toBe('Formateur')
     expect(prenomDe('x'.repeat(80))).toHaveLength(60)
+  })
+})
+
+describe('répartition des sessions du formateur', () => {
+  const ligne = (id: string, date: string | null, statut_live: SessionAttribuable['statut'] = 'preparation') => ({
+    live_session_id: id,
+    titre: id,
+    date_formation: date,
+    statut_live,
+  })
+  const ids = (r: { live_session_id: string }[]) => r.map((s) => s.live_session_id)
+
+  it('à venir : non clôturée et datée d’aujourd’hui ou après, la plus proche d’abord, sans date en dernier', () => {
+    const r = repartirMesSessions(
+      [ligne('sans', null), ligne('loin', '2026-12-20'), ligne('jour', '2026-12-01'), ligne('proche', '2026-12-05')],
+      '2026-12-01',
+    )
+    expect(ids(r.aVenir)).toEqual(['jour', 'proche', 'loin', 'sans'])
+    expect(r.passees).toEqual([])
+  })
+
+  it('passées : clôturée ou datée d’avant, la plus récente d’abord, 5 au plus', () => {
+    const r = repartirMesSessions(
+      [
+        ligne('cloturee-future', '2027-01-10', 'cloturee'),
+        ligne('hier', '2026-11-30', 'preparation'),
+        ligne('a', '2026-01-01', 'cloturee'),
+        ligne('b', '2026-02-01', 'cloturee'),
+        ligne('c', '2026-03-01', 'cloturee'),
+        ligne('d', '2026-04-01', 'cloturee'),
+        ligne('sans-date', null, 'cloturee'),
+      ],
+      '2026-12-01',
+    )
+    expect(r.aVenir).toEqual([])
+    expect(ids(r.passees)).toEqual(['cloturee-future', 'hier', 'd', 'c', 'b'])
+  })
+
+  it('conserve les champs de la ligne reçue', () => {
+    const r = repartirMesSessions([{ ...ligne('x', '2026-12-02'), code: 'ABC' }], '2026-12-01')
+    expect(r.aVenir[0].code).toBe('ABC')
   })
 })

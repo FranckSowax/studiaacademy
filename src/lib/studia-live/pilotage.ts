@@ -211,6 +211,7 @@ export type CodeErreurLive =
   | 'session_verrouillee'
   | 'compte_incompatible'
   | 'email_invalide'
+  | 'session_incoherente'
   | 'indisponible'
 
 export const MESSAGES_ERREUR_LIVE: Record<CodeErreurLive, string> = {
@@ -230,6 +231,7 @@ export const MESSAGES_ERREUR_LIVE: Record<CodeErreurLive, string> = {
   compte_incompatible:
     'Cette adresse a déjà un compte Studia Live d’un autre type. Utilisez une autre adresse pour ce formateur.',
   email_invalide: 'Studia Live n’a pas accepté l’adresse e-mail de ce formateur.',
+  session_incoherente: 'Studia Live a refusé la demande : elle ne désigne pas la bonne session.',
   indisponible: 'Studia Live est momentanément indisponible. Réessayez dans quelques minutes.',
 }
 
@@ -249,6 +251,7 @@ const CODES_CONTRAT: readonly CodeErreurLive[] = [
   'session_verrouillee',
   'compte_incompatible',
   'email_invalide',
+  'session_incoherente',
   'indisponible',
 ]
 

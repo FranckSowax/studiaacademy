@@ -7,6 +7,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import type { FormateurAttribuable, SessionAttribuable, StatutSessionLive } from './attribution-regles'
+import { TABLE_ABSENTE } from './suivi'
 
 type Admin = ReturnType<typeof createAdminClient>
 const TABLE = 'live_sessions_attributions'
@@ -41,7 +42,7 @@ export async function lireFormateurs(admin: Admin): Promise<FormateurAttribuable
 /** Toutes les attributions. `erreur` est renseignée si la table manque. */
 export async function lireAttributions(admin: Admin): Promise<{ attributions: Attribution[]; erreur: string | null }> {
   const { data, error } = await admin.from(TABLE).select(COLONNES)
-  if (error) return { attributions: [], erreur: error.code === '42P01' ? MIGRATION_ATTRIBUTIONS : 'Lecture des attributions impossible.' }
+  if (error) return { attributions: [], erreur: TABLE_ABSENTE.has(error.code) ? MIGRATION_ATTRIBUTIONS : 'Lecture des attributions impossible.' }
   return { attributions: (data ?? []) as unknown as Attribution[], erreur: null }
 }
 
@@ -87,7 +88,14 @@ export async function rafraichirAttributions(
   for (const a of attributions) {
     const s = parId.get(a.live_session_id)
     if (!s) continue
-    if (s.titre === a.titre && s.date_formation === a.date_formation && s.statut === a.statut_live && s.code === a.code) continue
+    if (
+      s.titre === a.titre &&
+      s.date_formation === a.date_formation &&
+      s.statut === a.statut_live &&
+      s.code === a.code &&
+      s.formation_label === a.formation_label
+    )
+      continue
     await admin
       .from(TABLE)
       .update({ code: s.code, titre: s.titre, formation_label: s.formation_label, date_formation: s.date_formation, statut_live: s.statut })
@@ -114,12 +122,12 @@ export async function lireMesSessions(): Promise<Attribution[]> {
   const fiche = async (): Promise<string | null> => {
     const liee = await admin
       .from('collaborators')
-      .select('id')
+      .select('id, role, is_active')
       .eq('user_id', user.id)
-      .eq('role', 'formateur')
-      .eq('is_active', true)
       .maybeSingle()
-    if (liee.data) return liee.data.id as string
+    // WHY: comme `ficheFormateur`, une fiche liée au compte l'emporte, même
+    // inactive ou d'un autre rôle : on ne retombe pas alors sur l'e-mail.
+    if (liee.data) return liee.data.role === 'formateur' && liee.data.is_active === true ? (liee.data.id as string) : null
     const email = user.email?.trim().toLowerCase()
     if (!email || !user.email_confirmed_at) return null
     const parEmail = await admin

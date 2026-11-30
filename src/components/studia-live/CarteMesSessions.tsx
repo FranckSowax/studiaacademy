@@ -1,25 +1,24 @@
 import { CalendarDays, CheckCircle } from 'lucide-react'
+import { repartirMesSessions } from '@/lib/studia-live/attribution-regles'
 import type { Attribution } from '@/lib/studia-live/attributions'
 
 const date = (iso: string | null) =>
-  iso ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : 'Date à préciser'
-
-const DERNIERES = 5
+  iso
+    ? new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+    : 'Date à préciser'
 
 /**
  * Sessions Studia Live attribuées au formateur : celles à venir (les plus
- * proches d'abord), puis ses dernières sessions clôturées. Les sessions se
+ * proches d'abord), puis ses dernières sessions passées. Les sessions se
  * lancent depuis Studia Live, avec le bouton « Ouvrir Studia Live » voisin.
  *
+ * @param aujourdhui date du jour (YYYY-MM-DD, Africa/Libreville), calculée par la page
+ *
  * @example
- * <CarteMesSessions sessions={await lireMesSessions()} />
+ * <CarteMesSessions sessions={await lireMesSessions()} aujourdhui="2026-12-01" />
  */
-export function CarteMesSessions({ sessions }: { sessions: Attribution[] }) {
-  const aVenir = sessions.filter((s) => s.statut_live !== 'cloturee')
-  const closes = sessions
-    .filter((s) => s.statut_live === 'cloturee')
-    .sort((a, b) => (b.date_formation ?? '').localeCompare(a.date_formation ?? ''))
-    .slice(0, DERNIERES)
+export function CarteMesSessions({ sessions, aujourdhui }: { sessions: Attribution[]; aujourdhui: string }) {
+  const { aVenir, passees } = repartirMesSessions(sessions, aujourdhui)
 
   return (
     <section className="rounded-2xl border border-[#f0ebe3] bg-white p-6">
@@ -41,7 +40,7 @@ export function CarteMesSessions({ sessions }: { sessions: Attribution[] }) {
                 <li key={s.live_session_id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-medium text-gray-900">{s.titre}</span>
-                    <span className="block text-xs capitalize text-gray-500">
+                    <span className="block text-xs text-gray-500">
                       {date(s.date_formation)}
                       {s.formation_label ? ` · ${s.formation_label}` : ''}
                     </span>
@@ -55,11 +54,11 @@ export function CarteMesSessions({ sessions }: { sessions: Attribution[] }) {
             </ul>
           )}
 
-          {closes.length > 0 && (
+          {passees.length > 0 && (
             <>
-              <h3 className="mt-5 text-sm font-semibold text-gray-700">Dernières sessions clôturées</h3>
+              <h3 className="mt-5 text-sm font-semibold text-gray-700">Sessions passées</h3>
               <ul className="mt-2 space-y-1.5">
-                {closes.map((s) => (
+                {passees.map((s) => (
                   <li key={s.live_session_id} className="flex items-center gap-2 text-sm text-gray-600">
                     <CheckCircle className="h-4 w-4 shrink-0 text-green-600" />
                     <span className="truncate">{s.titre}</span>

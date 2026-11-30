@@ -63,14 +63,19 @@ export function LiveAttribution({
     if (!collaboratorId) return
     setOccupe(session.id)
     setRetour(null)
-    const r = await attribuerSession(session.id, collaboratorId)
-    setOccupe(null)
-    if (!r.ok) return setRetour({ ok: false, texte: r.error })
-    setRetour({
-      ok: !r.avertissement,
-      texte: `« ${session.titre} » est confiée à ${r.formateur}.${r.avertissement ? ` ${r.avertissement}` : ' Un e-mail lui est envoyé.'}`,
-    })
-    router.refresh()
+    try {
+      const r = await attribuerSession(session.id, collaboratorId)
+      if (!r.ok) return setRetour({ ok: false, texte: r.error })
+      setRetour({
+        ok: !r.avertissement,
+        texte: `« ${session.titre} » est confiée à ${r.formateur}.${r.avertissement ? ` ${r.avertissement}` : ' Un e-mail lui est envoyé.'}`,
+      })
+      router.refresh()
+    } catch {
+      setRetour({ ok: false, texte: 'Connexion interrompue. Réessayez.' })
+    } finally {
+      setOccupe(null)
+    }
   }
 
   return (
@@ -141,7 +146,10 @@ export function LiveAttribution({
         ) : (
           <ul className="divide-y">
             {visibles.map((s) => {
-              const enregistre = parId.get(parSession.get(s.id) ?? '') ?? null
+              const idEnregistre = parSession.get(s.id)
+              const enregistre = parId.get(idEnregistre ?? '') ?? null
+              // Attribuée ici à un collaborateur qui n'est plus dans la liste des formateurs actifs.
+              const formateurInactif = Boolean(idEnregistre) && !enregistre
               const choisi = parId.get(choix[s.id] ?? '') ?? null
               const motif = choisi ? motifNonAttribuable(choisi) : null
               const doublon = choisi ? aUnDoublonDeDate(attributions, choisi.id, s.date_formation, s.id) : false
@@ -171,11 +179,14 @@ export function LiveAttribution({
                     </p>
                   )}
 
+                  {formateurInactif && <p className="text-xs text-gray-500">Attribuée ici à un formateur qui n’est plus actif.</p>}
+
                   {peutAttribuer(s.statut) && formateurs.length > 0 && (
                     <div className="flex flex-wrap items-center gap-2">
                       <select
                         aria-label={`Formateur pour ${s.titre}`}
                         value={choix[s.id] ?? ''}
+                        disabled={occupe !== null}
                         onChange={(e) => setChoix({ ...choix, [s.id]: e.target.value })}
                         className="min-w-[200px] rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-sm"
                       >
@@ -187,7 +198,7 @@ export function LiveAttribution({
                           </option>
                         ))}
                       </select>
-                      <Button size="sm" disabled={!choisi || Boolean(motif) || occupe === s.id} onClick={() => attribuer(s)}>
+                      <Button size="sm" disabled={!choisi || Boolean(motif) || occupe !== null} onClick={() => attribuer(s)}>
                         {occupe === s.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserCheck className="mr-1 h-4 w-4" />}
                         Attribuer
                       </Button>

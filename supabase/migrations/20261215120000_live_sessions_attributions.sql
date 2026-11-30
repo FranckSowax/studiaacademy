@@ -7,6 +7,7 @@
 -- d'un formateur sans interroger Studia Live à chaque visite.
 --
 -- Écrite et lue par le serveur seul (service_role) : aucune policy client.
+-- Un collaborateur attribué ne peut pas être supprimé (restrict) : l'historique reste.
 -- Idempotent. Prérequis : 20261123120000_collaborators_formateur.sql.
 -- ============================================================
 
@@ -21,7 +22,7 @@ create table if not exists public.live_sessions_attributions (
   date_formation   date,
   statut_live      text not null default 'preparation'
     check (statut_live in ('preparation', 'en_cours', 'cloturee')),
-  collaborator_id  uuid not null references public.collaborators (id) on delete cascade,
+  collaborator_id  uuid not null references public.collaborators (id) on delete restrict,
   attribue_par     uuid references auth.users (id) on delete set null,
   attribue_le      timestamptz not null default now(),
   created_at       timestamptz not null default now(),
