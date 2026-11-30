@@ -1,0 +1,117 @@
+// ============================================
+// Offrir une formation — règles pures (sans E/S)
+// ============================================
+// Saisie d'une commande, contrôles, total, état d'un lien.
+
+import { z } from 'zod'
+import { isValidPhone, normalizePhone } from '@/lib/whatsapp'
+import { MONTANT_MAX, isAmountPayable } from '@/lib/ebilling/rules'
+
+export const BENEFICIAIRES_MAX = 10
+export const MESSAGE_MAX = 500
+
+const texte = (max: number) => z.string().trim().min(1).max(max)
+const optionnel = (max: number) => z.string().trim().max(max).optional()
+
+/**
+ * Corps accepté par la commande d'un cadeau.
+ * WHY: `strictObject` partout — aucun champ de prix ou de montant n'est
+ * accepté, le serveur relit le prix en base.
+ */
+export const CommandeCadeauSchema = z.strictObject({
+  cible: z.strictObject({ type: z.enum(['formation', 'evenement']), id: z.uuid() }),
+  acheteur: z.strictObject({ nom: texte(120), phone: texte(30), email: optionnel(200) }),
+  beneficiaires: z
+    .array(z.strictObject({ prenom: texte(60), nom: texte(60), email: optionnel(200), phone: optionnel(30) }))
+    .min(1)
+    .max(BENEFICIAIRES_MAX),
+  message: optionnel(MESSAGE_MAX),
+})
+export type CommandeCadeau = z.infer<typeof CommandeCadeauSchema>
+
+export interface BeneficiaireValide {
+  prenom: string
+  nom: string
+  email: string | null
+  phone: string | null
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/**
+ * Contrôles qui dépassent la forme : moyen de contact, numéros valides,
+ * doublons. Retourne les coordonnées nettoyées (e-mail en minuscules, numéro
+ * normalisé).
+ *
+ * @example
+ * const r = verifierCommande(CommandeCadeauSchema.parse(corps))
+ * if (!r.ok) return refuse(r.error)
+ */
+export function verifierCommande(
+  commande: CommandeCadeau,
+):
+  | { ok: true; acheteur: { nom: string; phone: string; email: string | null }; beneficiaires: BeneficiaireValide[] }
+  | { ok: false; error: string } {
+  const acheteurPhone = normalizePhone(commande.acheteur.phone)
+  if (!isValidPhone(acheteurPhone)) return { ok: false, error: 'Votre numéro WhatsApp est invalide.' }
+  const acheteurEmail = commande.acheteur.email?.toLowerCase() || null
+  if (acheteurEmail && !EMAIL.test(acheteurEmail)) return { ok: false, error: 'Votre adresse e-mail est invalide.' }
+
+  const beneficiaires: BeneficiaireValide[] = []
+  const vus = new Set<string>()
+  for (const b of commande.beneficiaires) {
+    const email = b.email?.toLowerCase() || null
+    const phone = b.phone ? normalizePhone(b.phone) : null
+    if (!email && !phone) return { ok: false, error: 'Indiquez un e-mail ou un numéro WhatsApp pour chaque bénéficiaire.' }
+    if (email && !EMAIL.test(email)) return { ok: false, error: `L’adresse e-mail de ${b.prenom} est invalide.` }
+    if (phone && !isValidPhone(phone)) return { ok: false, error: `Le numéro WhatsApp de ${b.prenom} est invalide.` }
+    for (const cle of [email, phone]) {
+      if (!cle) continue
+      if (vus.has(cle)) return { ok: false, error: 'Deux bénéficiaires ont les mêmes coordonnées.' }
+      vus.add(cle)
+    }
+    beneficiaires.push({ prenom: b.prenom, nom: b.nom, email, phone })
+  }
+  return { ok: true, acheteur: { nom: commande.acheteur.nom, phone: acheteurPhone, email: acheteurEmail }, beneficiaires }
+}
+
+/**
+ * Total d'un cadeau, ou pourquoi il ne peut pas être payé.
+ *
+ * @example
+ * totalCadeau(95_000, 5) // { ok: true, montant: 475000 }
+ */
+export function totalCadeau(prix: number, nb: number): { ok: true; montant: number } | { ok: false; error: string } {
+  if (!Number.isInteger(prix) || prix <= 0 || !Number.isInteger(nb) || nb < 1) {
+    return { ok: false, error: 'Cette formation ne peut pas être offerte en ligne.' }
+  }
+  const montant = prix * nb
+  if (isAmountPayable(montant)) return { ok: true, montant }
+  const max = Math.floor(MONTANT_MAX / prix)
+  return {
+    ok: false,
+    error:
+      max >= 1
+        ? `Le Mobile Money accepte jusqu’à 500 000 FCFA par paiement : ${max} bénéficiaire${max > 1 ? 's' : ''} au plus pour cette formation.`
+        : 'Le prix de cette formation dépasse ce que le Mobile Money accepte en un paiement.',
+  }
+}
+
+export type StatutBeneficiaire = 'en_attente' | 'envoye' | 'active' | 'annule'
+export type StatutCadeau = 'en_attente_paiement' | 'paye' | 'annule'
+export type EtatLien = 'activable' | 'deja_active' | 'expire' | 'indisponible'
+
+/**
+ * Ce que le lien d'un bénéficiaire permet aujourd'hui.
+ * WHY: `indisponible` répond comme une page introuvable — un lien désactivé
+ * ne dit rien de ce qu'il était.
+ */
+export function etatLien(
+  lien: { statut: StatutBeneficiaire; cadeauStatut: StatutCadeau; dateEvenement: string | null },
+  aujourdhui: string,
+): EtatLien {
+  if (lien.statut === 'active') return 'deja_active'
+  if (lien.statut !== 'envoye' || lien.cadeauStatut !== 'paye') return 'indisponible'
+  if (lien.dateEvenement && lien.dateEvenement.slice(0, 10) < aujourdhui) return 'expire'
+  return 'activable'
+}

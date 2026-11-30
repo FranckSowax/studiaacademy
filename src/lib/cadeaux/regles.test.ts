@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest'
+import { BENEFICIAIRES_MAX, CommandeCadeauSchema, etatLien, totalCadeau, verifierCommande } from './regles'
+
+const beneficiaire = (over: Record<string, unknown> = {}) => ({
+  prenom: 'Awa',
+  nom: 'Ndong',
+  email: 'awa@exemple.test',
+  phone: '+24177123456',
+  ...over,
+})
+const commande = (over: Record<string, unknown> = {}) => ({
+  cible: { type: 'formation', id: '11111111-1111-4111-8111-111111111111' },
+  acheteur: { nom: 'Jean Client', phone: '+24166000000', email: 'jean@exemple.test' },
+  beneficiaires: [beneficiaire()],
+  message: 'Bon anniversaire !',
+  ...over,
+})
+
+describe('saisie d’un cadeau', () => {
+  it('accepte une commande complète', () => {
+    expect(CommandeCadeauSchema.safeParse(commande()).success).toBe(true)
+  })
+  it('refuse tout champ de prix ou de montant', () => {
+    expect(CommandeCadeauSchema.safeParse(commande({ montant: 100 })).success).toBe(false)
+    expect(CommandeCadeauSchema.safeParse(commande({ beneficiaires: [beneficiaire({ prix: 1 })] })).success).toBe(false)
+  })
+  it(`de 1 à ${BENEFICIAIRES_MAX} bénéficiaires`, () => {
+    expect(CommandeCadeauSchema.safeParse(commande({ beneficiaires: [] })).success).toBe(false)
+    const trop = Array.from({ length: BENEFICIAIRES_MAX + 1 }, (_, i) => beneficiaire({ email: `p${i}@exemple.test`, phone: undefined }))
+    expect(CommandeCadeauSchema.safeParse(commande({ beneficiaires: trop })).success).toBe(false)
+  })
+  it('mot personnel limité à 500 caractères', () => {
+    expect(CommandeCadeauSchema.safeParse(commande({ message: 'x'.repeat(501) })).success).toBe(false)
+  })
+})
+
+describe('contrôles de la commande', () => {
+  const lire = (c: Record<string, unknown>) => CommandeCadeauSchema.parse(c)
+
+  it('chaque bénéficiaire a un e-mail ou un numéro', () => {
+    const r = verifierCommande(lire(commande({ beneficiaires: [beneficiaire({ email: undefined, phone: undefined })] })))
+    expect(r).toEqual({ ok: false, error: 'Indiquez un e-mail ou un numéro WhatsApp pour chaque bénéficiaire.' })
+  })
+  it('numéros normalisés ; un numéro invalide est refusé', () => {
+    const ok = verifierCommande(lire(commande({ beneficiaires: [beneficiaire({ phone: '077 12 34 56', email: undefined })] })))
+    // Gabon : le 0 de tête est conservé (APP_COUNTRY_KEEPS_LEADING_ZERO).
+    expect(ok.ok && ok.beneficiaires[0].phone).toBe('241077123456')
+    const ko = verifierCommande(lire(commande({ beneficiaires: [beneficiaire({ phone: '123', email: undefined })] })))
+    expect(ko.ok).toBe(false)
+  })
+  it('pas deux fois le même e-mail ni le même numéro', () => {
+    const memeEmail = verifierCommande(
+      lire(commande({ beneficiaires: [beneficiaire({ phone: undefined }), beneficiaire({ email: 'AWA@exemple.test', phone: undefined, prenom: 'Bis' })] })),
+    )
+    expect(memeEmail).toEqual({ ok: false, error: 'Deux bénéficiaires ont les mêmes coordonnées.' })
+    const memeNumero = verifierCommande(
+      lire(commande({ beneficiaires: [beneficiaire({ email: undefined }), beneficiaire({ email: undefined, phone: '24177123456', prenom: 'Bis' })] })),
+    )
+    expect(memeNumero.ok).toBe(false)
+  })
+  it('e-mails mis en minuscules, textes nettoyés', () => {
+    const r = verifierCommande(lire(commande({ beneficiaires: [beneficiaire({ email: ' Awa@Exemple.test ', prenom: '  Awa ' })] })))
+    expect(r.ok && r.beneficiaires[0]).toMatchObject({ email: 'awa@exemple.test', prenom: 'Awa' })
+  })
+})
+
+describe('total', () => {
+  it('prix × nombre, dans les bornes du Mobile Money', () => {
+    expect(totalCadeau(95_000, 5)).toEqual({ ok: true, montant: 475_000 })
+  })
+  it('au-delà de 500 000 FCFA : dit combien de bénéficiaires au plus', () => {
+    expect(totalCadeau(95_000, 6)).toEqual({
+      ok: false,
+      error: 'Le Mobile Money accepte jusqu’à 500 000 FCFA par paiement : 5 bénéficiaires au plus pour cette formation.',
+    })
+  })
+  it('prix nul ou non entier : refusé', () => {
+    expect(totalCadeau(0, 1).ok).toBe(false)
+    expect(totalCadeau(1000.5, 1).ok).toBe(false)
+  })
+})
+
+describe('état d’un lien', () => {
+  const base = { statut: 'envoye', cadeauStatut: 'paye', dateEvenement: null } as const
+  it('activable quand le cadeau est payé et le lien envoyé', () => {
+    expect(etatLien(base, '2026-12-01')).toBe('activable')
+  })
+  it('déjà activé, annulé, ou cadeau non payé', () => {
+    expect(etatLien({ ...base, statut: 'active' }, '2026-12-01')).toBe('deja_active')
+    expect(etatLien({ ...base, statut: 'annule' }, '2026-12-01')).toBe('indisponible')
+    expect(etatLien({ ...base, cadeauStatut: 'en_attente_paiement' }, '2026-12-01')).toBe('indisponible')
+    expect(etatLien({ ...base, cadeauStatut: 'annule' }, '2026-12-01')).toBe('indisponible')
+  })
+  it('événement passé : expiré ; le jour même reste activable', () => {
+    expect(etatLien({ ...base, dateEvenement: '2026-11-30' }, '2026-12-01')).toBe('expire')
+    expect(etatLien({ ...base, dateEvenement: '2026-12-01' }, '2026-12-01')).toBe('activable')
+  })
+})
