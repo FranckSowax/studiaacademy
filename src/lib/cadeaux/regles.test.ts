@@ -143,4 +143,11 @@ describe('état d’un lien', () => {
     expect(etatLien({ ...base, dateEvenement: '2026-11-30' }, '2026-12-01')).toBe('expire')
     expect(etatLien({ ...base, dateEvenement: '2026-12-01' }, '2026-12-01')).toBe('activable')
   })
+  it('la date de l’événement se lit à Libreville (UTC+1), pas en UTC', () => {
+    // 23 h 30 UTC le 1er = 0 h 30 le 2 à Libreville : le 2, l'événement a lieu « aujourd'hui ».
+    expect(etatLien({ ...base, dateEvenement: '2026-12-01T23:30:00+00:00' }, '2026-12-02')).toBe('activable')
+    expect(etatLien({ ...base, dateEvenement: '2026-12-01T23:30:00+00:00' }, '2026-12-03')).toBe('expire')
+    // 0 h 30 UTC le 2 = 1 h 30 le 2 à Libreville : même jour.
+    expect(etatLien({ ...base, dateEvenement: '2026-12-02T00:30:00Z' }, '2026-12-02')).toBe('activable')
+  })
 })

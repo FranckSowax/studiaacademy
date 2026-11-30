@@ -161,10 +161,20 @@ export type StatutBeneficiaire ='en_attente' | 'envoye' | 'active' | 'annule'
 export type StatutCadeau = 'en_attente_paiement' | 'paye' | 'annule'
 export type EtatLien = 'activable' | 'deja_active' | 'expire' | 'indisponible'
 
+/** Jour (AAAA-MM-JJ) d'un instant ISO, lu à Libreville (UTC+1). */
+function jourLibreville(iso: string): string {
+  const t = Date.parse(iso)
+  // Repli : une valeur illisible garde ses dix premiers caractères.
+  return Number.isNaN(t) ? iso.slice(0, 10) : new Date(t).toLocaleDateString('en-CA', { timeZone: 'Africa/Libreville' })
+}
+
 /**
- * Ce que le lien d'un bénéficiaire permet aujourd'hui.
+ * Ce que le lien d'un bénéficiaire permet aujourd'hui. `aujourdhui` est la date
+ * du jour à Libreville (AAAA-MM-JJ).
  * WHY: `indisponible` répond comme une page introuvable — un lien désactivé
- * ne dit rien de ce qu'il était.
+ * ne dit rien de ce qu'il était. La date de l'événement est ramenée au même
+ * fuseau que « aujourd'hui » : en UTC, un événement après 23 h expirerait
+ * une heure trop tôt.
  */
 export function etatLien(
   lien: { statut: StatutBeneficiaire; cadeauStatut: StatutCadeau; dateEvenement: string | null },
@@ -172,6 +182,6 @@ export function etatLien(
 ): EtatLien {
   if (lien.statut === 'active') return 'deja_active'
   if (lien.statut !== 'envoye' || lien.cadeauStatut !== 'paye') return 'indisponible'
-  if (lien.dateEvenement && lien.dateEvenement.slice(0, 10) < aujourdhui) return 'expire'
+  if (lien.dateEvenement && jourLibreville(lien.dateEvenement) < aujourdhui) return 'expire'
   return 'activable'
 }
