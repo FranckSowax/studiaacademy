@@ -9,14 +9,14 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { toast } from 'sonner'
 import Link from 'next/link'
-import { Eye, EyeOff, Loader2, CheckCircle, Sparkles, GraduationCap, Presentation, Building2 } from 'lucide-react'
+import { Eye, EyeOff, Loader2, CheckCircle, Sparkles, GraduationCap, Building2 } from 'lucide-react'
 
 export default function SignupPage() {
   const router = useRouter()
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [accountType, setAccountType] = useState<'student' | 'teacher' | 'pro'>('student')
+  const [accountType, setAccountType] = useState<'student' | 'pro'>('student')
   const [showPassword, setShowPassword] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [isSuccess, setIsSuccess] = useState(false)
@@ -48,7 +48,7 @@ export default function SignupPage() {
       // Si la session est immédiate (confirmation e-mail désactivée), on route
       // directement vers l'espace adapté.
       if (data.session) {
-        const dest = accountType === 'teacher' ? '/professeur' : accountType === 'pro' ? '/pro' : '/dashboard'
+        const dest = accountType === 'pro' ? '/pro' : '/dashboard'
         toast.success('Compte créé !')
         router.push(dest)
         router.refresh()
@@ -194,10 +194,9 @@ export default function SignupPage() {
             </div>
             <div className="space-y-2">
               <Label className="text-gray-700">Vous êtes</Label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 gap-2">
                 {([
                   { v: 'student', icon: GraduationCap, label: 'Étudiant', sub: 'ou particulier' },
-                  { v: 'teacher', icon: Presentation, label: 'Professeur', sub: 'enseignant' },
                   { v: 'pro', icon: Building2, label: 'Professionnel', sub: 'entreprise / RH' },
                 ] as const).map((o) => {
                   const active = accountType === o.v

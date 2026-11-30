@@ -63,7 +63,10 @@ function fauxClientService() {
         select: () => requete,
         eq: () => requete,
         in: () => requete,
+        is: () => requete,
         not: () => requete,
+        neq: () => requete,
+        gte: () => requete,
         order: () => requete,
         limit: () => requete,
         update(valeurs: Record<string, unknown>) {
@@ -204,7 +207,14 @@ describe('tâche planifiée', () => {
     const r = await appel('Bearer secret-de-cron-0123456789')
     expect(r.status).toBe(200)
     const corps = await r.json()
-    expect(corps).toEqual({ total: 1, nouvelles: 0, details_recharges: 1, details_en_echec: 0, supprimees: 0 })
+    expect(corps).toEqual({
+      total: 1,
+      nouvelles: 0,
+      details_recharges: 1,
+      details_en_echec: 0,
+      supprimees: 0,
+      notifications: { rappels: 0, resultats: 0 },
+    })
     expect(JSON.stringify(base.operations)).not.toContain('jeton-frais')
   })
 })

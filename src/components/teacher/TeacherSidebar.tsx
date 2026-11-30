@@ -6,38 +6,71 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard,
   FileCheck,
-  ListChecks,
   Users,
   GraduationCap,
   ArrowLeft,
-  Trophy,
-  Sparkles,
-  BookOpen,
+  Bell,
+  CalendarDays,
+  Library,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { OuvrirStudiaLiveButton } from '@/components/studia-live/OuvrirStudiaLiveButton'
+import type { EntreeMenu, IconeMenu } from '@/lib/formateur/acces-regles'
 
-const menuItems = [
-  { icon: LayoutDashboard, label: "Vue d'ensemble", href: '/professeur' },
-  { icon: FileCheck, label: 'Correction de copies', href: '/professeur/correction' },
-  { icon: ListChecks, label: 'Devoirs QCM', href: '/professeur/qcm' },
-  { icon: Trophy, label: 'Kahoot', href: '/professeur/kahoot' },
-  { icon: Users, label: 'Mes classes', href: '/professeur/classes' },
-  { icon: Sparkles, label: 'Outils IA', href: '/outils' },
-  { icon: BookOpen, label: 'Formations', href: '/formations/en-ligne' },
-]
+const ICONES: Record<IconeMenu, typeof LayoutDashboard> = {
+  accueil: LayoutDashboard,
+  sessions: CalendarDays,
+  participants: Users,
+  ressources: Library,
+  notifications: Bell,
+  correction: FileCheck,
+  classes: GraduationCap,
+}
 
 interface TeacherSidebarProps {
   className?: string
   onNavigate?: () => void
+  menu: { principal: EntreeMenu[]; scolaire: EntreeMenu[] }
+  /** Notifications non lues, affichées sur l'entrée Notifications. */
+  nonLues: number
 }
 
-export function TeacherSidebar({ className, onNavigate }: TeacherSidebarProps) {
+export function TeacherSidebar({ className, onNavigate, menu, nonLues }: TeacherSidebarProps) {
   const pathname = usePathname()
 
   const isActive = (href: string) => {
     if (href === '/professeur') return pathname === '/professeur'
     return pathname.startsWith(href)
+  }
+
+  const ligne = (entree: EntreeMenu) => {
+    const active = isActive(entree.href)
+    const Icone = ICONES[entree.icone]
+    return (
+      <li key={entree.href}>
+        <Link
+          href={entree.href}
+          onClick={onNavigate}
+          className={cn(
+            'w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 relative',
+            active
+              ? 'bg-[#fff7ed] text-[#e97e42]'
+              : 'text-gray-600 hover:bg-[#fff7ed]/50 hover:text-[#e97e42]'
+          )}
+        >
+          <Icone className="w-5 h-5 flex-shrink-0" />
+          <span className="font-medium">{entree.label}</span>
+          {entree.icone === 'notifications' && nonLues > 0 && (
+            <span className="ml-auto rounded-full bg-[#e97e42] px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${nonLues} non lues`}>
+              {nonLues > 99 ? '99+' : nonLues}
+            </span>
+          )}
+          {active && (
+            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-gradient-to-b from-[#e97e42] to-[#d56a2e] rounded-r-full" />
+          )}
+        </Link>
+      </li>
+    )
   }
 
   return (
@@ -57,35 +90,17 @@ export function TeacherSidebar({ className, onNavigate }: TeacherSidebarProps) {
       </div>
       <div className="inline-flex items-center gap-1.5 bg-[#fff7ed] text-[#a84d16] px-2.5 py-1 rounded-full text-xs font-medium mb-8 w-fit">
         <GraduationCap className="w-3 h-3" />
-        Espace Professeur
+        Espace formateur
       </div>
 
       <nav className="flex-1">
-        <ul className="space-y-2">
-          {menuItems.map((item) => {
-            const active = isActive(item.href)
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  onClick={onNavigate}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 relative',
-                    active
-                      ? 'bg-[#fff7ed] text-[#e97e42]'
-                      : 'text-gray-600 hover:bg-[#fff7ed]/50 hover:text-[#e97e42]'
-                  )}
-                >
-                  <item.icon className="w-5 h-5 flex-shrink-0" />
-                  <span className="font-medium">{item.label}</span>
-                  {active && (
-                    <div className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-8 bg-gradient-to-b from-[#e97e42] to-[#d56a2e] rounded-r-full" />
-                  )}
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+        <ul className="space-y-2">{menu.principal.map(ligne)}</ul>
+        {menu.scolaire.length > 0 && (
+          <>
+            <p className="mt-6 mb-2 px-4 text-xs font-semibold uppercase tracking-wide text-gray-400">Outils scolaires</p>
+            <ul className="space-y-2">{menu.scolaire.map(ligne)}</ul>
+          </>
+        )}
       </nav>
 
       {/* Visible seulement pour un compte autorisé (cf. peutEntrerCommeFormateur) */}

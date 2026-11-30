@@ -103,9 +103,9 @@ describe('GET /auth/apres-connexion', () => {
     expect(await destination()).toBe('/dashboard')
   })
 
-  it('types de compte existants conservés : professeur et pro', async () => {
+  it('type « teacher » seul : traité comme un compte ordinaire ; pro conservé', async () => {
     etat.accountType = 'teacher'
-    expect(await destination()).toBe('/professeur')
+    expect(await destination()).toBe('/dashboard')
     etat.accountType = 'pro'
     expect(await destination()).toBe('/pro')
   })

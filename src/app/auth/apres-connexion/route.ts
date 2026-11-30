@@ -9,7 +9,7 @@ export const runtime = 'nodejs'
 /**
  * GET /auth/apres-connexion — choisit l'espace d'arrivée du compte qui
  * vient de se connecter, entièrement côté serveur :
- *  - formateur désigné par un administrateur, ou compte « professeur » : /professeur ;
+ *  - formateur désigné par un administrateur : /professeur ;
  *  - compte « pro » : /pro ;
  *  - sinon : /dashboard.
  *
@@ -49,5 +49,7 @@ export async function GET() {
     .eq('id', user.id)
     .maybeSingle()
   const type = profil?.account_type
-  return vers(type === 'teacher' ? '/professeur' : type === 'pro' ? '/pro' : '/dashboard')
+  // WHY: le type « teacher » n'ouvre plus l'espace formateur (réservé aux
+  // formateurs désignés) ; un ancien professeur y accède depuis son tableau de bord.
+  return vers(type === 'pro' ? '/pro' : '/dashboard')
 }
