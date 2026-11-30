@@ -4,9 +4,18 @@ import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { Menu, X } from 'lucide-react'
+import type { EntreeMenu } from '@/lib/formateur/acces-regles'
 import { TeacherSidebar } from './TeacherSidebar'
 
-export function TeacherLayoutShell({ children }: { children: React.ReactNode }) {
+export function TeacherLayoutShell({
+  children,
+  menu,
+  nonLues,
+}: {
+  children: React.ReactNode
+  menu: { principal: EntreeMenu[]; scolaire: EntreeMenu[] }
+  nonLues: number
+}) {
   const [mobileOpen, setMobileOpen] = useState(false)
 
   return (
@@ -39,12 +48,12 @@ export function TeacherLayoutShell({ children }: { children: React.ReactNode }) 
           mobileOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <TeacherSidebar onNavigate={() => setMobileOpen(false)} />
+        <TeacherSidebar onNavigate={() => setMobileOpen(false)} menu={menu} nonLues={nonLues} />
       </div>
 
       <div className="flex">
         <div className="hidden lg:block">
-          <TeacherSidebar />
+          <TeacherSidebar menu={menu} nonLues={nonLues} />
         </div>
         <main className="flex-1 p-4 sm:p-6 lg:p-8 min-w-0">{children}</main>
       </div>
