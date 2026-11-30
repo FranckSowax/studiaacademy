@@ -13,7 +13,7 @@ import { signer } from './signature'
  * journalisé (statut HTTP seul) ni transmis à un service tiers.
  */
 
-const BASE = '/api/integrations/studia-academy/sessions'
+export const BASE = '/api/integrations/studia-academy/sessions'
 const DELAI_LECTURE_MS = 10_000
 const DELAI_FINALES_MS = 5 * 60_000
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -208,6 +208,10 @@ export type CodeErreurLive =
   | 'injoignable'
   | 'reponse_invalide'
   | 'erreur_inconnue'
+  | 'session_verrouillee'
+  | 'compte_incompatible'
+  | 'email_invalide'
+  | 'indisponible'
 
 export const MESSAGES_ERREUR_LIVE: Record<CodeErreurLive, string> = {
   non_configure: 'Liaison Studia Live non configurée',
@@ -222,11 +226,16 @@ export const MESSAGES_ERREUR_LIVE: Record<CodeErreurLive, string> = {
   injoignable: 'Impossible de joindre Studia Live.',
   reponse_invalide: 'Réponse inattendue de Studia Live.',
   erreur_inconnue: 'Studia Live a renvoyé une erreur.',
+  session_verrouillee: 'Cette session a déjà démarré : son animateur ne peut plus changer.',
+  compte_incompatible:
+    'Cette adresse a déjà un compte Studia Live d’un autre type. Utilisez une autre adresse pour ce formateur.',
+  email_invalide: 'Studia Live n’a pas accepté l’adresse e-mail de ce formateur.',
+  indisponible: 'Studia Live est momentanément indisponible. Réessayez dans quelques minutes.',
 }
 
 export type ResultatLive<T> = { ok: true; data: T } | { ok: false; code: CodeErreurLive; message: string }
 
-function echec(code: CodeErreurLive): { ok: false; code: CodeErreurLive; message: string } {
+export function echec(code: CodeErreurLive): { ok: false; code: CodeErreurLive; message: string } {
   return { ok: false, code, message: MESSAGES_ERREUR_LIVE[code] }
 }
 
@@ -237,6 +246,10 @@ const CODES_CONTRAT: readonly CodeErreurLive[] = [
   'email_non_configure',
   'relance_forcee_ciblee_uniquement',
   'participants_invalides',
+  'session_verrouillee',
+  'compte_incompatible',
+  'email_invalide',
+  'indisponible',
 ]
 
 const PAR_STATUT: Record<number, CodeErreurLive> = {
@@ -262,7 +275,7 @@ const objet = (v: unknown): v is Record<string, unknown> => typeof v === 'object
  * signature porte sur `${timestamp}.`. Ne lève jamais et ne journalise
  * que le statut HTTP.
  */
-async function appelSigne<T>(
+export async function appelSigne<T>(
   config: ConfigLancement,
   methode: 'GET' | 'POST',
   chemin: string,
