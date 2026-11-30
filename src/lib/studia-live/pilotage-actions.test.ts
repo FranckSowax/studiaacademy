@@ -214,6 +214,7 @@ describe('tâche planifiée', () => {
       details_en_echec: 0,
       supprimees: 0,
       notifications: { rappels: 0, resultats: 0 },
+      bilans: { envoyes: 0, clos: 0 },
     })
     expect(JSON.stringify(base.operations)).not.toContain('jeton-frais')
   })

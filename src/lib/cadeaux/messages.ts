@@ -2,7 +2,13 @@
 // Offrir une formation — contenu des messages (règles pures)
 // ============================================
 
-const echapper = (v: string) =>
+/**
+ * Échappe une valeur saisie avant de l'insérer dans du HTML.
+ *
+ * @example
+ * echapper('<b>') // '&lt;b&gt;'
+ */
+export const echapper = (v: string) =>
   v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
 const fcfa = (n: number) => `${new Intl.NumberFormat('fr-FR').format(n)} FCFA`
