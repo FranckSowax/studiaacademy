@@ -1,25 +1,13 @@
 'use client'
 
 import { useState, useMemo } from 'react'
-import Link from 'next/link'
-import Image from 'next/image'
-import { Search, BarChart, PlayCircle, X } from 'lucide-react'
-import { formatNumber } from '@/lib/utils'
-import { HorizontalGallery } from '@/components/sections/HorizontalGallery'
+import { Search, PlayCircle, X } from 'lucide-react'
+import { CourseCard, type CatalogFormation } from '@/components/home/CourseCatalog'
 import { SECTEURS } from '@/lib/secteurs'
-import { PlacesLimiteesBandeau } from '@/components/formations/PlacesLimiteesBandeau'
-import { etatPlaces, type EtatPlaces, type PlacesParFormation } from '@/lib/formations/places'
+import { etatPlaces, type PlacesParFormation } from '@/lib/formations/places'
 
-export interface BrowserFormation {
-  id: string
-  slug: string
-  titre: string
-  sous_titre: string | null
-  categorie: string | null
-  niveau: string | null
-  prix_fcfa: number
-  cover_image: string | null
-}
+/** Même forme que les cartes de l'accueil : une seule carte pour les deux pages. */
+export type BrowserFormation = CatalogFormation
 
 const ORDER = SECTEURS.map((s) => s.label)
 
@@ -30,29 +18,6 @@ const PRIX_OPTIONS: { key: string; label: string; test: (p: number) => boolean }
   { key: '60-100', label: '60–100k', test: (p) => p > 60000 && p <= 100000 },
   { key: 'gt100', label: '> 100k', test: (p) => p > 100000 },
 ]
-
-function Card({ f, places }: { f: BrowserFormation; places: EtatPlaces | null }) {
-  return (
-    // Couverture en 16:9 : cartes plus larges pour garder une image lisible.
-    <Link href={`/formations/en-ligne/${f.slug}`} className="snap-start flex-shrink-0 w-[240px] sm:w-[280px] group">
-      <div className="relative aspect-video rounded-2xl overflow-hidden bg-gradient-to-br from-[#e97e42]/20 to-[#7C3AED]/15 border border-[#f0ebe3] mb-2.5">
-        {f.cover_image ? (
-          <Image src={f.cover_image} alt={f.titre} fill sizes="(max-width:640px) 240px, 280px" className="object-cover group-hover:scale-105 transition-transform duration-300" />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center"><PlayCircle className="w-10 h-10 text-[#e97e42]/60" /></div>
-        )}
-        <PlacesLimiteesBandeau etat={places} />
-        <span className={`absolute left-2 bg-white/95 text-gray-900 text-xs font-bold px-2 py-0.5 rounded-full ${places ? 'bottom-9' : 'bottom-2'}`}>
-          {f.prix_fcfa > 0 ? `${formatNumber(f.prix_fcfa)} FCFA` : 'Gratuit'}
-        </span>
-      </div>
-      <h3 className="font-semibold text-sm text-gray-900 leading-tight line-clamp-2 group-hover:text-[#e97e42] transition-colors">{f.titre}</h3>
-      <div className="flex items-center gap-2 text-[11px] text-gray-400 mt-1">
-        {f.niveau && <span className="inline-flex items-center gap-1"><BarChart className="w-3 h-3" />{f.niveau}</span>}
-      </div>
-    </Link>
-  )
-}
 
 export function FormationsBrowser({
   formations,
@@ -173,9 +138,11 @@ export function FormationsBrowser({
                 <h2 className="text-xl font-bold font-heading text-gray-900">{g.cat}</h2>
                 <span className="text-xs text-gray-400">{g.items.length} formation{g.items.length > 1 ? 's' : ''}</span>
               </div>
-              <HorizontalGallery>
-                {g.items.map((f) => <Card key={f.id} f={f} places={etatPlaces(places[f.id]?.max, places[f.id]?.prises)} />)}
-              </HorizontalGallery>
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+                {g.items.map((f) => (
+                  <CourseCard key={f.id} f={f} places={etatPlaces(places[f.id]?.max, places[f.id]?.prises)} />
+                ))}
+              </div>
             </section>
           ))}
         </div>

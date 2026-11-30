@@ -333,12 +333,29 @@ export function StudiaLiveSection() {
             </a>
           </article>
         </div>
+      </div>
+    </section>
+  )
+}
 
-        {/* Pourquoi c'est plus immersif */}
-        <div className="mt-16">
-          <h3 className="text-center font-heading text-2xl font-extrabold text-gray-900 md:text-3xl">
+/**
+ * Les quatre raisons pour lesquelles on apprend mieux avec Studia Academy.
+ * Section à part, placée sous les événements de la page d'accueil.
+ *
+ * @example
+ * <PourquoiStudiaSection />
+ */
+export function PourquoiStudiaSection() {
+  return (
+    <section aria-labelledby="pourquoi-studia-titre" className="w-full bg-white py-20 md:py-24">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div>
+          <h2
+            id="pourquoi-studia-titre"
+            className="text-center font-heading text-2xl font-extrabold text-gray-900 md:text-3xl"
+          >
             Pourquoi on apprend mieux avec Studia Academy
-          </h3>
+          </h2>
           <ol className="mt-8 grid gap-px overflow-hidden rounded-3xl border border-[#ece4d8] bg-[#ece4d8] sm:grid-cols-2 lg:grid-cols-4">
             {ARGUMENTS.map((a, i) => (
               <li key={a.titre} className="bg-white p-6">
