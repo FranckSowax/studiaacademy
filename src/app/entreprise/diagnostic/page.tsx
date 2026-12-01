@@ -4,7 +4,9 @@ import { redirect } from 'next/navigation'
 import { Header } from '@/components/layout/header'
 import { FormulaireDiagnostic } from '@/components/diagnostic-ia/FormulaireDiagnostic'
 import { SuiviDemande } from '@/components/diagnostic-ia/SuiviDemande'
+import { lireAvancement } from '@/lib/diagnostic-ia/collecte'
 import { lireDerniereDemande } from '@/lib/diagnostic-ia/lecture'
+import { lienQuestionnaire } from '@/lib/diagnostic-ia/messages'
 import { SECTEURS_DIAGNOSTIC } from '@/lib/diagnostic-ia/secteurs'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -17,8 +19,14 @@ export default async function DiagnosticEntreprisePage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) redirect('/login?redirect=/entreprise/diagnostic')
 
-  const demande = await lireDerniereDemande(createAdminClient(), user.id)
+  const admin = createAdminClient()
+  const demande = await lireDerniereDemande(admin, user.id)
+  // Une demande close n'est plus en attente : le formulaire d'une nouvelle demande revient sous le suivi.
   const enAttente = demande && ['demande', 'generation', 'a_valider', 'publie'].includes(demande.statut)
+  const partage =
+    demande?.code && ['publie', 'clos'].includes(demande.statut)
+      ? { lien: lienQuestionnaire(demande.code), avancement: await lireAvancement(admin, demande.id, demande.fiche.departements) }
+      : undefined
   // WHY: l'inscription ne pose que `full_name` dans les métadonnées du compte ; aucun téléphone n'y est stocké.
   const meta = (user.user_metadata ?? {}) as { full_name?: string }
 
@@ -35,7 +43,7 @@ export default async function DiagnosticEntreprisePage() {
               départements, que vos équipes remplissent en 8 minutes sur leur téléphone.
             </p>
           </div>
-          {demande && (enAttente || demande.statut === 'refuse') && <SuiviDemande diagnostic={demande} />}
+          {demande && <SuiviDemande diagnostic={demande} partage={partage} />}
           {!enAttente && (
             <FormulaireDiagnostic
               secteurs={SECTEURS_DIAGNOSTIC}

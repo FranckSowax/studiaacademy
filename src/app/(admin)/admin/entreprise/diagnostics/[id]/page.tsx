@@ -8,7 +8,9 @@ import { ArrowLeft } from 'lucide-react'
 import { DiagnosticRelecture } from '@/components/admin/DiagnosticRelecture'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { generationConfiguree } from '@/lib/diagnostic-ia/generation'
+import { lireAvancement } from '@/lib/diagnostic-ia/collecte'
 import { estPerimee, LIBELLES_STATUT, lireDiagnostic } from '@/lib/diagnostic-ia/lecture'
+import { lienQuestionnaire } from '@/lib/diagnostic-ia/messages'
 import { FAMILLES, LICENCES_IA, SUITES } from '@/lib/diagnostic-ia/referentiels'
 import { estUuid } from '@/lib/entreprise/dossier-regles'
 import { libelleSecteur } from '@/lib/diagnostic-ia/secteurs'
@@ -16,14 +18,19 @@ import { createAdminClient } from '@/lib/supabase/admin'
 
 const libelle = (liste: readonly { id: string; label: string }[], id: string) => liste.find((e) => e.id === id)?.label ?? id
 
-/** Admin — une demande de diagnostic IA : fiche, génération, relecture. */
+/** Admin — une demande de diagnostic IA : fiche, génération, relecture, publication et suivi des réponses. */
 export default async function AdminDiagnosticPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin()
   const { id } = await params
   if (!estUuid(id)) notFound()
-  const d = await lireDiagnostic(createAdminClient(), id)
+  const admin = createAdminClient()
+  const d = await lireDiagnostic(admin, id)
   if (!d) notFound()
   const f = d.fiche
+  const partage =
+    d.code && ['publie', 'clos'].includes(d.statut)
+      ? { lien: lienQuestionnaire(d.code), avancement: await lireAvancement(admin, d.id, f.departements) }
+      : undefined
 
   return (
     <div className="space-y-6">
@@ -49,7 +56,13 @@ export default async function AdminDiagnosticPage({ params }: { params: Promise<
       </section>
 
       {/* key : après chaque écriture, l'écran repart de la ligne relue (voir DiagnosticRelecture). */}
-      <DiagnosticRelecture key={d.updated_at} diagnostic={d} modeleDisponible={generationConfiguree()} generationInterrompue={estPerimee(d)} />
+      <DiagnosticRelecture
+        key={d.updated_at}
+        diagnostic={d}
+        modeleDisponible={generationConfiguree()}
+        generationInterrompue={estPerimee(d)}
+        partage={partage}
+      />
     </div>
   )
 }

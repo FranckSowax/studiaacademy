@@ -39,6 +39,10 @@ export const RATE_LIMITS = {
   teacherSendPerUser: { limit: 200, windowSeconds: 86_400 },
   // Demandes de diagnostic IA : 3 par compte et par jour.
   diagnosticDemandePerUser: { limit: 3, windowSeconds: 86_400 },
+  // Réponses au diagnostic IA. Par adresse IP : large, tout un service répond derrière la même adresse.
+  diagnosticReponsePerIp: { limit: 300, windowSeconds: 3600 },
+  // Par questionnaire : borne haute contre un envoi en masse.
+  diagnosticReponsePerCode: { limit: 3000, windowSeconds: 86_400 },
 } as const satisfies Record<string, RateLimitRule>
 
 /** Générations de diagnostic par jour, tous admins confondus (DIAGNOSTIC_GENERATION_DAILY_CAP, 20 par défaut). */

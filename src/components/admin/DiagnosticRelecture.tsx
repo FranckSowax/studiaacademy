@@ -1,12 +1,16 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useState, useSyncExternalStore, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react'
+import { PartageQuestionnaire } from '@/components/diagnostic-ia/PartageQuestionnaire'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { enregistrerCatalogue, genererDiagnostic, refuserDiagnostic, utiliserPackGenerique } from '@/lib/diagnostic-ia/admin-actions'
+import {
+  cloreDiagnostic, enregistrerCatalogue, genererDiagnostic, publierDiagnostic, refuserDiagnostic, utiliserPackGenerique,
+} from '@/lib/diagnostic-ia/admin-actions'
 import type { Catalogue, Tache } from '@/lib/diagnostic-ia/catalogue'
+import type { Avancement } from '@/lib/diagnostic-ia/collecte'
 import type { Diagnostic } from '@/lib/diagnostic-ia/lecture'
 
 interface Props {
@@ -18,9 +22,35 @@ interface Props {
    * WHY: calculé par la page côté serveur — l'horloge du navigateur donnerait un écart d'hydratation.
    */
   generationInterrompue: boolean
+  /** Lien public et nombre de réponses, pour un questionnaire publié ou clos. */
+  partage?: { lien: string; avancement: Avancement }
 }
 
 const LIBELLE_MIN = 3
+const ACTION_IMPOSSIBLE = 'Action impossible pour le moment. Réessayez.'
+
+/**
+ * Message gardé d'un montage à l'autre : la publication change `updated_at`, donc la `key` du
+ * composant, et un simple état serait perdu avant d'être lu.
+ */
+const cleNotification = (id: string) => `diag-notif:${id}`
+const sansAbonnement = () => () => {}
+
+function lireNotification(id: string): string | null {
+  if (typeof window === 'undefined') return null
+  try {
+    return sessionStorage.getItem(cleNotification(id))
+  } catch {
+    return null
+  }
+}
+
+/** Canaux par lesquels le message au gérant n'est pas parti ; null si tout est parti. */
+function canauxManquants(notifie: { email: boolean; whatsapp: boolean }): string | null {
+  if (notifie.email && notifie.whatsapp) return null
+  if (notifie.email) return 'WhatsApp'
+  return notifie.whatsapp ? 'e-mail' : 'e-mail ni WhatsApp'
+}
 
 /** Premier identifiant `tache_N` encore libre dans le catalogue. */
 function identifiantLibre(taches: Tache[]): string {
@@ -40,10 +70,22 @@ const decouperMotsCles = (texte: string) => texte.split(',').map((k) => k.trim()
  * @example
  * <DiagnosticRelecture key={diagnostic.updated_at} diagnostic={diagnostic} modeleDisponible generationInterrompue={false} />
  */
-export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationInterrompue }: Props) {
+export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationInterrompue, partage }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [message, setMessage] = useState<string | null>(diagnostic.erreur)
+  // Lu au montage qui suit la publication, puis effacé : le message ne s'affiche qu'une fois.
+  const [notification, setNotification] = useState(() => lireNotification(diagnostic.id))
+  // WHY: le serveur ne connaît pas sessionStorage. Pendant l'hydratation le message reste caché,
+  // comme dans le HTML reçu ; il apparaît au rendu suivant — aucun écart d'hydratation.
+  const hydrate = useSyncExternalStore(sansAbonnement, () => true, () => false)
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem(cleNotification(diagnostic.id))
+    } catch {
+      // Stockage refusé : rien à effacer.
+    }
+  }, [diagnostic.id])
   const [defauts, setDefauts] = useState<string[]>(diagnostic.defauts)
   const [catalogue, setCatalogue] = useState<Catalogue | null>(diagnostic.config)
   // Texte brut des mots-clés, tâche par tâche : découpé au blur et à l'enregistrement seulement,
@@ -66,7 +108,7 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationIn
           router.refresh()
         } else setMessage(r.error)
       } catch {
-        setMessage('Action impossible pour le moment. Réessayez.')
+        setMessage(ACTION_IMPOSSIBLE)
       }
     })
   }
@@ -103,20 +145,76 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationIn
     setMotsCles((l) => l.filter((_, k) => k !== i))
   }
 
+  // Le catalogue tel qu'il serait enregistré. Le champ de mots-clés en cours de frappe n'a pas
+  // encore perdu le focus : on le découpe ici aussi.
+  const catalogueSaisi: Catalogue | null = catalogue && {
+    ...catalogue,
+    taches: catalogue.taches.map((t, i) => ({ ...t, kw: decouperMotsCles(motsCles[i] ?? '') })),
+  }
+  // WHY: le serveur publie le catalogue enregistré, pas celui de l'écran. Tant que les deux
+  // diffèrent, publier mettrait en ligne autre chose que ce que l'admin a sous les yeux.
+  const enregistre = catalogueSaisi !== null && JSON.stringify(catalogueSaisi) === JSON.stringify(diagnostic.config)
+  const publiable = enregistre && defauts.length === 0
+
   const enregistrer = () => {
-    if (!catalogue) return
-    // Le champ en cours de frappe n'a pas encore perdu le focus : on découpe ici aussi.
-    const aEnregistrer: Catalogue = { ...catalogue, taches: catalogue.taches.map((t, i) => ({ ...t, kw: decouperMotsCles(motsCles[i] ?? '') })) }
-    if (aEnregistrer.taches.some((t) => t.label.trim().length < LIBELLE_MIN)) {
+    if (!catalogueSaisi) return
+    if (catalogueSaisi.taches.some((t) => t.label.trim().length < LIBELLE_MIN)) {
       setMessage('Chaque tâche doit avoir un libellé.')
       return
     }
-    setCatalogue(aEnregistrer)
-    lancer(() => enregistrerCatalogue(diagnostic.id, aEnregistrer))
+    setCatalogue(catalogueSaisi)
+    lancer(() => enregistrerCatalogue(diagnostic.id, catalogueSaisi))
+  }
+
+  const publier = () => {
+    if (!publiable) return
+    setMessage(null)
+    startTransition(async () => {
+      try {
+        // La version de la ligne affichée : le serveur refuse si un autre admin a enregistré depuis.
+        const r = await publierDiagnostic(diagnostic.id, diagnostic.updated_at)
+        if (!r.ok) return setMessage(r.error)
+        const manquants = canauxManquants(r.notifie)
+        if (manquants) {
+          const texte = `Questionnaire publié. Le message au gérant n'est pas parti par ${manquants} : transmettez-lui le lien.`
+          setNotification(texte)
+          try {
+            sessionStorage.setItem(cleNotification(diagnostic.id), texte)
+          } catch {
+            // Stockage refusé : le message reste affiché tant que l'écran n'est pas remonté.
+          }
+        }
+        router.refresh()
+      } catch {
+        setMessage(ACTION_IMPOSSIBLE)
+      }
+    })
+  }
+
+  const clore = () => {
+    if (window.confirm('Clore ce questionnaire ? Le lien n’acceptera plus de réponses.')) lancer(() => cloreDiagnostic(diagnostic.id))
   }
 
   return (
     <div className="space-y-6">
+      {hydrate && notification && (
+        <p role="status" className="flex items-start gap-2 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm font-semibold text-amber-950">
+          <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />{notification}
+        </p>
+      )}
+
+      {partage && (
+        <section className="space-y-3">
+          <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Partage et réponses</h2>
+          <PartageQuestionnaire lien={partage.lien} entreprise={diagnostic.fiche.nom} avancement={partage.avancement} clos={diagnostic.statut === 'clos'} />
+          {diagnostic.statut === 'publie' && (
+            <Button variant="outline" disabled={pending} onClick={clore} className="min-h-11 rounded-xl border-red-200 text-red-700">
+              Clore le questionnaire
+            </Button>
+          )}
+        </section>
+      )}
+
       {enGeneration && !interrompue && (
         <p role="status" className="flex items-center gap-2 rounded-2xl border bg-white p-5 text-sm font-semibold text-gray-700">
           <Loader2 className="h-4 w-4 animate-spin" />Génération en cours…
@@ -207,6 +305,20 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationIn
               </div>
             )}
           </section>
+
+          {diagnostic.statut === 'a_valider' && (
+            <section className="space-y-3 rounded-2xl border bg-white p-5">
+              <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Publication</h2>
+              <Button disabled={pending || !publiable} onClick={publier} className="min-h-11 rounded-xl bg-[#e97e42] font-bold text-white hover:bg-[#d56f37]">
+                {pending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}Publier le questionnaire
+              </Button>
+              {!publiable && (
+                <p className="text-sm text-gray-600">
+                  {enregistre ? 'Corrigez les points signalés avant de publier.' : 'Enregistrez vos corrections avant de publier.'}
+                </p>
+              )}
+            </section>
+          )}
         </>
       )}
 

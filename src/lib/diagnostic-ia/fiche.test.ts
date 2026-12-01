@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { idDepartement, lireFiche, normaliser } from './fiche'
+import { DEPARTEMENT_AUTRE, ficheLisible, idDepartement, lireFiche, normaliser } from './fiche'
 
 const SAISIE = {
   nom: '  Brasserie du Nord ',
@@ -29,6 +29,30 @@ describe('idDepartement', () => {
     expect(idDepartement('Chefs de ligne', pris)).toBe('chefs_de_ligne_2')
     expect(idDepartement('***', pris)).toBe('dept')
   })
+  it('n’attribue jamais « autre », réservé au choix « Autre » du questionnaire', () => {
+    const pris = new Set<string>()
+    expect(idDepartement('Autre', pris)).toBe('autre_2')
+    expect(idDepartement('AUTRE ', pris)).toBe('autre_3')
+    expect(pris.has(DEPARTEMENT_AUTRE)).toBe(false)
+  })
+})
+
+describe('ficheLisible', () => {
+  const MINIMALE = { nom: 'Brasserie du Nord', departements: [{ id: 'maint', label: 'Maintenance' }] }
+  it('accepte la forme minimale lue par le questionnaire public', () => {
+    expect(ficheLisible(MINIMALE)).toBe(true)
+    const lu = lireFiche(SAISIE, ['industrie-btp'])
+    expect(lu.ok && ficheLisible(lu.fiche)).toBe(true)
+  })
+  it('refuse tout ce qui n’a pas un nom et des départements identifiés', () => {
+    for (const v of [
+      null, undefined, 'texte', 3, [], {}, { nom: 'X' }, { departements: [] }, { nom: 3, departements: [] },
+      { nom: 'X', departements: 'maint' }, { nom: 'X', departements: [null] }, { nom: 'X', departements: ['maint'] },
+      { nom: 'X', departements: [{ id: 'maint' }] }, { nom: 'X', departements: [{ id: 3, label: 'Maintenance' }] },
+    ]) {
+      expect(ficheLisible(v)).toBe(false)
+    }
+  })
 })
 
 describe('lireFiche', () => {
@@ -39,6 +63,14 @@ describe('lireFiche', () => {
     expect(lu.fiche.nom).toBe('Brasserie du Nord')
     expect(lu.fiche.contact.email).toBe('awa@exemple.ga')
     expect(lu.fiche.departements.map((d) => d.id)).toEqual(['chefs_de_ligne', 'maintenance'])
+  })
+  it('donne à un département nommé « Autre » un identifiant distinct du choix « Autre »', () => {
+    const lu = lireFiche(
+      { ...SAISIE, departements: [{ label: 'Autre', famille: 'administration', effectif: 4 }, SAISIE.departements[1]] },
+      ['industrie-btp'],
+    )
+    expect(lu.ok && lu.fiche.departements.map((d) => d.id)).toEqual(['autre_2', 'maintenance'])
+    expect(lu.ok && lu.fiche.departements[0].label).toBe('Autre')
   })
   it('refuse un secteur inconnu', () => {
     const lu = lireFiche({ ...SAISIE, secteur: 'inconnu' }, ['industrie-btp'])

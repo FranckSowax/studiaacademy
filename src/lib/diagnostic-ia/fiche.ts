@@ -11,11 +11,18 @@ export function normaliser(texte: string): string {
     .trim()
 }
 
-/** Identifiant de département lisible et unique dans la fiche. */
+/** Identifiant du choix « Autre » du questionnaire : aucun département de la fiche ne peut le porter. */
+export const DEPARTEMENT_AUTRE = 'autre'
+
+/**
+ * Identifiant de département lisible et unique dans la fiche.
+ * WHY: « autre » est réservé — un département que le gérant nomme « Autre » recevrait sinon
+ * l'identifiant du choix « Autre » du questionnaire, et ses réponses seraient comptées à part.
+ */
 export function idDepartement(label: string, pris: Set<string>): string {
   const base = normaliser(label).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'dept'
   let id = base
-  for (let n = 2; pris.has(id); n++) id = `${base}_${n}`
+  for (let n = 2; pris.has(id) || id === DEPARTEMENT_AUTRE; n++) id = `${base}_${n}`
   pris.add(id)
   return id
 }
@@ -45,6 +52,25 @@ export type SaisieFiche = z.input<typeof SaisieSchema>
 
 export interface Fiche extends Omit<z.output<typeof SaisieSchema>, 'departements'> {
   departements: { id: string; label: string; famille: (typeof FAMILLES)[number]['id']; effectif: number }[]
+}
+
+const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * La valeur lue en base a-t-elle la forme minimale d'une fiche : un nom et des départements
+ * identifiés ? WHY: la colonne est du JSON libre ; le questionnaire public ne doit jamais
+ * lever d'exception sur une ligne abîmée, il la traite comme un questionnaire fermé.
+ *
+ * @example
+ * if (!ficheLisible(ligne.fiche)) return { etat: 'ferme' }
+ */
+export function ficheLisible(v: unknown): v is Fiche {
+  return (
+    estObjet(v) &&
+    typeof v.nom === 'string' &&
+    Array.isArray(v.departements) &&
+    v.departements.every((d) => estObjet(d) && typeof d.id === 'string' && typeof d.label === 'string')
+  )
 }
 
 /**
