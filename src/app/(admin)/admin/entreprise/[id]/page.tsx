@@ -20,10 +20,6 @@ import { lireResponsables } from '@/lib/studia-live/suivi'
 import { entier, noteSur, pct } from '@/lib/studia-live/suivi-regles'
 import { createAdminClient } from '@/lib/supabase/admin'
 
-const STATUT_DIAGNOSTIC: Record<string, string> = {
-  draft: 'Brouillon', open: 'Ouvert', closed: 'Clôturé', analyzing: 'Analyse', analyzed: 'Rapport prêt',
-}
-
 function Carte({ libelle, valeur, detail }: { libelle: string; valeur: string; detail?: string }) {
   return (
     <div className="rounded-2xl border bg-white p-4">
@@ -55,7 +51,7 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
   // Décisions de la direction et sondages des équipes, par proposition.
   const etats = await lireEtatFormations(admin, propositions.propositions.map((p) => p.id))
 
-  const { entreprise: e, sessions, indicateurs: i, participants, etiquetes, diagnostics, analyse } = dossier
+  const { entreprise: e, sessions, indicateurs: i, participants, etiquetes, analyse } = dossier
   const responsable = responsables.find((r) => r.id === e.responsable_id)?.nom
 
   return (
@@ -148,23 +144,6 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
         themes={propositions.propositions.filter((p) => p.statut === 'retenue').map((p) => p.titre.replace(/^Sur mesure : /, ''))}
       />
       <EntrepriseParticipants entrepriseId={id} participants={participants} etiquetes={etiquetes} />
-
-      {diagnostics.length > 0 && (
-        <section className="rounded-2xl border bg-white p-5">
-          <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-500">Diagnostics de compétences</h2>
-          <ul className="divide-y text-sm">
-            {diagnostics.map((d) => (
-              <li key={d.id} className="flex items-center justify-between gap-3 py-2">
-                <span className="truncate text-gray-900">{d.titre}</span>
-                <span className="flex items-center gap-3 text-xs">
-                  <span className="text-gray-500">{d.nb_submissions ?? 0} réponse{(d.nb_submissions ?? 0) > 1 ? 's' : ''}</span>
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-600">{STATUT_DIAGNOSTIC[d.status] ?? d.status}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
 
       {e.notes && (
         <section className="rounded-2xl border bg-white p-5">

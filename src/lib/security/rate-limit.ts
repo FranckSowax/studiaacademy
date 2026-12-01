@@ -25,8 +25,6 @@ export const RATE_LIMITS = {
   qcmStartPerIp: { limit: 30, windowSeconds: 600 },
   /** Notifications parent déclenchées depuis une même IP. */
   parentNotifPerIp: { limit: 10, windowSeconds: 3600 },
-  /** Démarrages de diagnostic entreprise depuis une même IP. */
-  diagnosticStartPerIp: { limit: 20, windowSeconds: 3600 },
   /** Appels IA coûteux (OCR, extraction d'URL, génération) par utilisateur. */
   aiPerUser: { limit: 30, windowSeconds: 3600 },
   /** Demandes de code de connexion équipe depuis une même IP. */

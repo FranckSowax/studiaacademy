@@ -20,7 +20,7 @@ const COLONNES = [
     titre: 'Entreprise',
     liens: [
       { label: 'Espace entreprise', href: '/entreprise' },
-      { label: 'Diagnostic gratuit', href: '/entreprise/diagnostic' },
+      { label: 'Diagnostic IA', href: '/entreprise/diagnostic' },
       { label: 'À propos', href: '/about' },
       { label: 'Contact', href: '/contact' },
     ],

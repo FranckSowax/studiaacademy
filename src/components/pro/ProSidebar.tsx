@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 
 const menuItems = [
   { icon: LayoutDashboard, label: "Vue d'ensemble", href: '/pro' },
-  { icon: BarChart3, label: 'Diagnostic effectifs', href: '/entreprise/diagnostic' },
+  { icon: BarChart3, label: 'Diagnostic IA', href: '/entreprise/diagnostic' },
   { icon: Sparkles, label: 'Outils IA & RH', href: '/outils' },
   { icon: GraduationCap, label: 'Formations entreprise', href: '/formations/en-ligne' },
   { icon: Building2, label: 'Espace entreprise', href: '/entreprise' },

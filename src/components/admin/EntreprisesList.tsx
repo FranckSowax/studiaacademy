@@ -296,11 +296,6 @@ export function EntreprisesList({
                     <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-700">
                       {e.nb_etiquetes} étiqueté{e.nb_etiquetes > 1 ? 's' : ''}
                     </span>
-                    {e.nb_diagnostics > 0 && (
-                      <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700">
-                        {e.nb_diagnostics} diagnostic{e.nb_diagnostics > 1 ? 's' : ''}
-                      </span>
-                    )}
                     {e.user_id && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-700">Compte client</span>}
                   </span>
                 </span>

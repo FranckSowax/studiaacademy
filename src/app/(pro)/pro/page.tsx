@@ -19,12 +19,6 @@ export default async function ProDashboard() {
   const { data: profile } = user ? await supabase.from('profiles').select('full_name, email').eq('id', user.id).maybeSingle() : { data: null }
   const { data: company } = user ? await supabase.from('company_profiles').select('id, nom_entreprise').eq('user_id', user.id).maybeSingle() : { data: null }
 
-  let nbAssessments = 0
-  if (company) {
-    const { count } = await supabase.from('company_assessments').select('*', { count: 'exact', head: true }).eq('company_id', company.id)
-    nbAssessments = count ?? 0
-  }
-
   const name = profile?.full_name || profile?.email?.split('@')[0] || ''
   const services = aiServices.filter((s) => s.category === 'entreprise').slice(0, 6)
   const { data: formations } = await supabase
@@ -48,7 +42,7 @@ export default async function ProDashboard() {
         <Link href="/entreprise/diagnostic" className="group bg-white rounded-2xl border border-[#f0ebe3] p-5 hover:shadow-lg transition-all">
           <div className="w-11 h-11 rounded-xl bg-[#e97e42]/15 flex items-center justify-center mb-3"><BarChart3 className="w-5 h-5 text-[#e97e42]" /></div>
           <h3 className="font-bold font-heading text-gray-900">Évaluer mes effectifs</h3>
-          <p className="text-sm text-gray-500 mt-0.5 mb-2">{nbAssessments > 0 ? `${nbAssessments} diagnostic(s)` : 'Diagnostic gratuit'}</p>
+          <p className="text-sm text-gray-500 mt-0.5 mb-2">Diagnostic IA de vos équipes</p>
           <span className="text-sm font-semibold text-[#e97e42] inline-flex items-center gap-1">Lancer<ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" /></span>
         </Link>
         <Link href="/outils" className="group bg-white rounded-2xl border border-[#f0ebe3] p-5 hover:shadow-lg transition-all">
