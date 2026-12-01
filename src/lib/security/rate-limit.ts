@@ -41,6 +41,12 @@ export const RATE_LIMITS = {
   diagnosticDemandePerUser: { limit: 3, windowSeconds: 86_400 },
 } as const satisfies Record<string, RateLimitRule>
 
+/** Générations de diagnostic par jour, tous admins confondus (DIAGNOSTIC_GENERATION_DAILY_CAP, 20 par défaut). */
+export function plafondGenerationDiagnostic(): RateLimitRule {
+  const lu = Number(process.env.DIAGNOSTIC_GENERATION_DAILY_CAP)
+  return { limit: Number.isInteger(lu) && lu > 0 ? lu : 20, windowSeconds: 86_400 }
+}
+
 /**
  * Consomme une unité du quota `key`. Retourne true si l'action est permise.
  * Échec fermé : si la base est indisponible, l'action est refusée.

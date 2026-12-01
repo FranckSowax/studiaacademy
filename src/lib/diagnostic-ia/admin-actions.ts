@@ -1,0 +1,141 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { requireAdmin } from '@/lib/auth/require-admin'
+import { estUuid } from '@/lib/entreprise/dossier-regles'
+import { SECTEURS } from '@/lib/secteurs'
+import { consumeRateLimit, plafondGenerationDiagnostic } from '@/lib/security/rate-limit'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { controlerCatalogue, lireCatalogue } from './catalogue'
+import type { Fiche } from './fiche'
+import { genererCatalogue } from './generation'
+import { packGenerique } from './pack-generique'
+
+/**
+ * Actions de l'admin sur une demande de diagnostic IA. Chaque action commence par
+ * requireAdmin() : un compte non admin est renvoyé avant toute lecture ou écriture.
+ */
+
+type Echec = { ok: false; error: string }
+type AvecDefauts = { ok: true; defauts: string[] } | Echec
+const INTROUVABLE: Echec = { ok: false, error: 'Demande introuvable.' }
+const LISTE = '/admin/entreprise/diagnostics'
+/** Au-delà, une génération restée à l'état « generation » est considérée comme perdue. */
+const GENERATION_BLOQUEE_MS = 5 * 60_000
+
+type Admin = ReturnType<typeof createAdminClient>
+interface Ligne { id: string; statut: string; fiche: Fiche; updated_at: string }
+
+function revalider(id: string) {
+  revalidatePath(LISTE)
+  revalidatePath(`${LISTE}/${id}`)
+  revalidatePath('/entreprise/diagnostic')
+}
+
+async function lire(admin: Admin, id: string): Promise<Ligne | null> {
+  if (!estUuid(id)) return null
+  const { data } = await admin.from('company_diagnostics').select('id, statut, fiche, updated_at').eq('id', id).maybeSingle()
+  return (data as Ligne | null) ?? null
+}
+
+/** Mise à jour conditionnée au statut attendu : faux si une autre action est passée entre-temps. */
+async function majSi(admin: Admin, id: string, statuts: string[], valeurs: Record<string, unknown>): Promise<boolean> {
+  const { data, error } = await admin.from('company_diagnostics').update(valeurs).eq('id', id).in('statut', statuts).select('id')
+  if (error) console.error(`[diagnostic-ia] mise à jour impossible (${error.code})`)
+  return !error && (data ?? []).length > 0
+}
+
+/**
+ * Fait écrire le catalogue par le modèle. Verrou d'état : deux clics ne lancent qu'un appel.
+ *
+ * @example
+ * const r = await genererDiagnostic(id)
+ * if (r.ok) afficher(r.defauts)
+ */
+export async function genererDiagnostic(id: string): Promise<AvecDefauts> {
+  await requireAdmin()
+  const admin = createAdminClient()
+  const ligne = await lire(admin, id)
+  if (!ligne) return INTROUVABLE
+
+  const bloquee = ligne.statut === 'generation' && Date.now() - new Date(ligne.updated_at).getTime() > GENERATION_BLOQUEE_MS
+  if (ligne.statut === 'generation' && !bloquee) return { ok: false, error: 'Une génération est déjà en cours.' }
+  if (!['demande', 'a_valider', 'generation'].includes(ligne.statut)) return { ok: false, error: 'Cette demande ne peut plus être générée.' }
+
+  if (!(await consumeRateLimit('diag-generation:jour', plafondGenerationDiagnostic()))) {
+    return { ok: false, error: 'Plafond de générations atteint pour aujourd’hui.' }
+  }
+  if (!(await majSi(admin, id, [ligne.statut], { statut: 'generation', erreur: null }))) {
+    return { ok: false, error: 'Une génération est déjà en cours.' }
+  }
+
+  const secteur = SECTEURS.find((s) => s.slug === ligne.fiche.secteur)?.label ?? ligne.fiche.secteur
+  const r = await genererCatalogue(ligne.fiche, secteur)
+  if (!r.ok) {
+    await majSi(admin, id, ['generation'], { statut: 'demande', erreur: r.error })
+    revalider(id)
+    return r
+  }
+  await majSi(admin, id, ['generation'], {
+    statut: 'a_valider',
+    config: r.catalogue,
+    defauts: r.defauts,
+    origine_config: 'modele',
+    modele: r.trace.modele,
+    jetons_entree: r.trace.jetonsEntree,
+    jetons_sortie: r.trace.jetonsSortie,
+    cout: r.trace.cout,
+    erreur: null,
+    genere_le: new Date().toISOString(),
+  })
+  revalider(id)
+  return { ok: true, defauts: r.defauts }
+}
+
+/** Part du catalogue de secours, sans modèle. */
+export async function utiliserPackGenerique(id: string): Promise<AvecDefauts> {
+  await requireAdmin()
+  const admin = createAdminClient()
+  const ligne = await lire(admin, id)
+  if (!ligne) return INTROUVABLE
+  if (!['demande', 'a_valider'].includes(ligne.statut)) return { ok: false, error: 'Cette demande ne peut plus être modifiée.' }
+  const catalogue = packGenerique(ligne.fiche.departements)
+  const defauts = controlerCatalogue(catalogue, ligne.fiche.departements)
+  if (!(await majSi(admin, id, [ligne.statut], { statut: 'a_valider', config: catalogue, defauts, origine_config: 'pack', erreur: null }))) {
+    return { ok: false, error: 'Enregistrement impossible. Rechargez la page.' }
+  }
+  revalider(id)
+  return { ok: true, defauts }
+}
+
+/** Enregistre le catalogue corrigé par l'admin et recalcule ses défauts. */
+export async function enregistrerCatalogue(id: string, saisie: unknown): Promise<AvecDefauts> {
+  await requireAdmin()
+  const admin = createAdminClient()
+  const ligne = await lire(admin, id)
+  if (!ligne) return INTROUVABLE
+  if (ligne.statut !== 'a_valider') return { ok: false, error: 'Cette demande n’est pas en relecture.' }
+  const catalogue = lireCatalogue(saisie)
+  if (!catalogue) return { ok: false, error: 'Catalogue invalide.' }
+  const defauts = controlerCatalogue(catalogue, ligne.fiche.departements)
+  if (!(await majSi(admin, id, ['a_valider'], { config: catalogue, defauts }))) {
+    return { ok: false, error: 'Enregistrement impossible. Rechargez la page.' }
+  }
+  revalider(id)
+  return { ok: true, defauts }
+}
+
+/** Refuse une demande, avec un motif montré au gérant. */
+export async function refuserDiagnostic(id: string, motif: string): Promise<{ ok: true } | Echec> {
+  await requireAdmin()
+  const texte = (motif ?? '').trim().slice(0, 300)
+  if (!texte) return { ok: false, error: 'Indiquez le motif du refus.' }
+  const admin = createAdminClient()
+  const ligne = await lire(admin, id)
+  if (!ligne) return INTROUVABLE
+  if (!(await majSi(admin, id, ['demande', 'a_valider'], { statut: 'refuse', motif_refus: texte }))) {
+    return { ok: false, error: 'Cette demande ne peut plus être refusée.' }
+  }
+  revalider(id)
+  return { ok: true }
+}
