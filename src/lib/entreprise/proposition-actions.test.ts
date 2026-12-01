@@ -202,6 +202,20 @@ describe('lancerAnalyse', () => {
     expect(base.operations.filter((o) => o.type === 'update')).toEqual([])
   })
 
+  it('ne retire jamais une proposition issue du diagnostic IA, même restée sans décision', async () => {
+    const P_DIAGNOSTIC = '55555555-5555-4555-8555-555555555555'
+    base.tables.company_proposals.push({
+      id: P_DIAGNOSTIC, company_id: ENTREPRISE, type: 'sur_mesure', catalogue_ref: null, titre: 'Réunions efficaces et comptes rendus',
+      statut: 'proposee', origine: 'diagnostic', formation_id: null,
+    })
+    expect(await actions.lancerAnalyse(ENTREPRISE)).toMatchObject({ ok: true, retirees: 1 })
+    const retraits = base.operations.filter((o) => o.table === 'company_proposals' && o.type === 'delete')
+    expect(retraits).toHaveLength(1)
+    // Le retrait est borné deux fois : par la liste des identifiants et par l'origine « analyse ».
+    expect(retraits[0].filtres).toEqual({ company_id: ENTREPRISE, origine: 'analyse', statut: 'proposee', id: [P_DATA] })
+    expect(base.operations.filter((o) => o.type === 'update')).toEqual([])
+  })
+
   it('avec OpenRouter : analyse par IA, propositions détaillées et synthèse conservée, sans identité envoyée', async () => {
     vi.stubEnv('OPENROUTER_API_KEY', 'cle-de-test')
     base.tables.company_profiles[0] = { ...base.tables.company_profiles[0], secteur: 'Agroalimentaire', effectif_estime: '250', ville: 'Libreville' }
