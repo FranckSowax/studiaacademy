@@ -22,7 +22,10 @@ export function situationAcces(profil: ProfilAcces): SituationAcces {
   return profil.formateur ? 'formateur' : 'refuse'
 }
 
-export type IconeMenu = 'accueil' | 'sessions' | 'participants' | 'ressources' | 'notifications'
+export type IconeMenu = 'accueil' | 'sessions' | 'participants' | 'ressources' | 'remuneration' | 'messages' | 'notifications'
+
+/** Pastilles du menu : nombre d'éléments non lus par entrée (Notifications, Messages). */
+export type CompteursMenu = Partial<Record<IconeMenu, number>>
 
 export interface EntreeMenu {
   href: string
@@ -36,6 +39,8 @@ const MODULES_FORMATEUR: EntreeMenu[] = [
   { href: '/professeur/sessions', label: 'Mes sessions', icone: 'sessions' },
   { href: '/professeur/participants', label: 'Mes participants', icone: 'participants' },
   { href: '/professeur/ressources', label: 'Ressources', icone: 'ressources' },
+  { href: '/professeur/remuneration', label: 'Rémunération', icone: 'remuneration' },
+  { href: '/professeur/messages', label: 'Messages', icone: 'messages' },
   { href: '/professeur/notifications', label: 'Notifications', icone: 'notifications' },
 ]
 

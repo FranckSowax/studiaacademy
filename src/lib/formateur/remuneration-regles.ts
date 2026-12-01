@@ -4,7 +4,16 @@
 // Montants en FCFA entiers. Une ligne est liée à une session Studia Live
 // (forfait) ou libre (présentiel, préparation, prime).
 
+import { formatNumber } from '@/lib/utils'
 import { estAnimeePar } from './sessions-regles'
+
+/**
+ * Montant affiché, identique côté serveur et navigateur.
+ *
+ * @example
+ * formatFcfa(25000) // '25 000 FCFA' (espace fine insécable)
+ */
+export const formatFcfa = (montant: number) => `${formatNumber(montant)} FCFA`
 
 export const MONTANT_MIN = 1
 export const MONTANT_MAX = 10_000_000

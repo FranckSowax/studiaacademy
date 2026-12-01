@@ -11,16 +11,20 @@ import {
   Bell,
   CalendarDays,
   Library,
+  Wallet,
+  MessageSquare,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { OuvrirStudiaLiveButton } from '@/components/studia-live/OuvrirStudiaLiveButton'
-import type { EntreeMenu, IconeMenu } from '@/lib/formateur/acces-regles'
+import type { CompteursMenu, EntreeMenu, IconeMenu } from '@/lib/formateur/acces-regles'
 
 const ICONES: Record<IconeMenu, typeof LayoutDashboard> = {
   accueil: LayoutDashboard,
   sessions: CalendarDays,
   participants: Users,
   ressources: Library,
+  remuneration: Wallet,
+  messages: MessageSquare,
   notifications: Bell,
 }
 
@@ -28,11 +32,11 @@ interface TeacherSidebarProps {
   className?: string
   onNavigate?: () => void
   menu: EntreeMenu[]
-  /** Notifications non lues, affichées sur l'entrée Notifications. */
-  nonLues: number
+  /** Éléments non lus par entrée (Notifications, Messages), affichés en pastille. */
+  compteurs: CompteursMenu
 }
 
-export function TeacherSidebar({ className, onNavigate, menu, nonLues }: TeacherSidebarProps) {
+export function TeacherSidebar({ className, onNavigate, menu, compteurs }: TeacherSidebarProps) {
   const pathname = usePathname()
 
   const isActive = (href: string) => {
@@ -43,6 +47,7 @@ export function TeacherSidebar({ className, onNavigate, menu, nonLues }: Teacher
   const ligne = (entree: EntreeMenu) => {
     const active = isActive(entree.href)
     const Icone = ICONES[entree.icone]
+    const compteur = compteurs[entree.icone] ?? 0
     return (
       <li key={entree.href}>
         <Link
@@ -57,9 +62,9 @@ export function TeacherSidebar({ className, onNavigate, menu, nonLues }: Teacher
         >
           <Icone className="w-5 h-5 flex-shrink-0" />
           <span className="font-medium">{entree.label}</span>
-          {entree.icone === 'notifications' && nonLues > 0 && (
-            <span className="ml-auto rounded-full bg-[#e97e42] px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${nonLues} non lues`}>
-              {nonLues > 99 ? '99+' : nonLues}
+          {compteur > 0 && (
+            <span className="ml-auto rounded-full bg-[#e97e42] px-2 py-0.5 text-xs font-semibold text-white" aria-label={`${compteur} non lus`}>
+              {compteur > 99 ? '99+' : compteur}
             </span>
           )}
           {active && (

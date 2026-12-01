@@ -5,6 +5,7 @@
 // vient de `lireAccesFormateur()`, jamais du navigateur.
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import type { FicheDuFormateur } from './acces'
 import type { AuteurMessage, MessageFil } from './messages-regles'
 import { messageErreur } from './remuneration'
 
@@ -35,6 +36,16 @@ export async function lireFil(admin: Admin, collaboratorId: string): Promise<{ m
     messages: lignes.reverse().map((m) => ({ id: m.id, auteur: m.auteur, corps: m.corps, luLe: m.lu_le, createdAt: m.created_at })),
     erreur: null,
   }
+}
+
+/**
+ * Fil du formateur connecté : la fiche vient de `lireAccesFormateur()`.
+ *
+ * @example
+ * const { messages, erreur } = await lireMonFil(acces.fiche)
+ */
+export async function lireMonFil(fiche: FicheDuFormateur): Promise<{ messages: MessageFil[]; erreur: string | null }> {
+  return lireFil(createAdminClient(), fiche.collaboratorId)
 }
 
 /**

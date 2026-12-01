@@ -6,6 +6,7 @@
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { TABLE_ABSENTE } from '@/lib/studia-live/suivi'
+import type { FicheDuFormateur } from './acces'
 import { compteDeFiche } from './notifications'
 import {
   animateurDeSession,
@@ -67,6 +68,16 @@ export async function lireRemunerations(admin: Admin, collaboratorId: string): P
   const { data, error } = await admin.from('formateur_remunerations').select(COLONNES).eq('collaborator_id', collaboratorId)
   if (error) return { lignes: [], erreur: messageErreur(error.code) }
   return { lignes: trierRemunerations(((data ?? []) as LigneBase[]).map(versLigne)), erreur: null }
+}
+
+/**
+ * Lignes du formateur connecté : la fiche vient de `lireAccesFormateur()`.
+ *
+ * @example
+ * const { lignes, erreur } = await lireMesRemunerations(acces.fiche)
+ */
+export async function lireMesRemunerations(fiche: FicheDuFormateur): Promise<{ lignes: LigneRemuneration[]; erreur: string | null }> {
+  return lireRemunerations(createAdminClient(), fiche.collaboratorId)
 }
 
 export interface FicheFormateurAdmin {
