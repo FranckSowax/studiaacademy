@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import type { Catalogue } from './catalogue'
+import { packGenerique } from './pack-generique'
+import { lireReponse, rattacherTacheLibre } from './reponse'
+
+const DEPTS = [{ id: 'maint', label: 'Maintenance', famille: 'maintenance' as const, effectif: 15 }]
+const CATALOGUE = packGenerique(DEPTS)
+const TACHE = {
+  id: 'maint_interventions', label: '', freq: 'jour', dur: 'd22',
+  source: ['oral', 'terrain'], pain: ['rediger', 'ressaisir'], format: 'toujours',
+  audience: ['hierarchie'], wish: ['premier_jet'], ideal: 'Dicter et avoir le rapport prêt',
+}
+const BRUT = {
+  v: 1, cid: '1762850000000-k3j9x2ab', dept: 'maint', fonction: ' Technicien de  Maintenance ', level: 2,
+  tasks: [TACHE], interests: ['organisation'], formatPref: ['Séances courtes de 2 h'], brakes: ['Manque de temps'],
+  question: 'Les données restent-elles chez nous ?',
+}
+
+describe('rattacherTacheLibre', () => {
+  it('trouve la tâche la plus proche par mots-clés', () => {
+    expect(rattacherTacheLibre('Les dépannages et interventions curatives', CATALOGUE)).toBe('maint_interventions')
+  })
+  it('renvoie « custom » quand rien ne correspond', () => {
+    expect(rattacherTacheLibre('Arroser les plantes du hall', CATALOGUE)).toBe('custom')
+  })
+  it('ne compte un mot-clé qu’en début de mot : « plan » ne rattache pas « plantes »', () => {
+    const avecPlan: Catalogue = {
+      ...CATALOGUE,
+      taches: [...CATALOGUE.taches, { id: 'qual_actions', label: "Suivi des plans d'actions", d: ['maint'], kw: ['plan', 'action', 'suivi'], pistes: ['alertes'] }],
+    }
+    expect(rattacherTacheLibre('Arroser les plantes du hall', avecPlan)).toBe('custom')
+    expect(rattacherTacheLibre('Mettre à jour les plans d’actions', avecPlan)).toBe('qual_actions')
+    // Un mot-clé au milieu d'un mot ne compte pas non plus.
+    expect(rattacherTacheLibre('Les contreplans du trimestre', avecPlan)).toBe('custom')
+  })
+  it('exige l’expression entière pour un mot-clé de plusieurs mots', () => {
+    expect(rattacherTacheLibre('Rédiger les comptes rendus du lundi', CATALOGUE)).toBe('custom')
+    expect(rattacherTacheLibre('Rédiger le compte rendu du lundi', CATALOGUE)).toBe('reunions')
+  })
+})
+
+describe('lireReponse', () => {
+  it('recalcule heures, potentiel et total, sans croire le navigateur', () => {
+    const lu = lireReponse({ ...BRUT, tasks: [{ ...TACHE, hours: 9999, potential: 1 }], totalHours: 9999 }, CATALOGUE, DEPTS)
+    expect(lu.ok).toBe(true)
+    if (!lu.ok) return
+    expect(lu.reponse.contenu.tasks[0]).toMatchObject({ id: 'maint_interventions', label: "Comptes rendus d'intervention", custom: false, hours: 84, potential: 80 })
+    expect(lu.reponse.total_heures).toBe(84)
+    expect(lu.reponse.incoherente).toBe(false)
+    expect(lu.reponse.fonction_norm).toBe('technicien de maintenance')
+    expect(lu.reponse.departement_id).toBe('maint')
+    expect(lu.reponse.contenu.fonction).toBe('Technicien de  Maintenance')
+  })
+  it('rattache une tâche libre et garde les mots de l’employé', () => {
+    const libre = { ...TACHE, id: 'libre', label: 'Dépannages et interventions curatives' }
+    const lu = lireReponse({ ...BRUT, tasks: [libre] }, CATALOGUE, DEPTS)
+    expect(lu.ok && lu.reponse.contenu.tasks[0]).toMatchObject({ id: 'maint_interventions', label: 'Dépannages et interventions curatives', custom: true })
+  })
+  it('traite un identifiant inconnu comme une tâche libre, et exige alors un libellé', () => {
+    expect(lireReponse({ ...BRUT, tasks: [{ ...TACHE, id: 'inventee', label: '' }] }, CATALOGUE, DEPTS).ok).toBe(false)
+    const lu = lireReponse({ ...BRUT, tasks: [{ ...TACHE, id: 'inventee', label: 'Arroser les plantes' }] }, CATALOGUE, DEPTS)
+    expect(lu.ok && lu.reponse.contenu.tasks[0]).toMatchObject({ id: 'custom', custom: true })
+  })
+  it('marque incohérente une réponse au-delà de 1 600 heures', () => {
+    const lourde = { ...TACHE, freq: 'plusieurs', dur: 'd150' }
+    const lu = lireReponse({ ...BRUT, tasks: [lourde] }, CATALOGUE, DEPTS)
+    expect(lu.ok && lu.reponse.total_heures).toBe(1725)
+    expect(lu.ok && lu.reponse.incoherente).toBe(true)
+  })
+  it('accepte « Autre » avec un libellé libre normalisé', () => {
+    const lu = lireReponse({ ...BRUT, dept: 'autre', deptLibre: '  Traitement des  EAUX ', famille: 'production' }, CATALOGUE, DEPTS)
+    expect(lu.ok && lu.reponse.departement_id).toBe('autre')
+    expect(lu.ok && lu.reponse.departement_libre).toBe('traitement des eaux')
+    expect(lireReponse({ ...BRUT, dept: 'autre', deptLibre: '' }, CATALOGUE, DEPTS).ok).toBe(false)
+  })
+  it('refuse un département inconnu, deux fois la même tâche, plus de 3 tâches, aucun détail', () => {
+    expect(lireReponse({ ...BRUT, dept: 'compta' }, CATALOGUE, DEPTS).ok).toBe(false)
+    expect(lireReponse({ ...BRUT, tasks: [TACHE, TACHE] }, CATALOGUE, DEPTS).ok).toBe(false)
+    expect(lireReponse({ ...BRUT, tasks: [TACHE, TACHE, TACHE, TACHE] }, CATALOGUE, DEPTS).ok).toBe(false)
+    expect(lireReponse({ ...BRUT, tasks: [] }, CATALOGUE, DEPTS).ok).toBe(false)
+    expect(lireReponse({ ...BRUT, tasks: [{ ...TACHE, freq: 'parfois' }] }, CATALOGUE, DEPTS).ok).toBe(false)
+  })
+  it('refuse un identifiant de navigateur malformé et plus de 2 souhaits', () => {
+    expect(lireReponse({ ...BRUT, cid: 'x' }, CATALOGUE, DEPTS).ok).toBe(false)
+    expect(lireReponse({ ...BRUT, tasks: [{ ...TACHE, wish: ['premier_jet', 'calculs', 'alerter'] }] }, CATALOGUE, DEPTS).ok).toBe(false)
+    expect(lireReponse(null, CATALOGUE, DEPTS).ok).toBe(false)
+  })
+  it('ne garde aucun champ inconnu', () => {
+    const lu = lireReponse({ ...BRUT, nom: 'Awa Ndong', email: 'awa@exemple.ga' }, CATALOGUE, DEPTS)
+    expect(lu.ok && Object.keys(lu.reponse.contenu)).not.toContain('nom')
+    expect(lu.ok && Object.keys(lu.reponse.contenu)).not.toContain('email')
+  })
+})
