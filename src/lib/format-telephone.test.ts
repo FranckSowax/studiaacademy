@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { grouperNumeroLocal } from './format-telephone'
+import { avecZeroNational, grouperNumeroLocal } from './format-telephone'
+
+describe('avecZeroNational', () => {
+  it('remet le 0 national devant un numéro gabonais au format international', () => {
+    expect(avecZeroNational('77670158')).toBe('077670158')
+  })
+
+  it('laisse un ancien numéro (qui commence déjà par 0) et un numéro national tels quels', () => {
+    expect(avecZeroNational('07670158')).toBe('07670158')
+    expect(avecZeroNational('077670158')).toBe('077670158')
+  })
+
+  it('ne touche pas un numéro d’une autre longueur', () => {
+    expect(avecZeroNational('7767015')).toBe('7767015')
+  })
+})
 
 describe('grouperNumeroLocal', () => {
   it('groupe un numéro gabonais à 9 chiffres par trois puis par paires', () => {

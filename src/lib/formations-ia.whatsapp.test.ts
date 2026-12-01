@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { afficherNumeroWhatsApp } from './formations-ia'
 
 describe('afficherNumeroWhatsApp', () => {
-  it('met en forme un numéro gabonais à 9 chiffres : trois chiffres puis des paires', () => {
+  it('affiche un numéro gabonais avec son 0 national : trois chiffres puis des paires', () => {
+    expect(afficherNumeroWhatsApp('24177670158')).toBe('+241 077 67 01 58')
     expect(afficherNumeroWhatsApp('241077670158')).toBe('+241 077 67 01 58')
     expect(afficherNumeroWhatsApp('+241 077 67 01 58')).toBe('+241 077 67 01 58')
   })

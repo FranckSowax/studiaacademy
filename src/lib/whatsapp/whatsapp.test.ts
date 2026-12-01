@@ -5,15 +5,20 @@ import { isFreshEvent, verifyWahaSignature } from './webhook'
 
 describe('normalizePhone / isValidPhone', () => {
   it.each([
-    // Le 0 gabonais est conservé à l'international
+    // Numéro gabonais à 9 chiffres : le 0 national tombe à l'international
+    ['077 67 01 58', '24177670158'],
+    ['(077) 12-34-56', '24177123456'],
+    ['+241 077 67 01 58', '24177670158'],
+    ['00241 077 67 01 58', '24177670158'],
+    ['241077670158', '24177670158'],
+    ['+241 77 67 01 58', '24177670158'],
+    ['24177670158', '24177670158'],
+    ['77 67 01 58', '24177670158'],
+    // Ancien numéro à 8 chiffres : inchangé
     ['07 67 01 58', '24107670158'],
     ['06 12 34 56', '24106123456'],
     ['+241 07 67 01 58', '24107670158'],
-    ['00241 07 67 01 58', '24107670158'],
     ['24107670158', '24107670158'],
-    ['(077) 12-34-56', '241077123456'],
-    ['077 67 01 58', '241077670158'],
-    ['+241 077 67 01 58', '241077670158'],
     // Numéro étranger complet : inchangé
     ['+33 6 12 34 56 78', '33612345678'],
   ])('%s → %s', (raw, expected) => {
@@ -52,7 +57,7 @@ describe('sendWhatsApp', () => {
     expect(init.headers['X-Api-Key']).toBe('test-key')
     expect(JSON.parse(init.body)).toEqual({
       session: 'default',
-      chatId: '241077123456@c.us',
+      chatId: '24177123456@c.us',
       text: 'Bonjour',
     })
   })

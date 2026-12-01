@@ -27,13 +27,17 @@ export function getConfig(): WahaConfig | null {
   }
 }
 
+/** Numéro national gabonais à 9 chiffres, 0 compris (« 077670158 »). */
+const estNationalAvecZero = (chiffres: string) => chiffres.length === 9 && chiffres.startsWith('0')
+
 /**
  * Normalise un numéro de téléphone gabonais au format international.
- * Ex: "077 67 01 58" → "241077670158" ; ancien format "07 67 01 58" → "24107670158"
+ * Ex: "077 67 01 58" → "24177670158" ; ancien format "07 67 01 58" → "24107670158"
  *
- * WHY: au Gabon, le 0 initial fait partie du numéro et est conservé à
- * l'international (+241 077 67 01 58). L'ancienne version le supprimait
- * et envoyait au mauvais destinataire (24177670158).
+ * WHY: au Gabon, un numéro à 9 chiffres (077 67 01 58) perd son 0 national à
+ * l'international (+241 77 67 01 58). Les anciens numéros à 8 chiffres
+ * (07 67 01 58) gardaient leur 0 (+241 07 67 01 58) : ils restent inchangés.
+ * Un numéro saisi avec l'indicatif ET le 0 (+241 077 …) est corrigé aussi.
  */
 export function normalizePhone(phone: string): string {
   const { dialCode, keepsLeadingZero } = getAppConfig().country
@@ -41,8 +45,13 @@ export function normalizePhone(phone: string): string {
   // Retirer le préfixe international 00
   if (cleaned.startsWith('00')) cleaned = cleaned.slice(2)
   // Déjà au format international du pays configuré
-  if (cleaned.startsWith(dialCode)) return cleaned
-  // Numéro local (commence par 0) : on ajoute l'indicatif, en gardant le 0 si le pays le conserve
+  if (cleaned.startsWith(dialCode)) {
+    const local = cleaned.slice(dialCode.length)
+    return estNationalAvecZero(local) ? dialCode + local.slice(1) : cleaned
+  }
+  // Numéro national à 9 chiffres : le 0 tombe
+  if (estNationalAvecZero(cleaned)) return dialCode + cleaned.slice(1)
+  // Ancien numéro local (commence par 0) : on ajoute l'indicatif, en gardant le 0 si le pays le conserve
   if (cleaned.startsWith('0')) return dialCode + (keepsLeadingZero ? cleaned : cleaned.slice(1))
   // Numéro local court sans 0 (saisie incomplète) → indicatif du pays
   if (cleaned.length <= 8) return dialCode + cleaned

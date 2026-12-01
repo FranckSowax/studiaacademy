@@ -4,7 +4,7 @@
 // Partagé serveur / interface.
 
 import { getAppConfig } from '@/lib/config/app-config'
-import { grouperNumeroLocal } from '@/lib/format-telephone'
+import { avecZeroNational, grouperNumeroLocal } from '@/lib/format-telephone'
 
 export const INBOX_FILTERS = ['to_reply', 'mine', 'pinned', 'hot', 'all', 'closed'] as const
 export type InboxFilter = (typeof INBOX_FILTERS)[number]
@@ -54,9 +54,11 @@ export function normalizeSearch(raw: string | null | undefined): { text: string;
 export function formatPhone(phone: string | null | undefined): string {
   const digits = (phone ?? '').replace(/\D/g, '')
   if (!digits) return ''
-  const { dialCode } = getAppConfig().country
+  const { dialCode, code } = getAppConfig().country
   if (digits.startsWith(dialCode)) {
-    return `+${dialCode} ${grouperNumeroLocal(digits.slice(dialCode.length))}`.trim()
+    const local = digits.slice(dialCode.length)
+    // Au Gabon, on affiche le numéro comme on l'écrit sur place, 0 national compris.
+    return `+${dialCode} ${grouperNumeroLocal(code === 'GA' ? avecZeroNational(local) : local)}`.trim()
   }
   return `+${digits}`
 }

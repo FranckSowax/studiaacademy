@@ -68,6 +68,7 @@ describe('liste', () => {
   it('numéro lisible', () => {
     expect(formatPhone('24107670158')).toBe('+241 07 67 01 58')
     expect(formatPhone('241077670158')).toBe('+241 077 67 01 58')
+    expect(formatPhone('24177670158')).toBe('+241 077 67 01 58')
     expect(formatPhone('33612345678')).toBe('+33612345678')
     expect(formatPhone(null)).toBe('')
   })
