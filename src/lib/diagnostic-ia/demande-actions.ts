@@ -12,6 +12,9 @@ import { libelleSecteur, SLUGS_SECTEURS_DIAGNOSTIC } from './secteurs'
 
 type Resultat = { ok: true } | { ok: false; error: string }
 const ECHEC: Resultat = { ok: false, error: 'Enregistrement impossible pour le moment. Réessayez.' }
+const DEJA_EN_COURS: Resultat = { ok: false, error: 'Vous avez déjà une demande en cours.' }
+/** Code Postgres d'une violation de contrainte d'unicité. */
+const UNICITE_VIOLEE = '23505'
 
 /**
  * Demande de diagnostic IA par un gérant connecté.
@@ -35,13 +38,18 @@ export async function demanderDiagnostic(saisie: unknown): Promise<Resultat> {
   }
 
   const admin = createAdminClient()
-  const { data: enCours } = await admin
+  const { data: enCours, error: erreurEnCours } = await admin
     .from('company_diagnostics')
     .select('id')
     .eq('demandeur_id', user.id)
     .in('statut', STATUTS_EN_COURS)
     .limit(1)
-  if ((enCours ?? []).length > 0) return { ok: false, error: 'Vous avez déjà une demande en cours.' }
+  // Une lecture en échec ne vaut pas « aucune demande » : on n'enregistre rien.
+  if (erreurEnCours) {
+    console.error(`[diagnostic-ia] recherche d'une demande en cours impossible (${erreurEnCours.code})`)
+    return ECHEC
+  }
+  if ((enCours ?? []).length > 0) return DEJA_EN_COURS
 
   const { data: existante } = await admin.from('company_profiles').select('id').eq('user_id', user.id).maybeSingle()
   let companyId = (existante as { id: string } | null)?.id ?? null
@@ -74,6 +82,9 @@ export async function demanderDiagnostic(saisie: unknown): Promise<Resultat> {
     .select('id')
     .single()
   if (error) {
+    // WHY: deux envois simultanés passent tous deux la lecture ci-dessus ; l'index unique partiel
+    // company_diagnostics_une_en_cours_idx refuse le second (violation d'unicité).
+    if (error.code === UNICITE_VIOLEE) return DEJA_EN_COURS
     console.error(`[diagnostic-ia] demande impossible (${error.code})`)
     return ECHEC
   }

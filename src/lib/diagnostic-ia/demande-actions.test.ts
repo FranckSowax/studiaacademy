@@ -8,6 +8,9 @@ const etat = {
   debitOk: true,
   tables: {} as Record<string, Record<string, unknown>[]>,
   insertions: [] as { table: string; valeurs: Record<string, unknown> }[],
+  /** Sur commande : erreur renvoyée par la lecture d'une table, ou par une insertion. */
+  erreurLecture: {} as Record<string, { code: string }>,
+  erreurInsertion: {} as Record<string, { code: string }>,
 }
 const whatsapp = vi.fn(async () => true)
 
@@ -41,8 +44,12 @@ vi.mock('@/lib/supabase/admin', () => ({
           return requete
         },
         maybeSingle: async () => ({ data: lignes()[0] ?? null, error: null }),
-        single: async () => ({ data: insertion ? { id: table === 'company_profiles' ? ENTREPRISE : 'diag-1' } : null, error: null }),
-        then: (ok: (r: { data: unknown; error: null }) => unknown) => ok({ data: lignes(), error: null }),
+        single: async () =>
+          etat.erreurInsertion[table]
+            ? { data: null, error: etat.erreurInsertion[table] }
+            : { data: insertion ? { id: table === 'company_profiles' ? ENTREPRISE : 'diag-1' } : null, error: null },
+        then: (ok: (r: { data: unknown; error: { code: string } | null }) => unknown) =>
+          etat.erreurLecture[table] ? ok({ data: null, error: etat.erreurLecture[table] }) : ok({ data: lignes(), error: null }),
       }
       return requete
     },
@@ -64,6 +71,8 @@ beforeEach(() => {
   etat.debitOk = true
   etat.tables = {}
   etat.insertions = []
+  etat.erreurLecture = {}
+  etat.erreurInsertion = {}
   whatsapp.mockClear()
   vi.stubEnv('STUDIA_TEAM_PHONE', '24100000000')
 })
@@ -85,6 +94,20 @@ describe('demanderDiagnostic', () => {
   it('refuse une seconde demande tant que la première est en cours', async () => {
     etat.tables.company_diagnostics = [{ id: 'x', demandeur_id: USER, statut: 'a_valider' }]
     expect(await demanderDiagnostic(SAISIE)).toEqual({ ok: false, error: 'Vous avez déjà une demande en cours.' })
+  })
+  it('n’enregistre rien quand la recherche d’une demande en cours échoue', async () => {
+    etat.erreurLecture.company_diagnostics = { code: '57014' }
+    expect(await demanderDiagnostic(SAISIE)).toEqual({ ok: false, error: 'Enregistrement impossible pour le moment. Réessayez.' })
+    expect(etat.insertions).toEqual([])
+  })
+  it('traite le refus de l’index unique comme une demande déjà en cours', async () => {
+    etat.erreurInsertion.company_diagnostics = { code: '23505' }
+    expect(await demanderDiagnostic(SAISIE)).toEqual({ ok: false, error: 'Vous avez déjà une demande en cours.' })
+    expect(whatsapp).not.toHaveBeenCalled()
+  })
+  it('renvoie l’échec générique pour une autre erreur d’insertion', async () => {
+    etat.erreurInsertion.company_diagnostics = { code: '08006' }
+    expect(await demanderDiagnostic(SAISIE)).toEqual({ ok: false, error: 'Enregistrement impossible pour le moment. Réessayez.' })
   })
   it('crée l’entreprise si besoin, enregistre la demande et prévient l’équipe', async () => {
     const r = await demanderDiagnostic(SAISIE)
