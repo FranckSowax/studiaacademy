@@ -1,12 +1,9 @@
 'use client'
 
-import { useState } from 'react'
 import { Check, Plus, X } from 'lucide-react'
 import type { QuestionnairePublic } from '@/lib/diagnostic-ia/lecture'
-import { TACHES_MAX, tacheVide, type EtatQuestionnaire } from '@/lib/diagnostic-ia/questionnaire'
+import { ajouterSaisieLibre, LIBELLE_LIBRE_MIN, TACHES_MAX, tacheVide, type EtatQuestionnaire } from '@/lib/diagnostic-ia/questionnaire'
 import { ANNEAU, BOUTON_SECONDAIRE, CHAMP, LEGENDE } from './Choix'
-
-const LIBELLE_MIN = 3
 
 /**
  * Tâches du catalogue proposées à un département : les siennes et les universelles.
@@ -19,17 +16,26 @@ interface Props {
   questionnaire: QuestionnairePublic
   etat: EtatQuestionnaire
   maj: (valeurs: Partial<EtatQuestionnaire>) => void
+  /**
+   * Tâche en cours de frappe. WHY: tenue par le parcours, pas par cet écran — « Continuer » doit
+   * pouvoir l'ajouter, sinon une tâche tapée sans passer par « Ajouter » serait perdue en silence.
+   */
+  saisie: string
+  onSaisie: (texte: string) => void
+  /** « Continuer » a été demandé avec une tâche tapée alors que les trois places sont prises. */
+  saisieRefusee: boolean
 }
 
 /**
  * Écran 2 : jusqu'à trois tâches, choisies dans le catalogue ou saisies librement.
  *
  * @example
- * <EcranTaches questionnaire={questionnaire} etat={etat} maj={maj} />
+ * <EcranTaches questionnaire={questionnaire} etat={etat} maj={maj} saisie={saisie} onSaisie={setSaisie} saisieRefusee={false} />
  */
-export function EcranTaches({ questionnaire, etat, maj }: Props) {
-  const [saisie, setSaisie] = useState('')
+export function EcranTaches({ questionnaire, etat, maj, saisie, onSaisie, saisieRefusee }: Props) {
   const complet = etat.taches.length >= TACHES_MAX
+  const saisieValide = saisie.trim().length >= LIBELLE_LIBRE_MIN
+  const alerte = saisieRefusee && complet && saisieValide
   const libres = etat.taches.filter((t) => t.custom)
   const retirer = (id: string) => maj({ taches: etat.taches.filter((t) => t.id !== id) })
 
@@ -40,10 +46,11 @@ export function EcranTaches({ questionnaire, etat, maj }: Props) {
 
   const ajouter = (e: React.FormEvent) => {
     e.preventDefault()
-    const label = saisie.trim()
-    if (label.length < LIBELLE_MIN || complet) return
-    maj({ taches: [...etat.taches, tacheVide(`libre-${Date.now()}`, label, true)] })
-    setSaisie('')
+    if (!saisieValide) return
+    const suite = ajouterSaisieLibre(etat.taches, saisie, `libre-${Date.now()}`)
+    if (!suite.ok) return
+    maj({ taches: suite.taches })
+    onSaisie('')
   }
 
   return (
@@ -87,11 +94,17 @@ export function EcranTaches({ questionnaire, etat, maj }: Props) {
           type="text"
           maxLength={120}
           value={saisie}
-          onChange={(e) => setSaisie(e.target.value)}
+          onChange={(e) => onSaisie(e.target.value)}
           placeholder="Décrivez-la en quelques mots"
+          aria-describedby={alerte ? 'tache-libre-alerte' : undefined}
           className={CHAMP}
         />
-        <button type="submit" disabled={complet || saisie.trim().length < LIBELLE_MIN} className={`mt-3 disabled:cursor-not-allowed disabled:border-[#b9b0a2] disabled:text-gray-500 ${BOUTON_SECONDAIRE}`}>
+        {alerte && (
+          <p id="tache-libre-alerte" role="alert" className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-950">
+            Vous avez déjà 3 tâches : retirez-en une pour ajouter celle-ci.
+          </p>
+        )}
+        <button type="submit" disabled={complet || !saisieValide} className={`mt-3 disabled:cursor-not-allowed disabled:border-[#b9b0a2] disabled:text-gray-500 ${BOUTON_SECONDAIRE}`}>
           <Plus className="h-5 w-5" aria-hidden="true" />Ajouter
         </button>
       </form>
