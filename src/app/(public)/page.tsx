@@ -6,7 +6,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Award,
-  BarChart3,
   Building2,
   CalendarDays,
   CheckCircle,
@@ -320,10 +319,7 @@ export default async function HomePage() {
 
   const pillars = [
     {
-      icon: MonitorPlay,
-      kicker: 'En ligne',
       title: 'Formations en ligne',
-      text: 'Des cours IA par métier, accessibles 24 h/24 sur mobile et ordinateur.',
       meta:
         formations.length > 0
           ? `${formations.length} formation${formations.length > 1 ? 's' : ''} disponible${formations.length > 1 ? 's' : ''}`
@@ -331,18 +327,12 @@ export default async function HomePage() {
       href: '#formations',
     },
     {
-      icon: CalendarDays,
-      kicker: 'Présentiel',
       title: 'Événements Studia Academy',
-      text: 'Journées de formation et ateliers en salle, à Libreville, en petit groupe.',
       meta: nextEvent ? `Prochaine date : ${fmt(nextEvent.date, { day: 'numeric', month: 'long' })}` : 'Prochaines dates à venir',
       href: '#evenements',
     },
     {
-      icon: BarChart3,
-      kicker: 'Entreprise',
       title: 'Diagnostic entreprise',
-      text: 'Mesurez le niveau digital de vos équipes et recevez un plan de formation.',
       meta: 'Gratuit · rapport en 48 h',
       href: '#diagnostic',
     },
@@ -486,29 +476,26 @@ export default async function HomePage() {
 
       {/* ─── 3 PORTES D'ENTRÉE ─────────────────────────────────────── */}
       <section aria-label="Nos trois offres" className="relative z-10 -mt-24 w-full px-4 sm:px-6 lg:-mt-28 lg:px-8">
-        <div className="mx-auto grid max-w-7xl gap-4 md:grid-cols-3">
-          {pillars.map((p, i) => (
+        <div className="mx-auto grid max-w-7xl gap-3 lg:grid-cols-3 lg:gap-4">
+          {pillars.map((p) => (
+            // WHY: deux lignes seulement (titre, information utile). L'orange reste un accent
+            // (liseré, information, pastille) : la carte blanche se lit sur le hero sombre comme sur le fond crème.
             <a
               key={p.title}
               href={p.href}
-              className="group relative flex flex-col overflow-hidden rounded-3xl border border-[#ece4d8] bg-white p-6 shadow-[0_24px_60px_-30px_rgba(15,13,11,0.45)] transition-all duration-300 hover:-translate-y-1.5 hover:border-[#e97e42]/50 md:p-7"
+              className="group relative flex items-center justify-between gap-4 overflow-hidden rounded-2xl bg-white py-4 pl-6 pr-4 shadow-[0_18px_45px_-24px_rgba(15,13,11,0.55)] ring-1 ring-black/5 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_55px_-24px_rgba(233,126,66,0.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e97e42]"
             >
+              <span aria-hidden="true" className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-gradient-to-b from-[#f3a268] to-[#d56a2e]" />
+              <span className="min-w-0">
+                <span className="block truncate font-heading text-base font-extrabold leading-tight text-[#141828] sm:text-lg">{p.title}</span>
+                <span className="mt-0.5 block truncate text-sm font-semibold text-[#a84d16]">{p.meta}</span>
+              </span>
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute -right-3 -top-6 font-heading text-[7rem] font-extrabold leading-none text-[#f6efe5] transition-colors group-hover:text-[#fde4d1]"
+                className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[#fff1e7] text-[#d56a2e] transition-colors duration-300 group-hover:bg-[#e97e42] group-hover:text-white"
               >
-                {i + 1}
+                <ArrowRight className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-0.5" />
               </span>
-              <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gray-900 text-[#f3a268] transition-colors group-hover:bg-[#e97e42] group-hover:text-white">
-                <p.icon className="h-6 w-6" />
-              </div>
-              <p className="relative mt-5 text-xs font-bold uppercase tracking-[0.18em] text-[#a84d16]">{p.kicker}</p>
-              <h2 className="relative mt-1 font-heading text-xl font-extrabold text-gray-900">{p.title}</h2>
-              <p className="relative mt-2 text-sm leading-relaxed text-gray-500">{p.text}</p>
-              <div className="relative mt-5 flex items-center justify-between border-t border-[#f3ede3] pt-4 text-sm">
-                <span className="font-semibold text-gray-700">{p.meta}</span>
-                <ArrowRight className="h-5 w-5 text-[#e97e42] transition-transform group-hover:translate-x-1" />
-              </div>
             </a>
           ))}
         </div>
