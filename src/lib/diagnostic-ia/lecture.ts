@@ -1,6 +1,6 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { lireCatalogue, type Catalogue } from './catalogue'
-import type { Fiche } from './fiche'
+import { ficheLisible, type Fiche } from './fiche'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -102,10 +102,10 @@ export async function lireQuestionnairePublic(
   code: string,
 ): Promise<{ etat: 'ouvert'; questionnaire: QuestionnairePublic } | { etat: 'ferme' } | { etat: 'introuvable' }> {
   const { data } = await admin.from('company_diagnostics').select('statut, fiche, config').eq('code', code).maybeSingle()
-  const ligne = data as { statut: StatutDiagnostic; fiche: Fiche; config: unknown } | null
+  const ligne = data as { statut: StatutDiagnostic; fiche: unknown; config: unknown } | null
   if (!ligne) return { etat: 'introuvable' }
   const catalogue = lireCatalogue(ligne.config)
-  if (ligne.statut !== 'publie' || !catalogue) return { etat: 'ferme' }
+  if (ligne.statut !== 'publie' || !catalogue || !ficheLisible(ligne.fiche)) return { etat: 'ferme' }
   return {
     etat: 'ouvert',
     questionnaire: {

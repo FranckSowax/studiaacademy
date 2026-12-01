@@ -47,6 +47,25 @@ export interface Fiche extends Omit<z.output<typeof SaisieSchema>, 'departements
   departements: { id: string; label: string; famille: (typeof FAMILLES)[number]['id']; effectif: number }[]
 }
 
+const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/**
+ * La valeur lue en base a-t-elle la forme minimale d'une fiche : un nom et des départements
+ * identifiés ? WHY: la colonne est du JSON libre ; le questionnaire public ne doit jamais
+ * lever d'exception sur une ligne abîmée, il la traite comme un questionnaire fermé.
+ *
+ * @example
+ * if (!ficheLisible(ligne.fiche)) return { etat: 'ferme' }
+ */
+export function ficheLisible(v: unknown): v is Fiche {
+  return (
+    estObjet(v) &&
+    typeof v.nom === 'string' &&
+    Array.isArray(v.departements) &&
+    v.departements.every((d) => estObjet(d) && typeof d.id === 'string' && typeof d.label === 'string')
+  )
+}
+
 /**
  * Valide la fiche saisie par le gérant et attribue un identifiant à chaque département.
  *
