@@ -268,6 +268,7 @@ export function EntreprisePropositions({
                     {aFaire && <span className="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">À créer</span>}
                     {p.statut === 'ecartee' && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">Écartée</span>}
                     {p.origine === 'manuelle' && <span className="text-xs text-gray-400">Ajoutée à la main</span>}
+                    {p.origine === 'diagnostic' && <span className="text-xs text-gray-400">Issue du diagnostic IA</span>}
                   </p>
                   {p.justification && <p className="mt-1 text-sm text-gray-600">{p.justification}</p>}
                   {(etats[p.id]?.decision || etats[p.id]?.sondage) && (

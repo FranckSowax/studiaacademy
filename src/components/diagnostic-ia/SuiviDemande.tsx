@@ -1,21 +1,28 @@
 import { Clock, XCircle } from 'lucide-react'
 import type { Avancement } from '@/lib/diagnostic-ia/collecte'
 import type { Diagnostic } from '@/lib/diagnostic-ia/lecture'
+import type { SyntheseDirection as Synthese } from '@/lib/diagnostic-ia/synthese'
 import { PartageQuestionnaire } from './PartageQuestionnaire'
+import { SyntheseALaCloture, SyntheseDirection } from './SyntheseDirection'
 
 interface Props {
   diagnostic: Diagnostic
-  /** Lien public et nombre de réponses, pour un questionnaire publié ou clos. */
-  partage?: { lien: string; avancement: Avancement }
+  /**
+   * Lien public, nombre de réponses et synthèse, pour un questionnaire publié ou clos.
+   * WHY: `synthese` est l'objet agrégé calculé sur le serveur — jamais les réponses elles-mêmes.
+   * Elle n'est calculée et affichée qu'une fois le questionnaire clos (null avant).
+   * `syntheseIndisponible` : la lecture a échoué ; à ne pas confondre avec « pas assez de réponses ».
+   */
+  partage?: { lien: string; avancement: Avancement; synthese: Synthese | null; syntheseIndisponible: boolean }
 }
 
 /**
  * Ce que voit le gérant après sa demande : préparation, refus, puis le lien à partager
- * et le nombre de réponses une fois le questionnaire publié.
+ * et le nombre de réponses une fois le questionnaire publié ; la synthèse à la clôture.
  *
  * @example
  * <SuiviDemande diagnostic={diagnostic} />
- * <SuiviDemande diagnostic={diagnostic} partage={{ lien: lienQuestionnaire(code), avancement }} />
+ * <SuiviDemande diagnostic={diagnostic} partage={{ lien: lienQuestionnaire(code), avancement, synthese, syntheseIndisponible: false }} />
  */
 export function SuiviDemande({ diagnostic, partage }: Props) {
   if (partage && (diagnostic.statut === 'publie' || diagnostic.statut === 'clos')) {
@@ -26,6 +33,17 @@ export function SuiviDemande({ diagnostic, partage }: Props) {
           {clos ? 'Votre questionnaire est clos' : 'Votre questionnaire est en ligne'}
         </h2>
         <PartageQuestionnaire lien={partage.lien} entreprise={diagnostic.fiche.nom} avancement={partage.avancement} clos={clos} />
+        {/* WHY: la décision se prend ici sur le statut, pas sur ce qui est fourni — un questionnaire
+            encore ouvert n'affiche jamais de synthèse, même si une synthèse arrivait par erreur. */}
+        {!clos ? (
+          <SyntheseALaCloture />
+        ) : partage.syntheseIndisponible ? (
+          <p role="status" className="rounded-2xl border border-[#f0ebe3] bg-white p-4 text-sm text-gray-700 sm:p-5">
+            La synthèse est momentanément indisponible. Rechargez la page dans un instant.
+          </p>
+        ) : (
+          <SyntheseDirection synthese={partage.synthese} />
+        )}
       </section>
     )
   }

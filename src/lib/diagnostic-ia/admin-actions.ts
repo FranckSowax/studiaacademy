@@ -4,17 +4,21 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { sendEmail } from '@/lib/email/send'
 import { estUuid } from '@/lib/entreprise/dossier-regles'
+import { cleProposition, messagePropositions, type Proposition } from '@/lib/entreprise/propositions'
 import { consumeRateLimit, plafondGenerationDiagnostic } from '@/lib/security/rate-limit'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
 import { controlerCatalogue, lireCatalogue } from './catalogue'
 import { genererCode } from './code'
-import type { Fiche } from './fiche'
+import { ficheLisible, type Fiche } from './fiche'
 import { genererCatalogue } from './generation'
 import { estPerimee } from './lecture'
 import { lienQuestionnaire, messagePublication } from './messages'
 import { packGenerique } from './pack-generique'
+import { proposerFormations, type PropositionDiagnostic } from './propositions-diagnostic'
+import { lireReponses } from './reponses-lecture'
 import { libelleSecteur } from './secteurs'
+import { SEUIL_REPONDANTS, synthesePourStudia } from './synthese'
 
 /**
  * Actions de l'admin sur une demande de diagnostic IA. Chaque action commence par
@@ -236,6 +240,203 @@ export async function cloreDiagnostic(id: string): Promise<{ ok: true } | Echec>
   if (!(await majSi(admin, id, ['publie'], { statut: 'clos', clos_le: new Date().toISOString() }))) {
     return { ok: false, error: 'Seul un questionnaire publié peut être clos.' }
   }
+  revalider(id)
+  return { ok: true }
+}
+
+const PROPOSITIONS = 'company_proposals'
+const CONTRAINTE_VIOLEE = '23514'
+const MIGRATION_DIAGNOSTIC =
+  'Appliquez la migration 20261218120000_company_diagnostics.sql pour activer les propositions issues du diagnostic.'
+
+type BilanPropositions = { ok: true; ajoutees: number; mises_a_jour: number; retirees: number }
+type Existante = Pick<Proposition, 'id' | 'type' | 'catalogue_ref' | 'titre' | 'statut' | 'origine'>
+
+/** Clé d'une proposition du diagnostic : son titre normalisé, comme pour toute proposition sur mesure. */
+const cleDiagnostic = (p: PropositionDiagnostic) => cleProposition({ type: 'sur_mesure', catalogue_ref: null, titre: p.titre })
+
+/** Seule une suggestion du diagnostic restée sans décision peut être réécrite ou retirée. */
+const remplacable = (p: Existante) => p.origine === 'diagnostic' && p.statut === 'proposee'
+
+function echecPropositions(code: string | undefined): Echec {
+  console.error(`[diagnostic-ia] propositions non enregistrées (${code})`)
+  // WHY: sans la migration du lot 1, la contrainte d'origine refuse « diagnostic ».
+  return { ok: false, error: code === CONTRAINTE_VIOLEE ? MIGRATION_DIAGNOSTIC : messagePropositions(code) }
+}
+
+const ENREGISTREMENT_PARTIEL: Echec = { ok: false, error: 'Les propositions n’ont été enregistrées qu’en partie. Relancez l’action.' }
+
+/**
+ * Insère les propositions nouvelles ; rend le nombre de lignes réellement ajoutées.
+ * WHY: deux clics simultanés lisent le même dossier et veulent insérer les mêmes titres. L'index
+ * unique refuse alors tout le lot du second (23505). Ce n'est pas une panne : les propositions
+ * sont reprises une à une, celles que l'autre clic a déjà écrites étant tenues pour présentes.
+ */
+async function insererPropositions(admin: Admin, companyId: string, nouvelles: PropositionDiagnostic[], userId: string): Promise<number | Echec> {
+  if (nouvelles.length === 0) return 0
+  const ligne = (p: PropositionDiagnostic) => ({
+    company_id: companyId, type: 'sur_mesure', catalogue_ref: null, titre: p.titre.slice(0, 200),
+    justification: p.justification, score: p.score, origine: 'diagnostic', cree_par: userId,
+  })
+  const lot = await admin.from(PROPOSITIONS).insert(nouvelles.map(ligne))
+  if (!lot.error) return nouvelles.length
+  if (lot.error.code !== UNICITE_VIOLEE) return echecPropositions(lot.error.code)
+  let ajoutees = 0
+  for (const p of nouvelles) {
+    const { error } = await admin.from(PROPOSITIONS).insert(ligne(p))
+    if (!error) ajoutees++
+    else if (error.code !== UNICITE_VIOLEE) return echecPropositions(error.code)
+  }
+  return ajoutees
+}
+
+/**
+ * Verse les propositions calculées dans le dossier de l'entreprise sans écraser une décision.
+ * WHY: chaque écriture répète en base les conditions « origine diagnostic, encore proposée » —
+ * une proposition retenue ou écartée entre la lecture et l'écriture n'est donc pas touchée.
+ * WHY: une mise à jour ou un retrait refusé par la base n'est pas passé sous silence — l'admin
+ * croirait le dossier à jour. Les autres écritures vont au bout, puis l'action se dit partielle.
+ */
+async function ecrirePropositions(
+  admin: Admin,
+  companyId: string,
+  calculees: PropositionDiagnostic[],
+  userId: string,
+): Promise<BilanPropositions | Echec> {
+  const lues = await admin.from(PROPOSITIONS).select('id, type, catalogue_ref, titre, statut, origine').eq('company_id', companyId)
+  if (lues.error) return echecPropositions(lues.error.code)
+  const parCle = new Map(((lues.data ?? []) as Existante[]).map((p) => [cleProposition(p), p]))
+
+  const ajoutees = await insererPropositions(admin, companyId, calculees.filter((p) => !parCle.has(cleDiagnostic(p))), userId)
+  if (typeof ajoutees !== 'number') return ajoutees
+
+  let partiel = false
+  let misesAJour = 0
+  for (const p of calculees) {
+    const existante = parCle.get(cleDiagnostic(p))
+    if (!existante || !remplacable(existante)) continue
+    const { data, error } = await admin
+      .from(PROPOSITIONS)
+      .update({ justification: p.justification, score: p.score })
+      .eq('company_id', companyId)
+      .eq('origine', 'diagnostic')
+      .eq('statut', 'proposee')
+      .eq('id', existante.id)
+      .select('id')
+    if (error) {
+      console.error(`[diagnostic-ia] proposition non mise à jour (${error.code})`)
+      partiel = true
+    } else if ((data ?? []).length > 0) misesAJour++
+  }
+
+  // Les suggestions du diagnostic que ce calcul ne reprend plus disparaissent ; rien d'autre.
+  const reprises = new Set(calculees.map(cleDiagnostic))
+  const perimees = [...parCle.entries()].filter(([cle, p]) => remplacable(p) && !reprises.has(cle)).map(([, p]) => p.id)
+  let retirees = 0
+  if (perimees.length > 0) {
+    const { data, error } = await admin
+      .from(PROPOSITIONS)
+      .delete()
+      .eq('company_id', companyId)
+      .eq('origine', 'diagnostic')
+      .eq('statut', 'proposee')
+      .in('id', perimees)
+      .select('id')
+    if (error) {
+      console.error(`[diagnostic-ia] anciennes propositions non retirées (${error.code})`)
+      partiel = true
+    } else retirees = (data ?? []).length
+  }
+  if (partiel) return ENREGISTREMENT_PARTIEL
+  return { ok: true, ajoutees, mises_a_jour: misesAJour, retirees }
+}
+
+/**
+ * Existe-t-il, pour la même entreprise, un diagnostic publié ou clos créé après celui-ci ?
+ * Null si la base n'a pas pu répondre.
+ * WHY: les propositions d'origine « diagnostic » d'un dossier sont réécrites à chaque calcul.
+ * Lancé depuis un ancien diagnostic, le calcul remplacerait celles du plus récent.
+ */
+async function existePlusRecent(admin: Admin, companyId: string, creeLe: string): Promise<boolean | null> {
+  const { data, error } = await admin
+    .from('company_diagnostics')
+    .select('id')
+    .eq('company_id', companyId)
+    .in('statut', ['publie', 'clos'])
+    .gt('created_at', creeLe)
+    .limit(1)
+  if (error) {
+    console.error(`[diagnostic-ia] recherche d'un diagnostic plus récent impossible (${error.code})`)
+    return null
+  }
+  return (data ?? []).length > 0
+}
+
+/**
+ * « Proposer des formations » : calcule les propositions à partir des réponses cohérentes et
+ * les verse dans le dossier de l'entreprise (origine « diagnostic »). Les propositions déjà
+ * retenues, écartées ou d'une autre origine ne sont jamais modifiées ni retirées.
+ *
+ * @example
+ * const r = await proposerFormationsDiagnostic(diagnostic.id)
+ * if (r.ok) afficher(`${r.ajoutees} ajoutée(s), ${r.mises_a_jour} mise(s) à jour, ${r.retirees} retirée(s)`)
+ */
+export async function proposerFormationsDiagnostic(id: string): Promise<BilanPropositions | Echec> {
+  const { userId } = await requireAdmin()
+  if (!estUuid(id)) return INTROUVABLE
+  const admin = createAdminClient()
+  const { data } = await admin.from('company_diagnostics').select('id, company_id, statut, fiche, config, created_at').eq('id', id).maybeSingle()
+  const demande = data as { company_id: string; statut: string; fiche: unknown; config: unknown; created_at: string } | null
+  if (!demande) return INTROUVABLE
+  if (!['publie', 'clos'].includes(demande.statut)) {
+    return { ok: false, error: 'Publiez le questionnaire avant de proposer des formations.' }
+  }
+  const catalogue = lireCatalogue(demande.config)
+  if (!catalogue || !ficheLisible(demande.fiche)) return { ok: false, error: 'Le catalogue de cette demande est illisible.' }
+  const plusRecent = await existePlusRecent(admin, demande.company_id, demande.created_at)
+  if (plusRecent === null) return { ok: false, error: 'Vérification impossible pour le moment. Réessayez.' }
+  if (plusRecent) {
+    return { ok: false, error: 'Un diagnostic plus récent existe pour cette entreprise : proposez les formations depuis celui-ci.' }
+  }
+
+  const lu = await lireReponses(admin, id)
+  if (lu.erreur) return { ok: false, error: 'Les réponses sont illisibles pour le moment.' }
+  // WHY: au-delà du plafond de lecture, la synthèse ignorerait une partie des réponses sans le dire.
+  if (lu.tronque) return { ok: false, error: 'Trop de réponses pour un calcul fiable : contactez l’équipe technique.' }
+  const synthese = synthesePourStudia(lu.reponses, demande.fiche, catalogue)
+  if (synthese.repondants < SEUIL_REPONDANTS) return { ok: false, error: 'Il faut au moins 3 réponses cohérentes.' }
+
+  const bilan = await ecrirePropositions(admin, demande.company_id, proposerFormations(synthese), userId)
+  // Même partiel, l'enregistrement a pu changer le dossier : les pages sont relues dans tous les cas.
+  revalidatePath(`${LISTE}/${id}`)
+  revalidatePath(`/admin/entreprise/${demande.company_id}`)
+  return bilan
+}
+
+/**
+ * Supprime une réponse (doublon, essai) d'un diagnostic.
+ * WHY: la suppression est filtrée sur l'identifiant de la réponse ET sur celui du diagnostic :
+ * un identifiant de réponse venu d'ailleurs ne supprime rien.
+ *
+ * @example
+ * const r = await supprimerReponse(diagnostic.id, reponse.id)
+ * if (!r.ok) afficher(r.error)
+ */
+export async function supprimerReponse(id: string, reponseId: string): Promise<{ ok: true } | Echec> {
+  await requireAdmin()
+  const introuvable: Echec = { ok: false, error: 'Réponse introuvable.' }
+  if (!estUuid(id) || !estUuid(reponseId)) return introuvable
+  const { data, error } = await createAdminClient()
+    .from('company_diagnostic_responses')
+    .delete()
+    .eq('id', reponseId)
+    .eq('diagnostic_id', id)
+    .select('id')
+  if (error) {
+    console.error(`[diagnostic-ia] suppression d'une réponse impossible (${error.code})`)
+    return { ok: false, error: 'Suppression impossible. Réessayez.' }
+  }
+  if ((data ?? []).length === 0) return introuvable
   revalider(id)
   return { ok: true }
 }

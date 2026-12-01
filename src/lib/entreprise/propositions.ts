@@ -51,7 +51,8 @@ export interface Proposition {
   titre: string
   justification: string | null
   score: number
-  origine: 'analyse' | 'manuelle'
+  /** `diagnostic` : calculée à partir des réponses d'un diagnostic IA (voir diagnostic-ia/propositions-diagnostic.ts). */
+  origine: 'analyse' | 'manuelle' | 'diagnostic'
   statut: StatutProposition
   formation_id: string | null
   /** Détail rédigé par l'analyse : objectifs, format conseillé, public visé. */

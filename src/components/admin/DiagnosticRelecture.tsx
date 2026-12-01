@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore, useTransition } from 'react'
+import { useEffect, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle, Loader2, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { PartageQuestionnaire } from '@/components/diagnostic-ia/PartageQuestionnaire'
@@ -24,6 +24,8 @@ interface Props {
   generationInterrompue: boolean
   /** Lien public et nombre de réponses, pour un questionnaire publié ou clos. */
   partage?: { lien: string; avancement: Avancement }
+  /** Tableau de bord des réponses, rendu par la page sur le serveur et affiché sous le partage. */
+  children?: ReactNode
 }
 
 const LIBELLE_MIN = 3
@@ -70,7 +72,7 @@ const decouperMotsCles = (texte: string) => texte.split(',').map((k) => k.trim()
  * @example
  * <DiagnosticRelecture key={diagnostic.updated_at} diagnostic={diagnostic} modeleDisponible generationInterrompue={false} />
  */
-export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationInterrompue, partage }: Props) {
+export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationInterrompue, partage, children }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [message, setMessage] = useState<string | null>(diagnostic.erreur)
@@ -214,6 +216,8 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationIn
           )}
         </section>
       )}
+
+      {children}
 
       {enGeneration && !interrompue && (
         <p role="status" className="flex items-center gap-2 rounded-2xl border bg-white p-5 text-sm font-semibold text-gray-700">
