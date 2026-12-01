@@ -8,6 +8,20 @@ export type StatutDiagnostic = 'demande' | 'generation' | 'a_valider' | 'publie'
 /** Une demande dans l'un de ces états bloque une nouvelle demande du même compte. */
 export const STATUTS_EN_COURS: StatutDiagnostic[] = ['demande', 'generation', 'a_valider', 'publie']
 
+/** Au-delà, une génération restée à l'état « generation » est considérée comme perdue. */
+export const GENERATION_BLOQUEE_MS = 5 * 60_000
+
+/**
+ * Vrai si la ligne est restée à l'état « generation » plus de cinq minutes : l'appel au modèle
+ * est perdu (délai maximal : 100 s), un admin peut la reprendre, partir du pack ou la refuser.
+ *
+ * @example
+ * if (estPerimee(ligne)) proposerLaReprise()
+ */
+export function estPerimee(ligne: { statut: string; updated_at: string }): boolean {
+  return ligne.statut === 'generation' && Date.now() - new Date(ligne.updated_at).getTime() > GENERATION_BLOQUEE_MS
+}
+
 export const LIBELLES_STATUT: Record<StatutDiagnostic, string> = {
   demande: 'Demande reçue',
   generation: 'Génération en cours',
