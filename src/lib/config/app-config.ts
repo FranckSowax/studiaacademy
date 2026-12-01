@@ -60,7 +60,7 @@ function buildConfig(): AppConfig {
     country: {
       code: env('APP_COUNTRY_CODE') ?? 'GA',
       dialCode: env('APP_COUNTRY_DIAL_CODE') ?? '241',
-      // Gabon : +241 07 67 01 58 — le 0 fait partie du numéro.
+      // Gabon : +241 077 67 01 58 — le 0 fait partie du numéro.
       keepsLeadingZero: (env('APP_COUNTRY_KEEPS_LEADING_ZERO') ?? 'true') === 'true',
       city: env('APP_COUNTRY_CITY') ?? 'Libreville',
       timezone: env('APP_TIMEZONE') ?? 'Africa/Libreville',

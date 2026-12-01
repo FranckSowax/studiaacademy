@@ -4,6 +4,7 @@
 // Partagé serveur / interface.
 
 import { getAppConfig } from '@/lib/config/app-config'
+import { grouperNumeroLocal } from '@/lib/format-telephone'
 
 export const INBOX_FILTERS = ['to_reply', 'mine', 'pinned', 'hot', 'all', 'closed'] as const
 export type InboxFilter = (typeof INBOX_FILTERS)[number]
@@ -47,15 +48,15 @@ export function normalizeSearch(raw: string | null | undefined): { text: string;
 }
 
 /**
- * Numéro lisible : « +241 07 67 01 58 ». Indicatif lu dans la configuration.
+ * Numéro lisible : « +241 077 67 01 58 » (ancien format : « +241 07 67 01 58 »).
+ * Indicatif lu dans la configuration.
  */
 export function formatPhone(phone: string | null | undefined): string {
   const digits = (phone ?? '').replace(/\D/g, '')
   if (!digits) return ''
   const { dialCode } = getAppConfig().country
   if (digits.startsWith(dialCode)) {
-    const local = digits.slice(dialCode.length)
-    return `+${dialCode} ${local.replace(/(\d{2})(?=\d)/g, '$1 ').trim()}`
+    return `+${dialCode} ${grouperNumeroLocal(digits.slice(dialCode.length))}`.trim()
   }
   return `+${digits}`
 }

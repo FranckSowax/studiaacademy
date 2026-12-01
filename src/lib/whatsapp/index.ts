@@ -29,10 +29,10 @@ export function getConfig(): WahaConfig | null {
 
 /**
  * Normalise un numéro de téléphone gabonais au format international.
- * Ex: "07 67 01 58" → "24107670158"
+ * Ex: "077 67 01 58" → "241077670158" ; ancien format "07 67 01 58" → "24107670158"
  *
  * WHY: au Gabon, le 0 initial fait partie du numéro et est conservé à
- * l'international (+241 07 67 01 58). L'ancienne version le supprimait
+ * l'international (+241 077 67 01 58). L'ancienne version le supprimait
  * et envoyait au mauvais destinataire (24177670158).
  */
 export function normalizePhone(phone: string): string {

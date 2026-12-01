@@ -62,7 +62,7 @@ export function StaffLoginForm({ next }: { next: string | null }) {
                 <Input
                   id="identifier"
                   autoComplete="username"
-                  placeholder="07 67 01 58 ou nom@studia.ga"
+                  placeholder="077 67 01 58 ou nom@studia.ga"
                   value={identifier}
                   onChange={(e) => setIdentifier(e.target.value)}
                   required
