@@ -45,7 +45,7 @@ export interface SyntheseDirection {
   /** Tâches de potentiel 70 et plus. */
   tachesFortPotentiel: number
   departements: LigneDepartement[]
-  /** Les 10 premières par heures. */
+  /** Direction : tâches citées par 3 personnes au moins, puis « Autres tâches ». Studia : les 10 premières par heures. */
   taches: LigneTache[]
   /** valeur = heures des tâches concernées. */
   difficultes: LigneComptee[]
@@ -74,76 +74,135 @@ const moyenne = (nombres: number[]) => (nombres.length > 0 ? Math.round(somme(no
 const heuresDe = (r: LigneReponse) => somme(r.contenu.tasks.map((t) => t.hours))
 const retenir = (reponses: LigneReponse[]) => reponses.filter((r) => !r.incoherente)
 
-/** Lignes de valeur positive, la plus forte d'abord ; à égalité, l'ordre du référentiel est gardé. */
-const classer = (lignes: LigneComptee[]) => lignes.filter((l) => l.valeur > 0).sort((a, b) => b.valeur - a.valeur)
+/**
+ * Nombre de répondants sous lequel une ligne est retirée. WHY: la direction ne voit aucune ligne
+ * portée par moins de 3 personnes ; l'équipe Studia garde tout le détail pour préparer l'atelier.
+ */
+const SEUIL_STUDIA = 1
 
-/** Heures des tâches qui citent chaque entrée du référentiel. */
-function heuresParEntree(taches: TacheValidee[], champ: 'pain' | 'source', referentiel: readonly { id: string; label: string }[]): LigneComptee[] {
-  return classer(
-    referentiel.map((e) => ({
-      id: e.id,
-      label: e.label,
-      valeur: somme(taches.filter((t) => (t[champ] as readonly string[]).includes(e.id)).map((t) => t.hours)),
-    })),
-  )
+/** La plus forte valeur d'abord ; à égalité, l'ordre du référentiel est gardé. */
+const classer = (lignes: LigneComptee[]) => [...lignes].sort((a, b) => b.valeur - a.valeur)
+
+/**
+ * Heures des tâches qui citent chaque entrée du référentiel. Une entrée n'est gardée que si
+ * `seuil` répondants distincts au moins y contribuent : des heures seules ne disent pas combien
+ * de personnes sont derrière.
+ */
+function heuresParEntree(
+  retenues: LigneReponse[],
+  champ: 'pain' | 'source',
+  referentiel: readonly { id: string; label: string }[],
+  seuil: number,
+): LigneComptee[] {
+  const cite = (t: TacheValidee, id: string) => (t[champ] as readonly string[]).includes(id)
+  const lignes: LigneComptee[] = []
+  for (const e of referentiel) {
+    const contributeurs = retenues.filter((r) => r.contenu.tasks.some((t) => cite(t, e.id)))
+    const valeur = somme(contributeurs.flatMap((r) => r.contenu.tasks.filter((t) => cite(t, e.id)).map((t) => t.hours)))
+    if (valeur > 0 && contributeurs.length >= seuil) lignes.push({ id: e.id, label: e.label, valeur })
+  }
+  return classer(lignes)
 }
 
-/** Nombre de personnes qui citent chaque entrée. */
+/** Nombre de personnes qui citent chaque entrée ; sous `seuil` personnes, la ligne est retirée. */
 function personnesParEntree(
   retenues: LigneReponse[],
   citees: (r: LigneReponse) => readonly string[],
   entrees: readonly { id: string; label: string }[],
+  seuil: number,
 ): LigneComptee[] {
-  return classer(entrees.map((e) => ({ ...e, valeur: retenues.filter((r) => citees(r).includes(e.id)).length })))
+  return classer(
+    entrees.map((e) => ({ ...e, valeur: retenues.filter((r) => citees(r).includes(e.id)).length })).filter((l) => l.valeur >= seuil),
+  )
 }
+
+/** `repondants` : rangs des réponses qui citent la tâche — une personne ne compte qu'une fois. */
+interface GroupeTaches { id: string; label: string; repondants: Set<number>; heures: number; potentiels: number[] }
 
 /**
  * Tâches regroupées par identifiant du catalogue. WHY: le libellé vient toujours du catalogue ;
  * une tâche libre non rattachée, ou d'identifiant inconnu, tombe sous « Autres tâches » — les
  * mots de l'employé ne sont jamais repris ici.
  */
-function tachesPesantes(retenues: LigneReponse[], catalogue: Catalogue): LigneTache[] {
+function grouperTaches(retenues: LigneReponse[], catalogue: Catalogue): GroupeTaches[] {
   const libelles = new Map(catalogue.taches.map((t) => [t.id, t.label]))
-  const groupes = new Map<string, { label: string; citations: number; heures: number; potentiels: number[] }>()
-  for (const r of retenues) {
-    const dejaCitees = new Set<string>()
+  const groupes = new Map<string, GroupeTaches>()
+  retenues.forEach((r, rang) => {
     for (const t of r.contenu.tasks) {
       const connue = t.id === ID_TACHE_LIBRE ? undefined : libelles.get(t.id)
       const id = connue === undefined ? ID_TACHE_LIBRE : t.id
-      const groupe = groupes.get(id) ?? { label: connue ?? LIBELLE_AUTRES_TACHES, citations: 0, heures: 0, potentiels: [] }
-      // Une citation par personne, même si elle a décrit plusieurs tâches libres.
-      if (!dejaCitees.has(id)) groupe.citations++
-      dejaCitees.add(id)
+      const groupe = groupes.get(id) ?? { id, label: connue ?? LIBELLE_AUTRES_TACHES, repondants: new Set<number>(), heures: 0, potentiels: [] }
+      groupe.repondants.add(rang)
       groupe.heures += t.hours
       groupe.potentiels.push(t.potential)
       groupes.set(id, groupe)
     }
-  }
-  return [...groupes.entries()]
-    .map(([id, g]) => ({ id, label: g.label, citations: g.citations, heures: g.heures, potentielMoyen: moyenne(g.potentiels) }))
-    .sort((a, b) => b.heures - a.heures || a.label.localeCompare(b.label, 'fr'))
-    .slice(0, TACHES_AFFICHEES)
+  })
+  return [...groupes.values()]
 }
 
-/** Tout ce que les deux vues partagent : uniquement des agrégats. */
-function agreger(retenues: LigneReponse[], catalogue: Catalogue): Omit<SyntheseDirection, 'departements'> {
+const ligneTache = (g: GroupeTaches): LigneTache => ({
+  id: g.id, label: g.label, citations: g.repondants.size, heures: g.heures, potentielMoyen: moyenne(g.potentiels),
+})
+const parPoids = (a: GroupeTaches, b: GroupeTaches) => b.heures - a.heures || a.label.localeCompare(b.label, 'fr')
+
+/** Tâches pour l'équipe : les 10 plus lourdes, quel que soit le nombre de personnes. */
+const tachesStudia = (retenues: LigneReponse[], catalogue: Catalogue): LigneTache[] =>
+  grouperTaches(retenues, catalogue).sort(parPoids).slice(0, TACHES_AFFICHEES).map(ligneTache)
+
+/**
+ * Tâches montrées à la direction : seules sont nommées les tâches du catalogue citées par 3
+ * personnes au moins (les 10 plus lourdes). Tout le reste — tâches libres comprises — forme la
+ * ligne « Autres tâches », qui compte des personnes distinctes.
+ * WHY: un reste porté par 1 ou 2 personnes ne peut être ni affiché, ni simplement masqué — il se
+ * retrouverait en soustrayant les lignes du total. La plus petite tâche nommée le rejoint alors :
+ * les lignes affichées refont toujours le total des heures.
+ */
+function tachesDirection(retenues: LigneReponse[], catalogue: Catalogue): LigneTache[] {
+  const groupes = grouperTaches(retenues, catalogue)
+  const nommable = (g: GroupeTaches) => g.id !== ID_TACHE_LIBRE && g.repondants.size >= SEUIL_REPONDANTS
+  const nommables = groupes.filter(nommable).sort(parPoids)
+  const nommees = nommables.slice(0, TACHES_AFFICHEES)
+  const autres: GroupeTaches = { id: ID_TACHE_LIBRE, label: LIBELLE_AUTRES_TACHES, repondants: new Set<number>(), heures: 0, potentiels: [] }
+  const verser = (g: GroupeTaches) => {
+    for (const rang of g.repondants) autres.repondants.add(rang)
+    autres.heures += g.heures
+    autres.potentiels.push(...g.potentiels)
+  }
+  for (const g of [...groupes.filter((x) => !nommable(x)), ...nommables.slice(TACHES_AFFICHEES)]) verser(g)
+  while (autres.repondants.size > 0 && autres.repondants.size < SEUIL_REPONDANTS && nommees.length > 0) {
+    const petite = [...nommees].sort((a, b) => a.repondants.size - b.repondants.size || a.heures - b.heures)[0]
+    nommees.splice(nommees.indexOf(petite), 1)
+    verser(petite)
+  }
+  return [...nommees.map(ligneTache), ...(autres.repondants.size >= SEUIL_REPONDANTS ? [ligneTache(autres)] : [])]
+}
+
+/** Totaux communs aux deux vues, calculés sur tous les répondants retenus. */
+function totaliser(retenues: LigneReponse[]) {
   const taches = retenues.flatMap((r) => r.contenu.tasks)
   const heuresParAn = somme(taches.map((t) => t.hours))
-  const interets = INTERETS.map((i) => ({ id: i.id, label: catalogue.interets_libelles[i.id] ?? i.label }))
-  const enListe = (libelles: readonly string[]) => libelles.map((l) => ({ id: l, label: l }))
   return {
     repondants: retenues.length,
     heuresParAn,
     jours: joursDeTravail(heuresParAn),
     potentielMoyen: moyenne(taches.map((t) => t.potential)),
     tachesFortPotentiel: taches.filter((t) => t.potential >= SEUIL_FORT_POTENTIEL).length,
-    taches: tachesPesantes(retenues, catalogue),
-    difficultes: heuresParEntree(taches, 'pain', DIFFICULTES),
-    sources: heuresParEntree(taches, 'source', SOURCES),
-    interets: personnesParEntree(retenues, (r) => r.contenu.interests, interets),
-    formats: personnesParEntree(retenues, (r) => r.contenu.formatPref, enListe(FORMATS)),
-    freins: personnesParEntree(retenues, (r) => r.contenu.brakes, enListe(FREINS)),
-    niveaux: personnesParEntree(retenues, (r) => [String(r.contenu.level)], NIVEAUX_IA.map((n) => ({ id: String(n.id), label: n.label }))),
+  }
+}
+
+/** Listes comptées ; `seuil` : nombre de répondants sous lequel une ligne est retirée. */
+function listesComptees(retenues: LigneReponse[], catalogue: Catalogue, seuil: number) {
+  const interets = INTERETS.map((i) => ({ id: i.id, label: catalogue.interets_libelles[i.id] ?? i.label }))
+  const enListe = (libelles: readonly string[]) => libelles.map((l) => ({ id: l, label: l }))
+  const niveaux = NIVEAUX_IA.map((n) => ({ id: String(n.id), label: n.label }))
+  return {
+    difficultes: heuresParEntree(retenues, 'pain', DIFFICULTES, seuil),
+    sources: heuresParEntree(retenues, 'source', SOURCES, seuil),
+    interets: personnesParEntree(retenues, (r) => r.contenu.interests, interets, seuil),
+    formats: personnesParEntree(retenues, (r) => r.contenu.formatPref, enListe(FORMATS), seuil),
+    freins: personnesParEntree(retenues, (r) => r.contenu.brakes, enListe(FREINS), seuil),
+    niveaux: personnesParEntree(retenues, (r) => [String(r.contenu.level)], niveaux, seuil),
   }
 }
 
@@ -157,14 +216,28 @@ const departementsFiche = (retenues: LigneReponse[], fiche: Fiche) =>
 /**
  * Départements montrés à la direction. WHY: sous 3 répondants, une ligne décrirait presque une
  * personne. Ces départements, les réponses « Autre » et celles d'un département inconnu sont
- * fondus dans « Autres services », ligne elle-même masquée sous 3 répondants.
+ * fondus dans « Autres services ».
+ * WHY: si « Autres services » ne réunit que 1 ou 2 répondants, le masquer ne suffit pas — ses
+ * heures se retrouveraient en soustrayant les lignes du total. Le plus petit département affiché
+ * le rejoint donc, jusqu'à 3 répondants. Aucune ligne n'est masquée : la somme des lignes vaut
+ * toujours le total des répondants et celui des heures.
  */
 function departementsDirection(retenues: LigneReponse[], fiche: Fiche): LigneDepartement[] {
-  const affiches = departementsFiche(retenues, fiche).filter((d) => d.repondants >= SEUIL_REPONDANTS)
-  const idsAffiches = new Set(affiches.map((d) => d.id))
-  const fondues = retenues.filter((r) => !idsAffiches.has(r.departement_id))
-  if (fondues.length < SEUIL_REPONDANTS) return affiches
-  return [...affiches, ligneDepartement(ID_AUTRES_SERVICES, LIBELLE_AUTRES_SERVICES, null, fondues)]
+  const affiches = fiche.departements
+    .map((d) => ({ d, reponses: retenues.filter((r) => r.departement_id === d.id) }))
+    .filter((x) => x.reponses.length >= SEUIL_REPONDANTS)
+  const idsAffiches = new Set(affiches.map((x) => x.d.id))
+  let fondues = retenues.filter((r) => !idsAffiches.has(r.departement_id))
+  while (fondues.length > 0 && fondues.length < SEUIL_REPONDANTS && affiches.length > 0) {
+    const heures = (x: (typeof affiches)[number]) => somme(x.reponses.map(heuresDe))
+    const petit = [...affiches].sort((a, b) => a.reponses.length - b.reponses.length || heures(a) - heures(b))[0]
+    affiches.splice(affiches.indexOf(petit), 1)
+    fondues = [...fondues, ...petit.reponses]
+  }
+  return [
+    ...affiches.map((x) => ligneDepartement(x.d.id, x.d.label, x.d.effectif, x.reponses)),
+    ...(fondues.length > 0 ? [ligneDepartement(ID_AUTRES_SERVICES, LIBELLE_AUTRES_SERVICES, null, fondues)] : []),
+  ]
 }
 
 /** Départements pour l'équipe : ceux de la fiche, puis une ligne par libellé « Autre » normalisé. */
@@ -222,6 +295,9 @@ function casCandidats(retenues: LigneReponse[], fiche: Fiche): SyntheseStudia['c
 
 /**
  * Synthèse montrée au gérant : des agrégats seulement. Null sous 3 réponses cohérentes.
+ * WHY: hors des totaux, chaque ligne (département, tâche, choix d'une liste) repose sur 3
+ * répondants au moins, et les tableaux en heures ne laissent aucun reste à retrouver par
+ * soustraction.
  *
  * @example
  * const synthese = synthesePourDirection(reponses, diagnostic.fiche, catalogue)
@@ -230,7 +306,12 @@ function casCandidats(retenues: LigneReponse[], fiche: Fiche): SyntheseStudia['c
 export function synthesePourDirection(reponses: LigneReponse[], fiche: Fiche, catalogue: Catalogue): SyntheseDirection | null {
   const retenues = retenir(reponses)
   if (retenues.length < SEUIL_REPONDANTS) return null
-  return { ...agreger(retenues, catalogue), departements: departementsDirection(retenues, fiche) }
+  return {
+    ...totaliser(retenues),
+    taches: tachesDirection(retenues, catalogue),
+    ...listesComptees(retenues, catalogue, SEUIL_REPONDANTS),
+    departements: departementsDirection(retenues, fiche),
+  }
 }
 
 /**
@@ -244,7 +325,9 @@ export function synthesePourDirection(reponses: LigneReponse[], fiche: Fiche, ca
 export function synthesePourStudia(reponses: LigneReponse[], fiche: Fiche, catalogue: Catalogue): SyntheseStudia {
   const retenues = retenir(reponses)
   return {
-    ...agreger(retenues, catalogue),
+    ...totaliser(retenues),
+    taches: tachesStudia(retenues, catalogue),
+    ...listesComptees(retenues, catalogue, SEUIL_STUDIA),
     departements: departementsStudia(retenues, fiche),
     incoherentes: reponses.length - retenues.length,
     pistes: pistes(retenues.flatMap((r) => r.contenu.tasks)),
