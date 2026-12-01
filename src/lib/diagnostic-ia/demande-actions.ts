@@ -1,7 +1,6 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { SECTEURS } from '@/lib/secteurs'
 import { consumeRateLimit, RATE_LIMITS } from '@/lib/security/rate-limit'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
@@ -9,6 +8,7 @@ import { sendWhatsApp } from '@/lib/whatsapp'
 import { lireFiche } from './fiche'
 import { STATUTS_EN_COURS } from './lecture'
 import { REFERENTIELS_VERSION } from './referentiels'
+import { libelleSecteur, SLUGS_SECTEURS_DIAGNOSTIC } from './secteurs'
 
 type Resultat = { ok: true } | { ok: false; error: string }
 const ECHEC: Resultat = { ok: false, error: 'Enregistrement impossible pour le moment. Réessayez.' }
@@ -26,7 +26,7 @@ export async function demanderDiagnostic(saisie: unknown): Promise<Resultat> {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { ok: false, error: 'Connectez-vous pour demander un diagnostic.' }
 
-  const lu = lireFiche(saisie, SECTEURS.map((s) => s.slug))
+  const lu = lireFiche(saisie, SLUGS_SECTEURS_DIAGNOSTIC)
   if (!lu.ok) return lu
   const fiche = lu.fiche
 
@@ -46,7 +46,8 @@ export async function demanderDiagnostic(saisie: unknown): Promise<Resultat> {
   const { data: existante } = await admin.from('company_profiles').select('id').eq('user_id', user.id).maybeSingle()
   let companyId = (existante as { id: string } | null)?.id ?? null
   if (!companyId) {
-    const secteur = SECTEURS.find((s) => s.slug === fiche.secteur)?.label ?? fiche.secteur
+    // « Autre secteur » ne dit rien : l'activité précise le remplace dans la fiche de l'entreprise.
+    const secteur = fiche.secteur === 'autre' ? fiche.activite.slice(0, 80) : libelleSecteur(fiche.secteur)
     const { data: creee, error } = await admin
       .from('company_profiles')
       .insert({

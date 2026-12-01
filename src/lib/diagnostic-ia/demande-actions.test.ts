@@ -52,8 +52,8 @@ vi.mock('@/lib/supabase/admin', () => ({
 import { demanderDiagnostic } from './demande-actions'
 
 const SAISIE = {
-  // 'services' : un slug réel de SECTEURS (l'action valide le secteur contre cette liste).
-  nom: 'Brasserie du Nord', secteur: 'services', activite: 'Brasserie', ville: 'Libreville',
+  // 'industrie' : un slug réel de SECTEURS_DIAGNOSTIC (l'action valide le secteur contre cette liste).
+  nom: 'Brasserie du Nord', secteur: 'industrie', activite: 'Brasserie', ville: 'Libreville',
   departements: [{ label: 'Maintenance', famille: 'maintenance', effectif: 15 }],
   suite: 'm365', licence_ia: 'copilot_chat', logiciels: '',
   contact: { nom: 'Awa Ndong', email: 'awa@exemple.ga', telephone: '+24107123456' },

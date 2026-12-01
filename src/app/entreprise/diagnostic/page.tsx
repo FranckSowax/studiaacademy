@@ -5,7 +5,7 @@ import { Header } from '@/components/layout/header'
 import { FormulaireDiagnostic } from '@/components/diagnostic-ia/FormulaireDiagnostic'
 import { SuiviDemande } from '@/components/diagnostic-ia/SuiviDemande'
 import { lireDerniereDemande } from '@/lib/diagnostic-ia/lecture'
-import { SECTEURS } from '@/lib/secteurs'
+import { SECTEURS_DIAGNOSTIC } from '@/lib/diagnostic-ia/secteurs'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 
@@ -38,7 +38,7 @@ export default async function DiagnosticEntreprisePage() {
           {demande && (enAttente || demande.statut === 'refuse') && <SuiviDemande diagnostic={demande} />}
           {!enAttente && (
             <FormulaireDiagnostic
-              secteurs={SECTEURS.map((s) => ({ slug: s.slug, label: s.label }))}
+              secteurs={SECTEURS_DIAGNOSTIC}
               contact={{ nom: meta.full_name ?? '', email: user.email ?? '', telephone: '' }}
             />
           )}

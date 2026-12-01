@@ -11,7 +11,7 @@ import { generationConfiguree } from '@/lib/diagnostic-ia/generation'
 import { LIBELLES_STATUT, lireDiagnostic } from '@/lib/diagnostic-ia/lecture'
 import { FAMILLES, LICENCES_IA, SUITES } from '@/lib/diagnostic-ia/referentiels'
 import { estUuid } from '@/lib/entreprise/dossier-regles'
-import { SECTEURS } from '@/lib/secteurs'
+import { libelleSecteur } from '@/lib/diagnostic-ia/secteurs'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 const libelle = (liste: readonly { id: string; label: string }[], id: string) => liste.find((e) => e.id === id)?.label ?? id
@@ -36,7 +36,7 @@ export default async function AdminDiagnosticPage({ params }: { params: Promise<
       </div>
 
       <section className="grid gap-4 rounded-2xl border bg-white p-5 text-sm sm:grid-cols-2">
-        <p><span className="text-gray-500">Secteur : </span>{SECTEURS.find((s) => s.slug === f.secteur)?.label ?? f.secteur} · {f.activite}</p>
+        <p><span className="text-gray-500">Secteur : </span>{libelleSecteur(f.secteur)} · {f.activite}</p>
         <p><span className="text-gray-500">Contact : </span>{f.contact.nom} · {f.contact.email} · {f.contact.telephone}</p>
         <p><span className="text-gray-500">Outils : </span>{libelle(SUITES, f.suite)} · {libelle(LICENCES_IA, f.licence_ia)}{f.logiciels ? ` · ${f.logiciels}` : ''}</p>
         <p><span className="text-gray-500">Origine du catalogue : </span>{d.origine_config === 'modele' ? `modèle ${d.modele ?? ''}` : d.origine_config === 'pack' ? 'pack générique' : 'pas encore généré'}</p>

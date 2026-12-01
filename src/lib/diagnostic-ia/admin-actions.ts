@@ -3,13 +3,13 @@
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { estUuid } from '@/lib/entreprise/dossier-regles'
-import { SECTEURS } from '@/lib/secteurs'
 import { consumeRateLimit, plafondGenerationDiagnostic } from '@/lib/security/rate-limit'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { controlerCatalogue, lireCatalogue } from './catalogue'
 import type { Fiche } from './fiche'
 import { genererCatalogue } from './generation'
 import { packGenerique } from './pack-generique'
+import { libelleSecteur } from './secteurs'
 
 /**
  * Actions de l'admin sur une demande de diagnostic IA. Chaque action commence par
@@ -69,7 +69,7 @@ export async function genererDiagnostic(id: string): Promise<AvecDefauts> {
     return { ok: false, error: 'Une génération est déjà en cours.' }
   }
 
-  const secteur = SECTEURS.find((s) => s.slug === ligne.fiche.secteur)?.label ?? ligne.fiche.secteur
+  const secteur = libelleSecteur(ligne.fiche.secteur)
   const r = await genererCatalogue(ligne.fiche, secteur)
   if (!r.ok) {
     await majSi(admin, id, ['generation'], { statut: 'demande', erreur: r.error })
