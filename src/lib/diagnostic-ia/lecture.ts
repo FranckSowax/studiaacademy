@@ -1,5 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
-import type { Catalogue } from './catalogue'
+import { lireCatalogue, type Catalogue } from './catalogue'
 import type { Fiche } from './fiche'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -77,4 +77,45 @@ export async function lireDiagnostics(admin: Admin): Promise<Diagnostic[]> {
 export async function lireDiagnostic(admin: Admin, id: string): Promise<Diagnostic | null> {
   const { data } = await admin.from('company_diagnostics').select(COLONNES_DIAGNOSTIC).eq('id', id).maybeSingle()
   return (data as Diagnostic | null) ?? null
+}
+
+/** Ce que le navigateur d'un employé reçoit : ni mots-clés, ni pistes, ni contact. */
+export interface QuestionnairePublic {
+  code: string
+  entreprise: string
+  accroche: string
+  exemplesFonction: string[]
+  interetsLibelles: Record<string, string>
+  departements: { id: string; label: string }[]
+  taches: { id: string; label: string; d: string[] }[]
+}
+
+/**
+ * Questionnaire d'un code public. `ferme` : le code existe mais n'accepte plus de réponses.
+ *
+ * @example
+ * const lu = await lireQuestionnairePublic(createAdminClient(), code)
+ * if (lu.etat === 'ouvert') afficher(lu.questionnaire)
+ */
+export async function lireQuestionnairePublic(
+  admin: Admin,
+  code: string,
+): Promise<{ etat: 'ouvert'; questionnaire: QuestionnairePublic } | { etat: 'ferme' } | { etat: 'introuvable' }> {
+  const { data } = await admin.from('company_diagnostics').select('statut, fiche, config').eq('code', code).maybeSingle()
+  const ligne = data as { statut: StatutDiagnostic; fiche: Fiche; config: unknown } | null
+  if (!ligne) return { etat: 'introuvable' }
+  const catalogue = lireCatalogue(ligne.config)
+  if (ligne.statut !== 'publie' || !catalogue) return { etat: 'ferme' }
+  return {
+    etat: 'ouvert',
+    questionnaire: {
+      code,
+      entreprise: ligne.fiche.nom,
+      accroche: catalogue.accroche,
+      exemplesFonction: catalogue.exemples_fonction,
+      interetsLibelles: catalogue.interets_libelles,
+      departements: ligne.fiche.departements.map((d) => ({ id: d.id, label: d.label })),
+      taches: catalogue.taches.map((t) => ({ id: t.id, label: t.label, d: t.d })),
+    },
+  }
 }
