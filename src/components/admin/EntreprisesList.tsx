@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Building2, CalendarDays, ChevronRight, Hammer, Image as ImageIcon, Loader2, Plus, Search, Tag } from 'lucide-react'
+import { Building2, CalendarDays, ChevronRight, ClipboardList, Hammer, Image as ImageIcon, Loader2, Plus, Search, Tag } from 'lucide-react'
 import type { SurMesureACreer } from '@/lib/entreprise/propositions'
 import { jourLong } from '@/lib/studia-live/suivi-regles'
 import { Button } from '@/components/ui/button'
@@ -214,6 +214,12 @@ export function EntreprisesList({
               Slides de la page entreprise
             </Link>
           </Button>
+          <Button variant="outline" asChild>
+            <Link href="/admin/entreprise/diagnostics">
+              <ClipboardList className="mr-2 h-4 w-4" />
+              Diagnostics IA
+            </Link>
+          </Button>
           <Button onClick={() => setCreation(true)}>
             <Plus className="mr-2 h-4 w-4" />
             Nouvelle entreprise
@@ -296,11 +302,6 @@ export function EntreprisesList({
                     <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-700">
                       {e.nb_etiquetes} étiqueté{e.nb_etiquetes > 1 ? 's' : ''}
                     </span>
-                    {e.nb_diagnostics > 0 && (
-                      <span className="rounded-full bg-violet-50 px-2 py-0.5 text-violet-700">
-                        {e.nb_diagnostics} diagnostic{e.nb_diagnostics > 1 ? 's' : ''}
-                      </span>
-                    )}
                     {e.user_id && <span className="rounded-full bg-blue-50 px-2 py-0.5 text-blue-700">Compte client</span>}
                   </span>
                 </span>

@@ -267,7 +267,7 @@ const liste = (v: unknown, max: number, taille: number) =>
  * longueur), on récupère ce qui était complet : on referme le tableau et
  * l'objet après la dernière formation entière.
  */
-function extraireJson(contenu: string): unknown {
+export function extraireJson(contenu: string): unknown {
   const debut = contenu.indexOf('{')
   if (debut === -1) return null
   const corps = contenu.slice(debut)

@@ -31,7 +31,6 @@ const COLONNES_ENTREPRISE =
 export interface EntrepriseResume extends Entreprise {
   nb_sessions: number
   nb_etiquetes: number
-  nb_diagnostics: number
 }
 
 function compter(lignes: Ligne[] | null, cle = 'company_id'): Map<string, number> {
@@ -45,11 +44,10 @@ function compter(lignes: Ligne[] | null, cle = 'company_id'): Map<string, number
 
 /** Toutes les entreprises, de la plus récente à la plus ancienne, avec leurs compteurs. */
 export async function lireEntreprises(admin: Admin): Promise<{ entreprises: EntrepriseResume[]; erreur: string | null }> {
-  const [entreprises, sessions, membres, diagnostics] = await Promise.all([
+  const [entreprises, sessions, membres] = await Promise.all([
     admin.from('company_profiles').select(COLONNES_ENTREPRISE).order('created_at', { ascending: false }).limit(2000),
     admin.from('company_sessions').select('company_id').limit(20_000),
     admin.from('company_members').select('company_id').limit(50_000),
-    admin.from('company_assessments').select('company_id').limit(20_000),
   ])
   const erreur = entreprises.error ?? sessions.error ?? membres.error
   if (erreur) {
@@ -58,14 +56,12 @@ export async function lireEntreprises(admin: Admin): Promise<{ entreprises: Entr
   }
   const parSessions = compter(sessions.data as Ligne[] | null)
   const parMembres = compter(membres.data as Ligne[] | null)
-  const parDiagnostics = compter(diagnostics.data as Ligne[] | null)
   return {
     erreur: null,
     entreprises: ((entreprises.data ?? []) as unknown as Entreprise[]).map((e) => ({
       ...e,
       nb_sessions: parSessions.get(e.id) ?? 0,
       nb_etiquetes: parMembres.get(e.id) ?? 0,
-      nb_diagnostics: parDiagnostics.get(e.id) ?? 0,
     })),
   }
 }
@@ -148,7 +144,6 @@ export interface DossierEntreprise {
   participants: ParticipantEntreprise[]
   /** Comptes Academy portant l'étiquette de l'entreprise. */
   etiquetes: string[]
-  diagnostics: { id: string; titre: string; status: string; nb_submissions: number | null }[]
   /** Analyse par règles des sessions passées (thèmes, priorités, propositions calculées). */
   analyse: AnalyseEntreprise
 }
@@ -171,10 +166,9 @@ export async function lireDossier(admin: Admin, id: string, maintenant = Date.no
   if (error) console.error(`[entreprises] fiche illisible (${error.code})`)
   if (error || !data) return null
 
-  const [rattachees, membres, diagnostics] = await Promise.all([
+  const [rattachees, membres] = await Promise.all([
     lireSessionsRattachees(admin, id, maintenant, true),
     admin.from('company_members').select('user_id').eq('company_id', id),
-    admin.from('company_assessments').select('id, titre, status, nb_submissions').eq('company_id', id).order('created_at', { ascending: false }),
   ])
   if (rattachees.erreur) console.error(`[entreprises] sessions illisibles (${rattachees.erreur})`)
 
@@ -186,7 +180,6 @@ export async function lireDossier(admin: Admin, id: string, maintenant = Date.no
       rattachees.lives.map((s) => ({ titre: s.titre, date: dateIso(s.date_formation), donnees: s.donnees ?? null })),
     ),
     etiquetes: ((membres.data ?? []) as { user_id: string }[]).map((m) => m.user_id),
-    diagnostics: (diagnostics.data ?? []) as DossierEntreprise['diagnostics'],
     analyse: analyserSessions(rattachees.lives.map((s) => ({ donnees: s.donnees ?? null }))),
   }
 }

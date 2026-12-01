@@ -95,17 +95,17 @@ export default async function EntreprisePage() {
 
         {/* DIAGNOSTIC */}
         <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-16">
-          <div className="bg-gradient-to-br from-[#7C3AED] to-[#4c1d95] rounded-3xl p-8 md:p-12 text-white grid lg:grid-cols-2 gap-8 items-center">
+          <div className="bg-gradient-to-br from-[#141828] to-[#262b45] rounded-3xl p-8 md:p-12 text-white grid lg:grid-cols-2 gap-8 items-center">
             <div>
               <span className="inline-block bg-[#e97e42] text-white text-xs font-bold px-3 py-1 rounded-full mb-4">GRATUIT · SANS ENGAGEMENT</span>
-              <h2 className="text-3xl font-extrabold font-heading mb-4">Évaluez le niveau digital de vos équipes</h2>
-              <p className="text-white/80 mb-6">Envoyez un test de compétences à vos collaborateurs et recevez, en 48 h, un rapport du niveau de vos effectifs et un pack de formation sur mesure.</p>
-              <Link href="/entreprise/diagnostic" className="inline-flex items-center gap-2 bg-white text-[#4c1d95] rounded-2xl px-7 py-4 font-bold hover:bg-white/90 transition-colors">Lancer mon diagnostic<ArrowRight className="w-5 h-5" /></Link>
+              <h2 className="text-3xl font-extrabold font-heading mb-4">Où part le temps de vos équipes ?</h2>
+              <p className="text-white/80 mb-6">Un questionnaire écrit pour votre secteur et vos départements. Chaque salarié repart avec son bilan ; vous recevez la synthèse et des pistes de formation.</p>
+              <Link href="/entreprise/diagnostic" className="inline-flex items-center gap-2 bg-white text-[#141828] rounded-2xl px-7 py-4 font-bold hover:bg-white/90 transition-colors">Demander mon diagnostic<ArrowRight className="w-5 h-5" /></Link>
             </div>
             <div className="space-y-3">
-              {['Vous recevez un lien de test à partager', 'Chaque salarié répond en quelques minutes', 'Vous recevez le rapport + un pack sur mesure'].map((t, i) => (
+              {['Vous décrivez votre entreprise en deux minutes', 'Vos équipes répondent en 8 minutes sur leur téléphone', 'Vous recevez la synthèse par département'].map((t, i) => (
                 <div key={i} className="flex items-start gap-3 bg-white/10 rounded-2xl p-4">
-                  <span className="w-8 h-8 rounded-full bg-white text-[#4c1d95] font-extrabold flex items-center justify-center flex-shrink-0">{i + 1}</span>
+                  <span className="w-8 h-8 rounded-full bg-white text-[#141828] font-extrabold flex items-center justify-center flex-shrink-0">{i + 1}</span>
                   <p className="font-medium pt-1">{t}</p>
                 </div>
               ))}

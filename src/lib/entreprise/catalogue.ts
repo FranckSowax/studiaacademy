@@ -24,10 +24,6 @@ export const CATALOGUE_B2B: CatalogueFormation[] = [
   { ref: 'F8', slug: 'b2b-conduite-changement', titre: 'Conduite du changement : embarquer les équipes', domaines: ['gestion_projet'], format: 'Présentiel + coaching', duree: '2 j + 3 séances', niveau: 'Avancé', prix_fcfa: 180000 },
 ]
 
-export function catalogueForPrompt() {
-  return CATALOGUE_B2B.map((f) => ({ ref: f.ref, titre: f.titre, domaines: f.domaines, niveau: f.niveau, prix_fcfa: f.prix_fcfa }))
-}
-
 export function getCatalogueByRef(ref: string): CatalogueFormation | undefined {
   return CATALOGUE_B2B.find((f) => f.ref === ref)
 }

@@ -1,7 +1,17 @@
 import type { DonneesSessionLive } from '@/lib/studia-live/pilotage'
 import { enTexte } from '@/lib/studia-live/suivi-regles'
 import { CATALOGUE_B2B, type CatalogueFormation } from './catalogue'
-import { DOMAINES } from './competences'
+
+// Libellés des domaines de compétences, repris de l'ancienne banque de compétences
+// (retirée avec le diagnostic QCM) : l'analyse par règles en a toujours besoin.
+const DOMAINES: { slug: string; libelle: string }[] = [
+  { slug: 'bureautique', libelle: 'Bureautique & outils collaboratifs' },
+  { slug: 'ia_generative', libelle: 'IA générative au travail' },
+  { slug: 'data', libelle: 'Data & tableaux de bord' },
+  { slug: 'communication_digitale', libelle: 'Communication digitale' },
+  { slug: 'gestion_projet', libelle: 'Gestion de projet & organisation' },
+  { slug: 'securite', libelle: 'Cybersécurité & hygiène numérique' },
+]
 
 /**
  * Analyse des sessions passées d'une entreprise, par règles (aucune IA,

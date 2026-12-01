@@ -131,7 +131,6 @@ beforeEach(() => {
       },
     ],
     company_members: [],
-    company_assessments: [],
     company_proposals: [
       { company_id: ENTREPRISE, type: 'catalogue', catalogue_ref: 'F4', titre: 'Data', justification: 'Thème à 30 %.', statut: 'retenue', formation_id: null },
     ],

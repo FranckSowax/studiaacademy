@@ -25,8 +25,6 @@ export const RATE_LIMITS = {
   qcmStartPerIp: { limit: 30, windowSeconds: 600 },
   /** Notifications parent déclenchées depuis une même IP. */
   parentNotifPerIp: { limit: 10, windowSeconds: 3600 },
-  /** Démarrages de diagnostic entreprise depuis une même IP. */
-  diagnosticStartPerIp: { limit: 20, windowSeconds: 3600 },
   /** Appels IA coûteux (OCR, extraction d'URL, génération) par utilisateur. */
   aiPerUser: { limit: 30, windowSeconds: 3600 },
   /** Demandes de code de connexion équipe depuis une même IP. */
@@ -39,7 +37,15 @@ export const RATE_LIMITS = {
   liveFormateurTicketPerUser: { limit: 5, windowSeconds: 60 },
   /** Envois de rapports WhatsApp par professeur. */
   teacherSendPerUser: { limit: 200, windowSeconds: 86_400 },
+  // Demandes de diagnostic IA : 3 par compte et par jour.
+  diagnosticDemandePerUser: { limit: 3, windowSeconds: 86_400 },
 } as const satisfies Record<string, RateLimitRule>
+
+/** Générations de diagnostic par jour, tous admins confondus (DIAGNOSTIC_GENERATION_DAILY_CAP, 20 par défaut). */
+export function plafondGenerationDiagnostic(): RateLimitRule {
+  const lu = Number(process.env.DIAGNOSTIC_GENERATION_DAILY_CAP)
+  return { limit: Number.isInteger(lu) && lu > 0 ? lu : 20, windowSeconds: 86_400 }
+}
 
 /**
  * Consomme une unité du quota `key`. Retourne true si l'action est permise.
