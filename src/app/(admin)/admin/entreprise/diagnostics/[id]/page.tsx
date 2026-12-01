@@ -8,7 +8,7 @@ import { ArrowLeft } from 'lucide-react'
 import { DiagnosticRelecture } from '@/components/admin/DiagnosticRelecture'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { generationConfiguree } from '@/lib/diagnostic-ia/generation'
-import { LIBELLES_STATUT, lireDiagnostic } from '@/lib/diagnostic-ia/lecture'
+import { estPerimee, LIBELLES_STATUT, lireDiagnostic } from '@/lib/diagnostic-ia/lecture'
 import { FAMILLES, LICENCES_IA, SUITES } from '@/lib/diagnostic-ia/referentiels'
 import { estUuid } from '@/lib/entreprise/dossier-regles'
 import { libelleSecteur } from '@/lib/diagnostic-ia/secteurs'
@@ -48,7 +48,8 @@ export default async function AdminDiagnosticPage({ params }: { params: Promise<
         {d.motif_refus && <p className="text-red-700 sm:col-span-2">Refusée : {d.motif_refus}</p>}
       </section>
 
-      <DiagnosticRelecture diagnostic={d} modeleDisponible={generationConfiguree()} />
+      {/* key : après chaque écriture, l'écran repart de la ligne relue (voir DiagnosticRelecture). */}
+      <DiagnosticRelecture key={d.updated_at} diagnostic={d} modeleDisponible={generationConfiguree()} generationInterrompue={estPerimee(d)} />
     </div>
   )
 }

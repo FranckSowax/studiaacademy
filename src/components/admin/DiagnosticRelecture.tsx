@@ -13,25 +13,48 @@ interface Props {
   diagnostic: Diagnostic
   /** Faux si aucune clé de modèle n'est configurée : seul le pack générique est proposé. */
   modeleDisponible: boolean
+  /**
+   * Vrai si la demande est restée à l'état « generation » plus de cinq minutes.
+   * WHY: calculé par la page côté serveur — l'horloge du navigateur donnerait un écart d'hydratation.
+   */
+  generationInterrompue: boolean
 }
 
-const nouvelleTache = (n: number): Tache => ({ id: `tache_${n}`, label: '', d: ['*'], kw: [], pistes: [] })
+const LIBELLE_MIN = 3
+
+/** Premier identifiant `tache_N` encore libre dans le catalogue. */
+function identifiantLibre(taches: Tache[]): string {
+  const pris = new Set(taches.map((t) => t.id))
+  let n = 1
+  while (pris.has(`tache_${n}`)) n++
+  return `tache_${n}`
+}
+
+const decouperMotsCles = (texte: string) => texte.split(',').map((k) => k.trim()).filter(Boolean)
 
 /**
  * Génération et relecture du catalogue d'une demande de diagnostic IA.
+ * WHY: la page pose `key={diagnostic.updated_at}` — après chaque écriture le composant repart
+ * de la ligne relue, l'ancien catalogue en mémoire ne peut donc pas écraser le nouveau.
  *
  * @example
- * <DiagnosticRelecture diagnostic={diagnostic} modeleDisponible />
+ * <DiagnosticRelecture key={diagnostic.updated_at} diagnostic={diagnostic} modeleDisponible generationInterrompue={false} />
  */
-export function DiagnosticRelecture({ diagnostic, modeleDisponible }: Props) {
+export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationInterrompue }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [message, setMessage] = useState<string | null>(diagnostic.erreur)
   const [defauts, setDefauts] = useState<string[]>(diagnostic.defauts)
   const [catalogue, setCatalogue] = useState<Catalogue | null>(diagnostic.config)
+  // Texte brut des mots-clés, tâche par tâche : découpé au blur et à l'enregistrement seulement,
+  // sinon la virgule et l'espace disparaissent pendant la frappe.
+  const [motsCles, setMotsCles] = useState<string[]>(() => (diagnostic.config?.taches ?? []).map((t) => t.kw.join(', ')))
   const [motif, setMotif] = useState('')
   const departements = diagnostic.fiche.departements
   const modifiable = ['demande', 'a_valider'].includes(diagnostic.statut)
+  const enGeneration = diagnostic.statut === 'generation'
+  const interrompue = enGeneration && generationInterrompue
+  const actionsOuvertes = modifiable || interrompue
 
   const lancer = (action: () => Promise<{ ok: true; defauts?: string[] } | { ok: false; error: string }>) => {
     setMessage(null)
@@ -60,13 +83,54 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible }: Props) {
     majTache(i, { d: suivant.length > 0 ? suivant : ['*'] })
   }
 
+  const majMotsCles = (i: number, texte: string) => setMotsCles((l) => l.map((ancien, k) => (k === i ? texte : ancien)))
+
+  const validerMotsCles = (i: number) => {
+    const kw = decouperMotsCles(motsCles[i] ?? '')
+    majTache(i, { kw })
+    majMotsCles(i, kw.join(', '))
+  }
+
+  const ajouterTache = () => {
+    if (!catalogue) return
+    setCatalogue({ ...catalogue, taches: [...catalogue.taches, { id: identifiantLibre(catalogue.taches), label: '', d: ['*'], kw: [], pistes: [] }] })
+    setMotsCles((l) => [...l, ''])
+  }
+
+  const retirerTache = (i: number) => {
+    if (!catalogue) return
+    setCatalogue({ ...catalogue, taches: catalogue.taches.filter((_, k) => k !== i) })
+    setMotsCles((l) => l.filter((_, k) => k !== i))
+  }
+
+  const enregistrer = () => {
+    if (!catalogue) return
+    // Le champ en cours de frappe n'a pas encore perdu le focus : on découpe ici aussi.
+    const aEnregistrer: Catalogue = { ...catalogue, taches: catalogue.taches.map((t, i) => ({ ...t, kw: decouperMotsCles(motsCles[i] ?? '') })) }
+    if (aEnregistrer.taches.some((t) => t.label.trim().length < LIBELLE_MIN)) {
+      setMessage('Chaque tâche doit avoir un libellé.')
+      return
+    }
+    setCatalogue(aEnregistrer)
+    lancer(() => enregistrerCatalogue(diagnostic.id, aEnregistrer))
+  }
+
   return (
     <div className="space-y-6">
-      {modifiable && (
-        <section className="flex flex-wrap items-center gap-3 rounded-2xl border bg-white p-5">
+      {enGeneration && !interrompue && (
+        <p role="status" className="flex items-center gap-2 rounded-2xl border bg-white p-5 text-sm font-semibold text-gray-700">
+          <Loader2 className="h-4 w-4 animate-spin" />Génération en cours…
+        </p>
+      )}
+
+      {actionsOuvertes && (
+        <section className={`flex flex-wrap items-center gap-3 rounded-2xl border p-5 ${interrompue ? 'border-amber-200 bg-amber-50' : 'bg-white'}`}>
+          {interrompue && (
+            <p className="flex w-full items-center gap-2 text-sm font-semibold text-amber-900"><AlertTriangle className="h-4 w-4" />La génération semble interrompue.</p>
+          )}
           <Button disabled={pending || !modeleDisponible} onClick={() => lancer(() => genererDiagnostic(diagnostic.id))} className="rounded-xl bg-[#e97e42] text-white hover:bg-[#d56f37]">
             {pending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-            {catalogue ? 'Régénérer avec le modèle' : 'Générer avec le modèle'}
+            {interrompue ? 'Relancer la génération' : catalogue ? 'Régénérer avec le modèle' : 'Générer avec le modèle'}
           </Button>
           <Button variant="outline" disabled={pending} onClick={() => lancer(() => utiliserPackGenerique(diagnostic.id))} className="rounded-xl">
             Partir du pack générique
@@ -103,7 +167,7 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible }: Props) {
                   <Input aria-label={`Libellé de la tâche ${i + 1}`} maxLength={120} disabled={!modifiable} value={t.label} onChange={(e) => majTache(i, { label: e.target.value })} />
                   <span className={`w-12 flex-shrink-0 text-right text-xs ${t.label.length > 70 ? 'font-bold text-red-600' : 'text-gray-400'}`}>{t.label.length}/70</span>
                   {modifiable && (
-                    <Button variant="ghost" size="icon" aria-label={`Retirer la tâche ${i + 1}`} onClick={() => setCatalogue({ ...catalogue, taches: catalogue.taches.filter((_, k) => k !== i) })}>
+                    <Button variant="ghost" size="icon" aria-label={`Retirer la tâche ${i + 1}`} onClick={() => retirerTache(i)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
                   )}
@@ -126,17 +190,18 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible }: Props) {
                   aria-label={`Mots-clés de la tâche ${i + 1}`}
                   placeholder="Mots-clés séparés par des virgules (au moins 3)"
                   disabled={!modifiable}
-                  value={t.kw.join(', ')}
-                  onChange={(e) => majTache(i, { kw: e.target.value.split(',').map((k) => k.trim()).filter(Boolean) })}
+                  value={motsCles[i] ?? ''}
+                  onChange={(e) => majMotsCles(i, e.target.value)}
+                  onBlur={() => validerMotsCles(i)}
                 />
               </div>
             ))}
             {modifiable && (
               <div className="flex flex-wrap gap-3">
-                <Button variant="outline" className="rounded-xl" onClick={() => setCatalogue({ ...catalogue, taches: [...catalogue.taches, nouvelleTache(catalogue.taches.length + 1)] })}>
+                <Button variant="outline" className="rounded-xl" onClick={ajouterTache}>
                   <Plus className="mr-1 h-4 w-4" />Ajouter une tâche
                 </Button>
-                <Button disabled={pending} onClick={() => lancer(() => enregistrerCatalogue(diagnostic.id, catalogue))} className="rounded-xl bg-gray-900 text-white">
+                <Button disabled={pending} onClick={enregistrer} className="rounded-xl bg-gray-900 text-white">
                   {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Enregistrer et contrôler'}
                 </Button>
               </div>
@@ -145,7 +210,7 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible }: Props) {
         </>
       )}
 
-      {modifiable && (
+      {actionsOuvertes && (
         <section className="space-y-3 rounded-2xl border bg-white p-5">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Refuser la demande</h2>
           <Input aria-label="Motif du refus" maxLength={300} placeholder="Motif, montré au gérant" value={motif} onChange={(e) => setMotif(e.target.value)} />
