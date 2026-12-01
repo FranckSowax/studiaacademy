@@ -171,7 +171,8 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationIn
     setMessage(null)
     startTransition(async () => {
       try {
-        const r = await publierDiagnostic(diagnostic.id)
+        // La version de la ligne affichée : le serveur refuse si un autre admin a enregistré depuis.
+        const r = await publierDiagnostic(diagnostic.id, diagnostic.updated_at)
         if (!r.ok) return setMessage(r.error)
         const manquants = canauxManquants(r.notifie)
         if (manquants) {

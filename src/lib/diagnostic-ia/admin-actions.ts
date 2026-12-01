@@ -170,23 +170,29 @@ export async function refuserDiagnostic(id: string, motif: string): Promise<{ ok
 
 const UNICITE_VIOLEE = '23505'
 const ESSAIS_CODE = 5
+const CATALOGUE_CHANGE: Echec = { ok: false, error: 'Le catalogue a changé depuis l’ouverture de la page. Rechargez-la avant de publier.' }
 
 /**
  * Publie un questionnaire relu : contrôles rejoués, code public posé, gérant prévenu.
  * WHY: les défauts sont recalculés ici et non lus en base — la colonne peut dater d'avant une correction.
+ * WHY: `updatedAt` est la version de la ligne affichée à l'écran. Si un autre admin a enregistré
+ * depuis, ce qui serait publié n'est plus ce que cet admin a relu : on refuse, et l'écriture
+ * elle-même est conditionnée à cette version pour fermer la fenêtre entre lecture et écriture.
  *
  * @example
- * const r = await publierDiagnostic(id)
+ * const r = await publierDiagnostic(diagnostic.id, diagnostic.updated_at)
  * if (r.ok) afficher(lienQuestionnaire(r.code))
  */
 export async function publierDiagnostic(
   id: string,
+  updatedAt: string,
 ): Promise<{ ok: true; code: string; notifie: { email: boolean; whatsapp: boolean } } | Echec> {
   await requireAdmin()
   const admin = createAdminClient()
   const ligne = await lire(admin, id)
   if (!ligne) return INTROUVABLE
   if (ligne.statut !== 'a_valider') return { ok: false, error: 'Cette demande n’est pas en relecture.' }
+  if (typeof updatedAt !== 'string' || !updatedAt || ligne.updated_at !== updatedAt) return CATALOGUE_CHANGE
   const catalogue = lireCatalogue(ligne.config)
   if (!catalogue || controlerCatalogue(catalogue, ligne.fiche.departements).length > 0) {
     return { ok: false, error: 'Corrigez les points signalés avant de publier.' }
@@ -200,6 +206,7 @@ export async function publierDiagnostic(
       .update({ statut: 'publie', code: candidat, defauts: [], publie_le: new Date().toISOString() })
       .eq('id', id)
       .in('statut', ['a_valider'])
+      .eq('updated_at', updatedAt)
       .select('id')
     if (error?.code === UNICITE_VIOLEE) continue
     if (error || (data ?? []).length === 0) {

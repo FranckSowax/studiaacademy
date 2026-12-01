@@ -28,6 +28,8 @@ const etat = {
   codes: [] as string[],
   /** Sur commande : fait échouer une fois l'écriture qui pose un code (collision d'unicité). */
   erreurCode: null as { code: string } | null,
+  /** Joué après une lecture de la ligne : simule une écriture concurrente entre lecture et écriture. */
+  apresLecture: null as (() => void) | null,
 }
 const generer = vi.fn()
 const envois = {
@@ -67,7 +69,11 @@ vi.mock('@/lib/supabase/admin', () => ({
         eq: (c: string, v: unknown) => ((filtres[c] = v), requete),
         in: (c: string, v: unknown[]) => ((filtres[c] = v), requete),
         update: (v: Record<string, unknown>) => ((maj = v), requete),
-        maybeSingle: async () => ({ data: correspond() ? etat.ligne : null, error: null }),
+        maybeSingle: async () => {
+          const data = correspond() ? etat.ligne : null
+          etat.apresLecture?.()
+          return { data, error: null }
+        },
         then: (ok: (r: { data: unknown; error: { code: string } | null }) => unknown) => {
           if (maj && etat.echecMaj?.(maj)) return ok({ data: null, error: { code: 'XX000' } })
           if (maj && 'code' in maj && etat.erreurCode) {
@@ -104,6 +110,7 @@ beforeEach(() => {
   etat.horloge = 0
   etat.codes = ['k7m2xq9d']
   etat.erreurCode = null
+  etat.apresLecture = null
   generer.mockReset()
   envois.email.mockClear()
   envois.whatsapp.mockClear()
@@ -280,27 +287,59 @@ describe('refuserDiagnostic', () => {
 })
 
 describe('publierDiagnostic', () => {
+  const MESSAGE_CHANGE = 'Le catalogue a changé depuis l’ouverture de la page. Rechargez-la avant de publier.'
+  /** Publie depuis un écran à jour : il passe le `updated_at` de la ligne telle qu'elle est en base. */
+  const publier = () => publierDiagnostic(ID, etat.ligne?.updated_at as string)
+
   beforeEach(() => {
     etat.ligne = { ...etat.ligne!, statut: 'a_valider', config: CATALOGUE }
   })
+  it('refuse si un autre admin a enregistré depuis l’ouverture de la page : rien n’est publié', async () => {
+    const aLOuverture = etat.ligne!.updated_at as string
+    // Un autre admin enregistre une correction : le catalogue et `updated_at` changent.
+    etat.ligne = { ...etat.ligne!, config: { ...CATALOGUE, accroche: 'Une autre phrase d’accueil, enregistrée entre-temps.' }, updated_at: new Date(Date.now() + 60_000).toISOString() }
+    expect(await publierDiagnostic(ID, aLOuverture)).toEqual({ ok: false, error: MESSAGE_CHANGE })
+    expect(etat.majs).toEqual([])
+    expect(etat.ligne!.statut).toBe('a_valider')
+    expect(etat.ligne!.code).toBeUndefined()
+    expect(envois.email).not.toHaveBeenCalled()
+    expect(envois.whatsapp).not.toHaveBeenCalled()
+  })
+  it('refuse sans version de la page, ou avec une version qui n’est pas un texte', async () => {
+    for (const version of [undefined, null, '', 42]) {
+      expect(await publierDiagnostic(ID, version as never)).toEqual({ ok: false, error: MESSAGE_CHANGE })
+    }
+    expect(etat.majs).toEqual([])
+  })
+  it('ne publie pas si l’enregistrement d’un autre admin tombe entre la lecture et l’écriture', async () => {
+    const aLOuverture = etat.ligne!.updated_at as string
+    etat.apresLecture = () => {
+      etat.apresLecture = null
+      etat.ligne = { ...etat.ligne!, updated_at: new Date(Date.now() + 60_000).toISOString() }
+    }
+    expect(await publierDiagnostic(ID, aLOuverture)).toEqual({ ok: false, error: 'Publication impossible. Rechargez la page.' })
+    expect(etat.majs).toEqual([])
+    expect(etat.ligne!.statut).toBe('a_valider')
+    expect(envois.email).not.toHaveBeenCalled()
+  })
   it('refuse un compte non admin avant toute lecture', async () => {
     etat.admin = false
-    await expect(publierDiagnostic(ID)).rejects.toThrow('REDIRECTION')
+    await expect(publier()).rejects.toThrow('REDIRECTION')
     expect(etat.acces).toBe(0)
     expect(envois.email).not.toHaveBeenCalled()
     expect(envois.whatsapp).not.toHaveBeenCalled()
   })
   it('refuse une demande qui n’est pas en relecture', async () => {
     etat.ligne = { ...etat.ligne!, statut: 'demande' }
-    expect(await publierDiagnostic(ID)).toEqual({ ok: false, error: 'Cette demande n’est pas en relecture.' })
+    expect(await publier()).toEqual({ ok: false, error: 'Cette demande n’est pas en relecture.' })
   })
   it('refuse un catalogue qui garde des défauts, recalculés au moment de publier', async () => {
     etat.ligne = { ...etat.ligne!, config: { ...CATALOGUE, taches: CATALOGUE.taches.slice(0, 5) }, defauts: [] }
-    expect(await publierDiagnostic(ID)).toEqual({ ok: false, error: 'Corrigez les points signalés avant de publier.' })
+    expect(await publier()).toEqual({ ok: false, error: 'Corrigez les points signalés avant de publier.' })
     expect(etat.majs).toEqual([])
   })
   it('pose le code, passe à « publie » et prévient le gérant', async () => {
-    const r = await publierDiagnostic(ID)
+    const r = await publier()
     expect(r).toEqual({ ok: true, code: 'k7m2xq9d', notifie: { email: true, whatsapp: true } })
     expect(etat.majs[0]).toMatchObject({ statut: 'publie', code: 'k7m2xq9d', defauts: [] })
     expect(etat.majs[0].publie_le).toEqual(expect.any(String))
@@ -310,12 +349,12 @@ describe('publierDiagnostic', () => {
   it('tire un autre code si le premier est déjà pris', async () => {
     etat.codes = ['aaaaaaaa', 'bbbbbbbb']
     etat.erreurCode = { code: '23505' }
-    expect(await publierDiagnostic(ID)).toMatchObject({ ok: true, code: 'bbbbbbbb' })
+    expect(await publier()).toMatchObject({ ok: true, code: 'bbbbbbbb' })
   })
   it('reste publié même si les messages échouent', async () => {
     envois.email.mockResolvedValueOnce(false)
     envois.whatsapp.mockRejectedValueOnce(new Error('panne'))
-    expect(await publierDiagnostic(ID)).toEqual({ ok: true, code: 'k7m2xq9d', notifie: { email: false, whatsapp: false } })
+    expect(await publier()).toEqual({ ok: true, code: 'k7m2xq9d', notifie: { email: false, whatsapp: false } })
   })
 })
 
