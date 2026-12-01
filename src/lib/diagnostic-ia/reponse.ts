@@ -108,18 +108,26 @@ export function lireReponse(brut: unknown, catalogue: Catalogue, departements: F
 
   const parId = new Map(catalogue.taches.map((t) => [t.id, t]))
   const vues = new Set<string>()
+  // WHY: un identifiant du catalogue ne figure qu'une fois par réponse. Une tâche libre que ses
+  // mots-clés rattachent à une tâche cochée (où qu'elle soit dans la liste) ou déjà prise par une
+  // autre tâche libre reste « custom » : sinon la même tâche compterait deux fois pour une personne.
+  const prises = new Set(r.tasks.filter((t) => parId.has(t.id)).map((t) => t.id))
   const tasks: TacheValidee[] = []
   for (const t of r.tasks) {
     const connue = parId.get(t.id)
+    let id = t.id
     if (connue) {
       if (vues.has(connue.id)) return INVALIDE
       vues.add(connue.id)
-    } else if (t.label.length < 3) {
-      return INVALIDE
+    } else {
+      if (t.label.length < 3) return INVALIDE
+      const rattachee = rattacherTacheLibre(t.label, catalogue)
+      id = prises.has(rattachee) ? TACHE_LIBRE : rattachee
+      if (id !== TACHE_LIBRE) prises.add(id)
     }
     tasks.push({
       ...t,
-      id: connue ? connue.id : rattacherTacheLibre(t.label, catalogue),
+      id,
       label: connue ? connue.label : t.label,
       custom: !connue,
       hours: heuresParAn(t.freq, t.dur),

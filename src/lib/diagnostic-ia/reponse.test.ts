@@ -56,6 +56,32 @@ describe('lireReponse', () => {
     const lu = lireReponse({ ...BRUT, tasks: [libre] }, CATALOGUE, DEPTS)
     expect(lu.ok && lu.reponse.contenu.tasks[0]).toMatchObject({ id: 'maint_interventions', label: 'Dépannages et interventions curatives', custom: true })
   })
+  it('garde « custom » pour une tâche libre qui se rattacherait à une tâche déjà cochée', () => {
+    const libre = { ...TACHE, id: 'libre', label: 'Dépannages et interventions curatives' }
+    for (const tasks of [[TACHE, libre], [libre, TACHE]]) {
+      const lu = lireReponse({ ...BRUT, tasks }, CATALOGUE, DEPTS)
+      expect(lu.ok).toBe(true)
+      if (!lu.ok) return
+      const ids = lu.reponse.contenu.tasks.map((t) => t.id)
+      expect([...ids].sort()).toEqual(['custom', 'maint_interventions'])
+      const rattachee = lu.reponse.contenu.tasks.find((t) => t.custom)!
+      expect(rattachee).toMatchObject({ id: 'custom', label: 'Dépannages et interventions curatives' })
+      expect(lu.reponse.contenu.tasks.find((t) => !t.custom)!.id).toBe('maint_interventions')
+    }
+  })
+  it('ne rattache qu’une seule tâche libre à une même tâche du catalogue', () => {
+    const premiere = { ...TACHE, id: 'libre', label: 'Dépannages et interventions curatives' }
+    const seconde = { ...TACHE, id: 'libre', label: 'Interventions de nuit' }
+    const lu = lireReponse({ ...BRUT, tasks: [premiere, seconde] }, CATALOGUE, DEPTS)
+    expect(lu.ok && lu.reponse.contenu.tasks.map((t) => t.id)).toEqual(['maint_interventions', 'custom'])
+    expect(lu.ok && lu.reponse.contenu.tasks.map((t) => t.label)).toEqual(['Dépannages et interventions curatives', 'Interventions de nuit'])
+  })
+  it('laisse plusieurs tâches libres sans rattachement porter « custom »', () => {
+    const a = { ...TACHE, id: 'libre', label: 'Arroser les plantes du hall' }
+    const b = { ...TACHE, id: 'libre', label: 'Nourrir les poissons' }
+    const lu = lireReponse({ ...BRUT, tasks: [a, b] }, CATALOGUE, DEPTS)
+    expect(lu.ok && lu.reponse.contenu.tasks.map((t) => t.id)).toEqual(['custom', 'custom'])
+  })
   it('traite un identifiant inconnu comme une tâche libre, et exige alors un libellé', () => {
     expect(lireReponse({ ...BRUT, tasks: [{ ...TACHE, id: 'inventee', label: '' }] }, CATALOGUE, DEPTS).ok).toBe(false)
     const lu = lireReponse({ ...BRUT, tasks: [{ ...TACHE, id: 'inventee', label: 'Arroser les plantes' }] }, CATALOGUE, DEPTS)
