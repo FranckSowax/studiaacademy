@@ -333,7 +333,9 @@ export default async function HomePage() {
     },
     {
       title: 'Diagnostic entreprise',
-      meta: 'Gratuit · rapport en 48 h',
+      // WHY: le diagnostic IA ne promet plus de rapport en 48 h ; il tient en un questionnaire de 8 minutes
+      // par salarié (voir /entreprise/diagnostic), et la synthèse arrive à la clôture.
+      meta: 'Gratuit · 8 min par salarié',
       href: '#diagnostic',
     },
   ]
