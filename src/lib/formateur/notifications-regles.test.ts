@@ -1,5 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { demainDe, destinatairesAttribution, notificationAttribuee, notificationRappel, notificationResultats, notificationRetiree } from './notifications-regles'
+import {
+  demainDe,
+  destinatairesAttribution,
+  notificationAttribuee,
+  notificationMessage,
+  notificationPaiement,
+  notificationRappel,
+  notificationRemuneration,
+  notificationResultats,
+  notificationRetiree,
+} from './notifications-regles'
+
+describe('notifications de rémunération et de message', () => {
+  it('montant en FCFA et lien vers l’espace formateur', () => {
+    expect(notificationRemuneration(25_000, 'IA managers')).toEqual({
+      type: 'info',
+      title: 'Nouvelle rémunération : 25 000 FCFA',
+      message: 'IA managers',
+      link: '/professeur/remuneration',
+    })
+    expect(notificationPaiement(1_500_000, 'Prime')).toMatchObject({ title: 'Paiement effectué : 1 500 000 FCFA', link: '/professeur/remuneration' })
+    expect(notificationMessage()).toMatchObject({ title: 'Nouveau message de Studia Academy', link: '/professeur/messages' })
+  })
+})
 
 const S = '11111111-1111-4111-8111-111111111111'
 

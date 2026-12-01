@@ -35,6 +35,8 @@ export const RATE_LIMITS = {
   staffOtpVerifyPerIp: { limit: 20, windowSeconds: 900 },
   /** Tickets d'entrée Studia Live demandés par un même formateur ou admin. */
   liveFormateurTicketPerUser: { limit: 5, windowSeconds: 60 },
+  /** Messages de l'espace formateur, par auteur (formateur ou admin). */
+  formateurMessagePerAuthor: { limit: 30, windowSeconds: 3600 },
   /** Envois de rapports WhatsApp par professeur. */
   teacherSendPerUser: { limit: 200, windowSeconds: 86_400 },
   // Demandes de diagnostic IA : 3 par compte et par jour.

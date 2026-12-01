@@ -10,6 +10,9 @@ const FUSEAU = 'Africa/Libreville'
 
 export type AuteurMessage = 'formateur' | 'admin'
 
+/** Refus d'écrire à une fiche sans compte, et explication sous le champ désactivé. */
+export const SANS_COMPTE = 'Ce formateur n’a pas encore de compte : il ne pourrait pas lire votre message.'
+
 export interface MessageFil {
   id: string
   auteur: AuteurMessage

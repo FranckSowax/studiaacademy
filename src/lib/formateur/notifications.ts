@@ -42,7 +42,7 @@ async function compteDe(admin: Admin, collaboratorId: string, memo?: Map<string,
  * son e-mail (comme `lireAccesFormateur`) et n'aurait jamais de notification.
  * Plusieurs profils pour la même adresse : ambigu, on ne notifie personne.
  */
-async function compteDeFiche(admin: Admin, fiche: { user_id?: unknown; email?: unknown }): Promise<string | null> {
+export async function compteDeFiche(admin: Admin, fiche: { user_id?: unknown; email?: unknown }): Promise<string | null> {
   if (typeof fiche.user_id === 'string' && fiche.user_id) return fiche.user_id
   const email = typeof fiche.email === 'string' ? fiche.email.trim().toLowerCase() : ''
   if (!email) return null
@@ -51,27 +51,41 @@ async function compteDeFiche(admin: Admin, fiche: { user_id?: unknown; email?: u
   return exacts.length === 1 ? (exacts[0].id as string) : null
 }
 
+export interface OptionsNotification {
+  /** Ne rien créer s'il existe déjà une notification de même titre et de même lien pour ce compte. */
+  unique?: boolean
+  /**
+   * Ne rien créer s'il en existe déjà une NON LUE de même titre et de même lien.
+   * WHY: « Nouveau message » revient à chaque message ; une seule pastille
+   * suffit tant que le formateur n'a pas ouvert la précédente.
+   */
+  nonLueUnique?: boolean
+}
+
 /**
- * Crée une notification pour un compte. `unique` : ne rien créer s'il en
- * existe déjà une de même titre et de même lien pour ce compte.
+ * Crée une notification pour un compte (anti-doublon selon `options`).
  * Ne lève jamais : l'échec d'une notification ne doit pas faire échouer
  * l'action qui la déclenche. Retourne true si une notification a été créée.
+ *
+ * @example
+ * await creerNotification(admin, userId, contenu, { nonLueUnique: true })
  */
 export async function creerNotification(
   admin: Admin,
   userId: string,
   contenu: ContenuNotification,
-  options: { unique?: boolean } = {},
+  options: OptionsNotification = {},
 ): Promise<boolean> {
   try {
-    if (options.unique) {
-      const { data } = await admin
+    if (options.unique || options.nonLueUnique) {
+      let requete = admin
         .from('notifications')
         .select('id')
         .eq('user_id', userId)
         .eq('title', contenu.title)
         .eq('link', contenu.link)
-        .limit(1)
+      if (!options.unique) requete = requete.eq('is_read', false)
+      const { data } = await requete.limit(1)
       if (data && data.length > 0) return false
     }
     const { error } = await admin.from('notifications').insert({ user_id: userId, ...contenu })
@@ -83,10 +97,26 @@ export async function creerNotification(
   }
 }
 
-/** Notifie un collaborateur, s'il a un compte. */
-export async function notifierCollaborateur(admin: Admin, collaboratorId: string, contenu: ContenuNotification): Promise<boolean> {
-  const userId = await compteDe(admin, collaboratorId)
-  return userId ? creerNotification(admin, userId, contenu) : false
+/**
+ * Notifie un collaborateur, s'il a un compte (sinon rien, sans erreur).
+ * Ne lève jamais.
+ *
+ * @example
+ * await notifierCollaborateur(admin, collaboratorId, contenu, { nonLueUnique: true })
+ */
+export async function notifierCollaborateur(
+  admin: Admin,
+  collaboratorId: string,
+  contenu: ContenuNotification,
+  options: OptionsNotification = {},
+): Promise<boolean> {
+  try {
+    const userId = await compteDe(admin, collaboratorId)
+    return userId ? await creerNotification(admin, userId, contenu, options) : false
+  } catch {
+    console.error('[notifications] destinataire introuvable')
+    return false
+  }
 }
 
 export interface BilanNotifications {

@@ -2,6 +2,8 @@
 // Notifications du formateur — contenu (règles pures)
 // ============================================
 
+import { formatNumber } from '@/lib/utils'
+
 export interface ContenuNotification {
   type: 'info' | 'success' | 'warning' | 'error'
   title: string
@@ -41,6 +43,31 @@ export function notificationRappel(s: SessionNotifiee): ContenuNotification {
 
 export function notificationResultats(s: SessionNotifiee): ContenuNotification {
   return { type: 'success', title: 'Résultats disponibles', message: resume(s), link: `/professeur/sessions/${s.id}` }
+}
+
+const fcfa = (montant: number) => `${formatNumber(montant)} FCFA`
+
+/** Une rémunération vient d'être enregistrée (session ou ligne libre). */
+export function notificationRemuneration(montant: number, libelle: string): ContenuNotification {
+  return { type: 'info', title: `Nouvelle rémunération : ${fcfa(montant)}`, message: libelle, link: '/professeur/remuneration' }
+}
+
+/** Une ligne vient d'être marquée payée. */
+export function notificationPaiement(montant: number, libelle: string): ContenuNotification {
+  return { type: 'success', title: `Paiement effectué : ${fcfa(montant)}`, message: libelle, link: '/professeur/remuneration' }
+}
+
+/**
+ * L'administration a écrit au formateur. Le texte du message n'est pas
+ * recopié : il se lit dans le fil.
+ */
+export function notificationMessage(): ContenuNotification {
+  return {
+    type: 'info',
+    title: 'Nouveau message de Studia Academy',
+    message: 'L’administration vous a écrit.',
+    link: '/professeur/messages',
+  }
 }
 
 /**
