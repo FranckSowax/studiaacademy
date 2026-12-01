@@ -7,7 +7,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
 import { lireAccesFormateur } from './acces'
 import { compterNonLusDuFil } from './messages'
-import { doitPrevenirEquipe, SANS_COMPTE, validerCorps, type AuteurMessage } from './messages-regles'
+import { doitPrevenirEquipe, FICHE_INACTIVE, SANS_COMPTE, validerCorps, type AuteurMessage } from './messages-regles'
 import { notifierCollaborateur } from './notifications'
 import { notificationMessage } from './notifications-regles'
 import { compteDuFormateur, lireFicheFormateur, messageErreur } from './remuneration'
@@ -75,7 +75,7 @@ export async function envoyerMessageFormateur(corpsSaisi: string): Promise<Resul
 }
 
 /**
- * Un admin écrit à un formateur. Refusé si la fiche n'a pas de compte.
+ * Un admin écrit à un formateur. Refusé si la fiche est désactivée ou n'a pas de compte.
  *
  * @example
  * const r = await envoyerMessageAdmin(collaboratorId, 'Votre paiement est parti.')
@@ -91,6 +91,7 @@ export async function envoyerMessageAdmin(collaboratorId: string, corpsSaisi: st
   const { fiche, erreur } = await lireFicheFormateur(admin, collaboratorId)
   if (erreur) return { ok: false, error: erreur }
   if (!fiche) return { ok: false, error: 'Formateur introuvable.' }
+  if (!fiche.actif) return { ok: false, error: FICHE_INACTIVE }
   if (!(await compteDuFormateur(admin, fiche))) return { ok: false, error: SANS_COMPTE }
 
   const envoi = await inserer(admin, collaboratorId, 'admin', userId, corps.corps)
@@ -111,11 +112,30 @@ async function marquerLus(admin: Admin, collaboratorId: string, auteur: AuteurMe
   if (error) console.error(`[messages-formateur] marquage impossible: ${error.code ?? ''}`)
 }
 
-/** Le formateur connecté a ouvert son fil : les messages de l'administration sont lus. */
+/**
+ * Notifications « Nouveau message » non lues du compte : lues.
+ * WHY: tant qu'une notification de ce lien reste non lue, `nonLueUnique`
+ * bloque les suivantes et la pastille reste affichée alors que le fil est lu.
+ */
+async function marquerNotificationsMessagesLues(admin: Admin, userId: string): Promise<void> {
+  const { error } = await admin
+    .from('notifications')
+    .update({ is_read: true })
+    .eq('user_id', userId)
+    .eq('link', notificationMessage().link)
+    .eq('is_read', false)
+  if (error) console.error(`[messages-formateur] marquage des notifications impossible: ${error.code ?? ''}`)
+}
+
+/**
+ * Le formateur connecté a ouvert son fil : les messages de l'administration
+ * et ses notifications « Nouveau message » sont lus.
+ */
 export async function marquerMessagesLusFormateur(): Promise<void> {
   const acces = await lireAccesFormateur()
   if (!acces?.formateur || !acces.fiche) return
-  await marquerLus(createAdminClient(), acces.fiche.collaboratorId, 'admin')
+  const admin = createAdminClient()
+  await Promise.all([marquerLus(admin, acces.fiche.collaboratorId, 'admin'), marquerNotificationsMessagesLues(admin, acces.userId)])
   revalidatePath('/professeur', 'layout')
 }
 

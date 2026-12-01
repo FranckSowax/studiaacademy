@@ -10,7 +10,7 @@ import { TuilesRemuneration } from '@/components/formateur/RemunerationFormateur
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { lireFil } from '@/lib/formateur/messages'
 import { envoyerMessageAdmin, marquerMessagesLusAdmin } from '@/lib/formateur/messages-actions'
-import { compterNonLus, regrouperParJour, SANS_COMPTE } from '@/lib/formateur/messages-regles'
+import { compterNonLus, FICHE_INACTIVE, regrouperParJour, SANS_COMPTE } from '@/lib/formateur/messages-regles'
 import {
   compteDuFormateur,
   lireFicheFormateur,
@@ -113,7 +113,7 @@ export default async function AdminFormateurPage({ params }: { params: Promise<{
               nonLus={compterNonLus(fil.messages, 'admin')}
               envoyer={envoyerMessageAdmin.bind(null, id)}
               marquerLus={marquerMessagesLusAdmin.bind(null, id)}
-              envoiImpossible={compte ? null : SANS_COMPTE}
+              envoiImpossible={!fiche.actif ? FICHE_INACTIVE : compte ? null : SANS_COMPTE}
               vide="Aucun message avec ce formateur pour le moment."
             />
           </section>

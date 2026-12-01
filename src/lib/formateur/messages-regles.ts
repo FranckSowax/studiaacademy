@@ -13,6 +13,12 @@ export type AuteurMessage = 'formateur' | 'admin'
 /** Refus d'écrire à une fiche sans compte, et explication sous le champ désactivé. */
 export const SANS_COMPTE = 'Ce formateur n’a pas encore de compte : il ne pourrait pas lire votre message.'
 
+/**
+ * Refus d'écrire à une fiche désactivée, et explication sous le champ désactivé.
+ * WHY: une fiche inactive n'ouvre plus l'espace formateur (`lireAccesFormateur`).
+ */
+export const FICHE_INACTIVE = 'Ce formateur est désactivé : il ne pourrait pas lire votre message.'
+
 export interface MessageFil {
   id: string
   auteur: AuteurMessage

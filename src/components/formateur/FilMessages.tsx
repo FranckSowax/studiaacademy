@@ -41,11 +41,22 @@ export function FilMessages({ jours, nonLus, envoyer, marquerLus, envoiImpossibl
   const [confirmation, setConfirmation] = useState<string | null>(null)
   const [enCours, demarrer] = useTransition()
   const filRef = useRef<HTMLDivElement>(null)
+  // Nombre de non-lus pour lequel le marquage a déjà été demandé.
+  const marquageDemande = useRef(0)
   const total = jours.reduce((n, j) => n + j.messages.length, 0)
 
   // Ouvrir le fil marque comme lus les messages de l'autre partie.
+  // WHY: une seule demande par nombre de non-lus. Si l'écriture échoue, la page
+  // rechargée garde le même nombre mais une nouvelle référence d'action
+  // (`.bind`) : sans cette garde, on redemanderait en boucle.
   useEffect(() => {
-    if (nonLus > 0) void marquerLus()
+    if (nonLus === 0) {
+      marquageDemande.current = 0
+      return
+    }
+    if (marquageDemande.current === nonLus) return
+    marquageDemande.current = nonLus
+    void marquerLus()
   }, [nonLus, marquerLus])
 
   // Le plus récent en bas, visible.

@@ -122,6 +122,21 @@ describe('le formateur écrit dans son propre fil', () => {
     expect(lu('m2')).toBeNull()
     expect(lu('m-autre')).toBeNull()
   })
+  it('ouvrir son fil marque aussi lues SES notifications « Nouveau message », pas les autres', async () => {
+    notifications().push(
+      { id: 'n1', user_id: 'u-awa', title: 'Nouveau message de Studia Academy', link: '/professeur/messages', is_read: false },
+      { id: 'n2', user_id: 'u-awa', title: 'Paiement effectué : 30 000 FCFA', link: '/professeur/remuneration', is_read: false },
+      { id: 'n3', user_id: 'u-autre', title: 'Nouveau message de Studia Academy', link: '/professeur/messages', is_read: false },
+    )
+    await marquerMessagesLusFormateur()
+    const lue = (id: string) => notifications().find((n) => n.id === id)?.is_read
+    expect(lue('n1')).toBe(true)
+    expect(lue('n2')).toBe(false)
+    expect(lue('n3')).toBe(false)
+    // La notification lue ne bloque plus la suivante.
+    expect(await envoyerMessageAdmin(AWA, 'Nouveau message.')).toEqual({ ok: true })
+    expect(notifications().filter((n) => n.user_id === 'u-awa' && n.link === '/professeur/messages' && n.is_read === false)).toHaveLength(1)
+  })
 })
 
 describe('WhatsApp à l’équipe', () => {
@@ -166,6 +181,15 @@ describe('l’admin écrit au formateur', () => {
       error: 'Ce formateur n’a pas encore de compte : il ne pourrait pas lire votre message.',
     })
     expect(messages()).toHaveLength(1)
+  })
+  it('un formateur désactivé ne peut pas recevoir de message', async () => {
+    etat.base.lignes('collaborators')[0].is_active = false
+    expect(await envoyerMessageAdmin(AWA, 'Bonjour')).toEqual({
+      ok: false,
+      error: 'Ce formateur est désactivé : il ne pourrait pas lire votre message.',
+    })
+    expect(messages()).toHaveLength(1)
+    expect(notifications()).toHaveLength(0)
   })
   it('fiche illisible : refus « indisponible », pas « introuvable », et rien n’est écrit', async () => {
     etat.base.erreurs.collaborators = { code: 'XX000' }
