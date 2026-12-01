@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Catalogue } from './catalogue'
 import { packGenerique } from './pack-generique'
+import { construireEnvoi, etatInitial, tacheVide, type EtatQuestionnaire } from './questionnaire'
 import { lireReponse, rattacherTacheLibre } from './reponse'
 
 const DEPTS = [{ id: 'maint', label: 'Maintenance', famille: 'maintenance' as const, effectif: 15 }]
@@ -36,6 +37,48 @@ describe('rattacherTacheLibre', () => {
   it('exige l’expression entière pour un mot-clé de plusieurs mots', () => {
     expect(rattacherTacheLibre('Rédiger les comptes rendus du lundi', CATALOGUE)).toBe('custom')
     expect(rattacherTacheLibre('Rédiger le compte rendu du lundi', CATALOGUE)).toBe('reunions')
+  })
+})
+
+describe('aller-retour navigateur → serveur', () => {
+  const CID = '1762850000000-k3j9x2ab'
+  const base = (): EtatQuestionnaire => ({ ...etatInitial(CID), etape: 'bilan', dept: 'maint', fonction: 'Technicien', level: 0 })
+  const detaillee = (id: string, label: string, custom: boolean) => ({ ...tacheVide(id, label, custom), freq: 'jour' as const, dur: 'd22' as const })
+  /** Ce que le serveur reçoit : le corps construit par le navigateur, passé par le réseau. */
+  const recu = (e: EtatQuestionnaire) => lireReponse(JSON.parse(JSON.stringify(construireEnvoi(e))), CATALOGUE, DEPTS)
+
+  it('accepte une tâche du catalogue sans forme, sans source ni difficulté, champs facultatifs vides', () => {
+    const lu = recu({ ...base(), taches: [detaillee('maint_interventions', "Comptes rendus d'intervention", false)] })
+    expect(lu).toMatchObject({ ok: true })
+    expect(lu.ok && lu.reponse.contenu).toMatchObject({ deptLibre: '', famille: null, question: '', interests: [], formatPref: [], brakes: [] })
+    expect(lu.ok && lu.reponse.contenu.tasks[0]).toMatchObject({ id: 'maint_interventions', format: null, ideal: '', custom: false, hours: 84 })
+  })
+  it('accepte une tâche libre, seule ou à côté d’une tâche du catalogue', () => {
+    const libre = detaillee('libre-1762850000001', 'Arroser les plantes du hall', true)
+    expect(recu({ ...base(), taches: [libre] })).toMatchObject({ ok: true })
+    const lu = recu({ ...base(), taches: [detaillee('emails', 'E-mails', false), libre, detaillee('libre-1762850000002', 'Nourrir les poissons', true)] })
+    expect(lu).toMatchObject({ ok: true })
+    expect(lu.ok && lu.reponse.contenu.tasks.map((t) => [t.id, t.custom])).toEqual([['emails', false], ['custom', true], ['custom', true]])
+  })
+  it('accepte le département « Autre » sans famille de métier', () => {
+    const lu = recu({ ...base(), dept: 'autre', deptLibre: ' Traitement des eaux ', famille: null, taches: [detaillee('emails', 'E-mails', false)] })
+    expect(lu).toMatchObject({ ok: true })
+    expect(lu.ok && lu.reponse).toMatchObject({ departement_id: 'autre', departement_libre: 'traitement des eaux' })
+    expect(lu.ok && lu.reponse.contenu.famille).toBeNull()
+  })
+  it('accepte une réponse entièrement remplie, espaces de saisie compris', () => {
+    const pleine = {
+      ...detaillee('reunions', 'Réunions', false),
+      source: ['oral' as const, 'mails' as const], pain: ['rediger' as const], format: 'varie' as const,
+      audience: ['equipe'], wish: ['premier_jet', 'diffuser'], ideal: '  Avoir le compte rendu prêt  ',
+    }
+    const lu = recu({
+      ...base(), fonction: '  Chef de ligne ', level: 3, taches: [pleine],
+      interests: ['organisation', 'referent'], formatPref: ['Demi-journée'], brakes: ['Manque de temps'], question: '  Et la confidentialité ?  ',
+    })
+    expect(lu).toMatchObject({ ok: true })
+    expect(lu.ok && lu.reponse.fonction_norm).toBe('chef de ligne')
+    expect(lu.ok && lu.reponse.contenu.question).toBe('Et la confidentialité ?')
   })
 })
 
