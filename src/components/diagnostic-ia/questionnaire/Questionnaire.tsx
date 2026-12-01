@@ -314,7 +314,13 @@ function Parcours({ questionnaire }: { questionnaire: QuestionnairePublic }) {
         )}
         {ecran === 'au_dela' && <EcranAuDela questionnaire={questionnaire} etat={etat} maj={maj} />}
         {ecran === 'bilan' && (
-          <EcranBilan etat={etat} envoi={envoi} onReessayer={() => setEnvoi('attente')} onRevoirTaches={revoirTaches} />
+          <EcranBilan
+            etat={etat}
+            interetsLibelles={questionnaire.interetsLibelles}
+            envoi={envoi}
+            onReessayer={() => setEnvoi('attente')}
+            onRevoirTaches={revoirTaches}
+          />
         )}
       </main>
 

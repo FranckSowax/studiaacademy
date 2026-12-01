@@ -1,8 +1,11 @@
 'use client'
 
 import { AlertTriangle, Award, CheckCircle, Loader2, Printer } from 'lucide-react'
-import { libellePotentiel } from '@/lib/diagnostic-ia/baremes'
-import { bilan, type EtatQuestionnaire } from '@/lib/diagnostic-ia/questionnaire'
+import { bilanDetaille } from '@/lib/diagnostic-ia/bilan-detaille'
+import { TITRES } from '@/lib/diagnostic-ia/bilan-messages'
+import type { EtatQuestionnaire } from '@/lib/diagnostic-ia/questionnaire'
+import { BilanProfil, BilanRecurrences, BilanReperes, BilanSuite, TITRE_SECTION } from './BilanSections'
+import { BilanTache } from './BilanTache'
 import { BOUTON_PRINCIPAL, BOUTON_SECONDAIRE } from './Choix'
 
 /** Où en est l'envoi tant qu'il n'a pas réussi. « attente » : à faire ou en cours, relances comprises. */
@@ -16,49 +19,48 @@ const ECHECS: Record<Exclude<EtatEnvoi, 'attente'>, string> = {
 
 interface Props {
   etat: EtatQuestionnaire
+  /** Libellés des centres d'intérêt adaptés au secteur de l'entreprise. */
+  interetsLibelles: Record<string, string>
   envoi: EtatEnvoi
   onReessayer: () => void
   onRevoirTaches: () => void
 }
 
 /**
- * Écran 5 : bilan personnel, état de l'envoi et impression.
+ * Écran 5 : bilan personnel détaillé (calculé par `bilanDetaille`), état de l'envoi et impression.
  *
  * @example
- * <EcranBilan etat={etat} envoi="attente" onReessayer={relancer} onRevoirTaches={retourAuxTaches} />
+ * <EcranBilan etat={etat} interetsLibelles={questionnaire.interetsLibelles} envoi="attente" onReessayer={relancer} onRevoirTaches={retourAuxTaches} />
  */
-export function EcranBilan({ etat, envoi, onReessayer, onRevoirTaches }: Props) {
-  const b = bilan(etat)
+export function EcranBilan({ etat, interetsLibelles, envoi, onReessayer, onRevoirTaches }: Props) {
+  const b = bilanDetaille(etat, interetsLibelles)
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <h1 className="font-heading text-2xl font-extrabold text-[#141828]">Votre bilan</h1>
 
-      <section className="rounded-3xl bg-[#141828] p-6 text-white print:border print:border-gray-400 print:bg-white print:text-gray-900">
-        <p className="inline-flex items-center gap-2 rounded-full bg-[#e97e42] px-3 py-1.5 text-sm font-bold text-white print:border print:border-gray-400 print:bg-white print:text-gray-900">
-          <Award className="h-4 w-4" aria-hidden="true" />{b.badge.label}
+      <section className="break-inside-avoid rounded-3xl bg-[#141828] p-6 text-white print:border print:border-gray-400 print:bg-white print:text-gray-900">
+        <p className="inline-flex items-center gap-2 rounded-full bg-[#e97e42] px-3 py-1.5 text-sm font-bold text-[#141828] print:border print:border-gray-400 print:bg-white print:text-gray-900">
+          <Award className="h-4 w-4" aria-hidden="true" />{b.entete.badge}
         </p>
-        <p className="mt-4 font-heading text-4xl font-extrabold">{b.totalHeures} h par an</p>
-        <p className="mt-1 text-lg">soit environ {b.jours} jour{b.jours > 1 ? 's' : ''} de travail</p>
-        <p className="mt-4 text-sm font-bold">Potentiel moyen : {b.potentielMoyen} / 100</p>
+        <p className="mt-4 font-heading text-4xl font-extrabold">{b.entete.total}</p>
+        <p className="mt-1 text-lg">soit {b.entete.jours}</p>
+        <p className="mt-4 text-sm font-bold">{b.entete.potentielTexte}</p>
+        <p className="mt-2 text-sm leading-relaxed text-white/90 print:text-gray-900">{b.entete.explication}</p>
       </section>
 
+      <BilanReperes reperes={b.represente.reperes} />
+
       <section>
-        <h2 className="text-base font-bold text-gray-900">Vos tâches, de la plus prometteuse à la moins prometteuse</h2>
-        <ol className="mt-3 space-y-2">
-          {b.taches.map((t, i) => (
-            <li key={i} className="flex gap-3 rounded-2xl border border-[#ece4d8] bg-white p-4">
-              <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[#141828] text-sm font-bold text-white print:border print:border-gray-400 print:bg-white print:text-gray-900" aria-hidden="true">
-                {i + 1}
-              </span>
-              <div className="min-w-0">
-                <p className="break-words font-semibold text-gray-900">{t.label}</p>
-                <p className="mt-0.5 text-sm text-gray-700">{t.heures} h par an · {libellePotentiel(t.potentiel)}</p>
-              </div>
-            </li>
-          ))}
+        <h2 className={TITRE_SECTION}>{b.taches.length > 1 ? TITRES.taches : TITRES.tache}</h2>
+        <ol className="mt-3 space-y-3">
+          {b.taches.map((t) => <BilanTache key={t.rang} tache={t} />)}
         </ol>
       </section>
+
+      {b.recurrences && <BilanRecurrences recurrences={b.recurrences} />}
+      <BilanProfil depart={b.depart} compte={b.compte} freins={b.freins} />
+      <BilanSuite suite={b.suite} />
 
       <div role="status" className="print:hidden">
         {etat.envoye ? (
