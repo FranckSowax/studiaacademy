@@ -5,6 +5,8 @@
 // si la base est indisponible.
 // ============================================================
 
+import { grouperNumeroLocal } from './format-telephone'
+
 export interface TimelineStep {
   heure: string
   titre: string
@@ -42,18 +44,19 @@ export interface FormationIA {
   faq: { q: string; r: string }[]
 }
 
+// WHY: NEXT_PUBLIC_WHATSAPP_NUMBER (Railway) fait foi en production ; cette valeur n'est qu'un repli.
 export const WHATSAPP_NUMBER =
-  process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '24107670158'
+  process.env.NEXT_PUBLIC_WHATSAPP_NUMBER ?? '241077670158'
 
 /**
- * Numéro WhatsApp tel qu'on l'affiche : « +241 07 67 01 58 » (indicatif Gabon puis paires).
+ * Numéro WhatsApp tel qu'on l'affiche : « +241 077 67 01 58 » (indicatif Gabon, puis
+ * trois chiffres et des paires ; un ancien numéro à 8 chiffres est groupé par paires).
  * Un numéro d'un autre format est rendu tel quel, précédé de « + ».
  */
 export function afficherNumeroWhatsApp(numero: string): string {
   const chiffres = numero.replace(/\D/g, '')
   if (!chiffres.startsWith('241')) return `+${chiffres}`
-  const paires = chiffres.slice(3).match(/\d{1,2}/g) ?? []
-  return `+241 ${paires.join(' ')}`.trim()
+  return `+241 ${grouperNumeroLocal(chiffres.slice(3))}`.trim()
 }
 
 export const WHATSAPP_AFFICHAGE = afficherNumeroWhatsApp(WHATSAPP_NUMBER)

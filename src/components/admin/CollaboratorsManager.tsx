@@ -93,7 +93,7 @@ function CollaboratorForm({
       </div>
       <div className="space-y-1">
         <Label htmlFor={`${idPrefix}-phone`}>Numéro WhatsApp (reçoit le code)</Label>
-        <Input id={`${idPrefix}-phone`} value={form.whatsapp_phone} onChange={set('whatsapp_phone')} placeholder="07 67 01 58" />
+        <Input id={`${idPrefix}-phone`} value={form.whatsapp_phone} onChange={set('whatsapp_phone')} placeholder="077 67 01 58" />
       </div>
       <div className="space-y-1">
         <Label htmlFor={`${idPrefix}-email`}>Email (repli sans WhatsApp)</Label>
