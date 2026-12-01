@@ -72,8 +72,8 @@ describe('contrôles de la commande', () => {
   })
   it('numéros normalisés ; un numéro invalide est refusé', () => {
     const ok = verifierCommande(lire(commande({ beneficiaires: [beneficiaire({ phone: '077 12 34 56', email: undefined })] })))
-    // Gabon : le 0 de tête est conservé (APP_COUNTRY_KEEPS_LEADING_ZERO).
-    expect(ok.ok && ok.beneficiaires[0].phone).toBe('241077123456')
+    // Gabon : un numéro à 9 chiffres perd son 0 national à l'international.
+    expect(ok.ok && ok.beneficiaires[0].phone).toBe('24177123456')
     const ko = verifierCommande(lire(commande({ beneficiaires: [beneficiaire({ phone: '123', email: undefined })] })))
     expect(ko.ok).toBe(false)
   })
