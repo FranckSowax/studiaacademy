@@ -22,14 +22,22 @@ function lireCadre(d: Demande) {
 }
 
 /**
- * Synthèse pour le gérant. `synthese` vaut null sous 3 réponses cohérentes ; `indisponible`
- * signale une lecture impossible (rien n'est alors calculé sur des réponses partielles).
+ * Synthèse pour le gérant, une fois le questionnaire clos. `synthese` vaut null sous 3 réponses
+ * cohérentes ; `indisponible` signale une lecture impossible (rien n'est alors calculé sur des
+ * réponses partielles).
+ * WHY: tant que le questionnaire reçoit des réponses, aucune synthèse n'est calculée et la table
+ * des réponses n'est pas lue. Deux synthèses vues à une réponse d'écart donneraient, par
+ * différence, la réponse arrivée entre-temps ; une synthèse figée à la clôture ne le permet pas.
  *
  * @example
  * const { synthese, indisponible } = await lireSyntheseDirection(createAdminClient(), demande)
  * <SyntheseDirection synthese={synthese} />
  */
-export async function lireSyntheseDirection(admin: Admin, d: Demande): Promise<{ synthese: SyntheseDirection | null; indisponible: boolean }> {
+export async function lireSyntheseDirection(
+  admin: Admin,
+  d: Demande & { statut: string },
+): Promise<{ synthese: SyntheseDirection | null; indisponible: boolean }> {
+  if (d.statut !== 'clos') return { synthese: null, indisponible: false }
   const cadre = lireCadre(d)
   if (!cadre) return { synthese: null, indisponible: true }
   const { reponses, erreur } = await lireReponses(admin, d.id)

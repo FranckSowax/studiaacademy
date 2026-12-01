@@ -143,6 +143,23 @@ export function CorpsSynthese({ synthese, avecPotentiel = false }: { synthese: S
 }
 
 /**
+ * Ce que le gérant lit à la place de la synthèse tant que le questionnaire reçoit des réponses.
+ * WHY: une synthèse qui bouge à chaque réponse laisserait retrouver, par différence, ce que la
+ * dernière personne a répondu. Elle n'est donc montrée qu'une fois le questionnaire clos.
+ *
+ * @example
+ * {clos ? <SyntheseDirection synthese={synthese} /> : <SyntheseALaCloture />}
+ */
+export function SyntheseALaCloture() {
+  return (
+    <p role="status" className={`${CARTE} text-sm text-gray-700`}>
+      La synthèse de vos équipes sera disponible à la clôture du questionnaire. En attendant, suivez le nombre de réponses par
+      département ci-dessus.
+    </p>
+  )
+}
+
+/**
  * Synthèse montrée au gérant. WHY: le composant ne reçoit que l'objet agrégé calculé sur le
  * serveur ; il ne connaît ni les réponses, ni les fonctions, ni les textes libres.
  *
@@ -162,7 +179,8 @@ export function SyntheseDirection({ synthese }: { synthese: Synthese | null }) {
       <h2 id="synthese-direction-titre" className="font-heading text-xl font-bold text-gray-900">Ce que vos équipes nous ont dit</h2>
       <CorpsSynthese synthese={synthese} />
       <p className="text-sm text-gray-600">
-        Synthèse établie sur des réponses anonymes. Les départements de moins de 3 répondants sont regroupés.
+        Synthèse établie sur des réponses anonymes. Les départements de moins de 3 répondants sont regroupés. Les tâches et les choix
+        cités par moins de 3 personnes ne sont pas détaillés.
       </p>
     </section>
   )

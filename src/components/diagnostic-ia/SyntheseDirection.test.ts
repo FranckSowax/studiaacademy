@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import type { SyntheseDirection as Synthese } from '@/lib/diagnostic-ia/synthese'
 import { BarresComptees } from './BarresComptees'
+import type { Diagnostic } from '@/lib/diagnostic-ia/lecture'
+import { SuiviDemande } from './SuiviDemande'
 import { SyntheseDirection } from './SyntheseDirection'
 
 const SYNTHESE: Synthese = {
@@ -58,6 +60,46 @@ describe('SyntheseDirection', () => {
     expect(texte(html)).toContain('Maintenance 12 15 2 100')
     // Un effectif inconnu est dit en toutes lettres aux lecteurs d'écran.
     expect(texte(html)).toContain('Autres services 4 — non renseigné 310')
+  })
+})
+
+describe('SuiviDemande — synthèse à la clôture seulement', () => {
+  const diagnostic = (statut: Diagnostic['statut']): Diagnostic => ({
+    id: '3f1c2b7a-6d5e-4f80-9a1b-2c3d4e5f6071', company_id: 'c-1', demandeur_id: 'u-1', statut, code: 'ABCDEFGH',
+    fiche: {
+      nom: 'Brasserie du Nord', secteur: 'industrie-btp', activite: 'Brasserie', ville: '',
+      departements: [{ id: 'maint', label: 'Maintenance', famille: 'maintenance', effectif: 15 }],
+      suite: 'm365', licence_ia: 'copilot_chat', logiciels: '',
+      contact: { nom: 'Awa Ndong', email: 'awa@exemple.ga', telephone: '+24107123456' },
+    },
+    config: null, defauts: [], origine_config: null, modele: null, cout: null, erreur: null, motif_refus: null, genere_le: null,
+    created_at: '2026-12-01T08:00:00.000Z', updated_at: '2026-12-01T08:00:00.000Z',
+  })
+  const avancement = { total: 12, parDepartement: [{ id: 'maint', label: 'Maintenance', effectif: 15, reponses: 12 }], autres: 0, indisponible: false }
+  const suivi = (statut: Diagnostic['statut'], synthese: Synthese | null, syntheseIndisponible = false) =>
+    texte(renderToStaticMarkup(createElement(SuiviDemande, {
+      diagnostic: diagnostic(statut),
+      partage: { lien: 'https://www.studia.academy/d/ABCDEFGH', avancement, synthese, syntheseIndisponible },
+    })))
+  const ENCART =
+    'La synthèse de vos équipes sera disponible à la clôture du questionnaire. En attendant, suivez le nombre de réponses par département ci-dessus.'
+
+  it('questionnaire publié : l’encart d’attente, jamais la synthèse — même si une synthèse est fournie', () => {
+    for (const synthese of [null, SYNTHESE]) {
+      const t = suivi('publie', synthese)
+      expect(t).toContain(ENCART)
+      expect(t).not.toContain('Ce que vos équipes nous ont dit')
+      expect(t).not.toContain('Pas encore assez de réponses')
+      expect(t).not.toContain('Heures par an')
+    }
+    expect(suivi('publie', null, true)).toContain(ENCART)
+  })
+
+  it('questionnaire clos : la synthèse, le manque de réponses ou l’indisponibilité', () => {
+    expect(suivi('clos', SYNTHESE)).toContain('Ce que vos équipes nous ont dit')
+    expect(suivi('clos', SYNTHESE)).not.toContain(ENCART)
+    expect(suivi('clos', null)).toContain('Pas encore assez de réponses pour une synthèse (3 au minimum).')
+    expect(suivi('clos', null, true)).toContain('La synthèse est momentanément indisponible.')
   })
 })
 

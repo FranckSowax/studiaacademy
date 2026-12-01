@@ -50,7 +50,9 @@ const admin = {
   },
 } as never
 
-const diagnostic = (config: unknown = CATALOGUE, fiche: unknown = FICHE) => ({ id: ID, fiche: fiche as Fiche, config: config as Catalogue | null })
+const diagnostic = (config: unknown = CATALOGUE, fiche: unknown = FICHE, statut = 'clos') => ({
+  id: ID, statut, fiche: fiche as Fiche, config: config as Catalogue | null,
+})
 
 beforeEach(() => {
   etat.lignes = [ligne(1), ligne(2), ligne(3), ligne(4)]
@@ -69,6 +71,21 @@ describe('lireSyntheseDirection', () => {
     expect(json).not.toContain('CIDSECRET')
     expect(json).not.toContain('"cid"')
     expect(json).not.toContain('"contenu"')
+  })
+
+  it('questionnaire publié : aucun accès à la table des réponses, aucune synthèse', async () => {
+    // Deux synthèses lues à quelques réponses d'écart donneraient, par différence, la réponse arrivée entre-temps.
+    expect(await lireSyntheseDirection(admin, diagnostic(CATALOGUE, FICHE, 'publie'))).toEqual({ synthese: null, indisponible: false })
+    expect(etat.lectures).toBe(0)
+  })
+
+  it('ne lit les réponses que pour un questionnaire clos', async () => {
+    for (const statut of ['demande', 'generation', 'a_valider', 'refuse', 'inconnu']) {
+      expect(await lireSyntheseDirection(admin, diagnostic(CATALOGUE, FICHE, statut))).toEqual({ synthese: null, indisponible: false })
+    }
+    expect(etat.lectures).toBe(0)
+    expect((await lireSyntheseDirection(admin, diagnostic())).synthese).not.toBeNull()
+    expect(etat.lectures).toBeGreaterThan(0)
   })
 
   it('rend null sous 3 réponses cohérentes, sans se dire indisponible', async () => {

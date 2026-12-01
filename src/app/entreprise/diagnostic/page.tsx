@@ -15,10 +15,13 @@ import { createClient } from '@/lib/supabase/server'
 export const metadata = { title: 'Diagnostic IA de votre entreprise — Studia Academy' }
 
 /**
- * Ce que le gérant voit d'un questionnaire publié ou clos : le lien, des comptes et une synthèse.
+ * Ce que le gérant voit d'un questionnaire publié ou clos : le lien, des comptes et, une fois le
+ * questionnaire clos, une synthèse.
  * WHY: la synthèse est calculée sur le serveur par `lireSyntheseDirection`, qui ne rend que des
  * agrégats. Cette page ne lit jamais les réponses elle-même : aucune réponse, fonction ou texte
  * libre ne peut donc être passé à un composant, ni atteindre le navigateur du gérant.
+ * WHY: pour un questionnaire encore publié, `lireSyntheseDirection` ne lit pas les réponses et ne
+ * rend aucune synthèse — sinon deux affichages successifs se compareraient réponse par réponse.
  */
 async function lirePartage(admin: ReturnType<typeof createAdminClient>, demande: Diagnostic, code: string) {
   const [avancement, lue] = await Promise.all([
