@@ -95,39 +95,57 @@ export function PartageQuestionnaire({ lien, entreprise, avancement, clos }: Pro
       )}
 
       <section className={CARTE}>
-        <p className={TITRE}>Réponses reçues : {avancement.total}</p>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Réponses reçues par département</caption>
-            <thead>
-              <tr className="text-gray-600">
-                <th scope="col" className="py-2 pr-2 font-semibold">Département</th>
-                <th scope="col" className="px-2 py-2 text-right font-semibold">Réponses</th>
-                <th scope="col" className="px-2 py-2 text-right font-semibold">Effectif visé</th>
-                <th scope="col" className="py-2 pl-2 text-right font-semibold">Taux</th>
-              </tr>
-            </thead>
-            <tbody>
-              {avancement.parDepartement.map((d) => (
-                <tr key={d.id} className={LIGNE}>
-                  <th scope="row" className="py-2 pr-2 font-medium text-gray-900">{d.label}</th>
-                  <td className="px-2 py-2 text-right tabular-nums">{d.reponses}</td>
-                  <td className="px-2 py-2 text-right tabular-nums">{d.effectif}</td>
-                  <td className="whitespace-nowrap py-2 pl-2 text-right font-semibold tabular-nums">{taux(d.reponses, d.effectif)}</td>
-                </tr>
-              ))}
-              {avancement.autres > 0 && (
-                <tr className={LIGNE}>
-                  <th scope="row" className="py-2 pr-2 font-medium text-gray-900">Autres services</th>
-                  <td className="px-2 py-2 text-right tabular-nums">{avancement.autres}</td>
-                  <td className="px-2 py-2 text-right">—</td>
-                  <td className="py-2 pl-2 text-right">—</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+        {avancement.indisponible ? <ComptageIndisponible /> : <TableauReponses avancement={avancement} />}
       </section>
     </div>
+  )
+}
+
+/** WHY: un comptage en échec ne doit pas s'afficher comme « 0 réponse ». */
+function ComptageIndisponible() {
+  return (
+    <>
+      <p className={TITRE}>Réponses reçues</p>
+      <p role="status" className="mt-2 text-sm text-gray-700">Comptage momentanément indisponible.</p>
+    </>
+  )
+}
+
+function TableauReponses({ avancement }: { avancement: Avancement }) {
+  return (
+    <>
+      <p className={TITRE}>Réponses reçues : {avancement.total}</p>
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <caption className="sr-only">Réponses reçues par département</caption>
+          <thead>
+            <tr className="text-gray-600">
+              <th scope="col" className="py-2 pr-2 font-semibold">Département</th>
+              <th scope="col" className="px-2 py-2 text-right font-semibold">Réponses</th>
+              <th scope="col" className="px-2 py-2 text-right font-semibold">Effectif visé</th>
+              <th scope="col" className="py-2 pl-2 text-right font-semibold">Taux</th>
+            </tr>
+          </thead>
+          <tbody>
+            {avancement.parDepartement.map((d) => (
+              <tr key={d.id} className={LIGNE}>
+                <th scope="row" className="py-2 pr-2 font-medium text-gray-900">{d.label}</th>
+                <td className="px-2 py-2 text-right tabular-nums">{d.reponses}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{d.effectif}</td>
+                <td className="whitespace-nowrap py-2 pl-2 text-right font-semibold tabular-nums">{taux(d.reponses, d.effectif)}</td>
+              </tr>
+            ))}
+            {avancement.autres > 0 && (
+              <tr className={LIGNE}>
+                <th scope="row" className="py-2 pr-2 font-medium text-gray-900">Autres services</th>
+                <td className="px-2 py-2 text-right tabular-nums">{avancement.autres}</td>
+                <td className="px-2 py-2 text-right">—</td>
+                <td className="py-2 pl-2 text-right">—</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </>
   )
 }
