@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Building2, CalendarDays, ChevronRight, Hammer, Image as ImageIcon, Loader2, Plus, Search, Tag } from 'lucide-react'
+import { Building2, CalendarDays, ChevronRight, ClipboardList, Hammer, Image as ImageIcon, Loader2, Plus, Search, Tag } from 'lucide-react'
 import type { SurMesureACreer } from '@/lib/entreprise/propositions'
 import { jourLong } from '@/lib/studia-live/suivi-regles'
 import { Button } from '@/components/ui/button'
@@ -212,6 +212,12 @@ export function EntreprisesList({
             <Link href="/admin/entreprise/slides">
               <ImageIcon className="mr-2 h-4 w-4" />
               Slides de la page entreprise
+            </Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href="/admin/entreprise/diagnostics">
+              <ClipboardList className="mr-2 h-4 w-4" />
+              Diagnostics IA
             </Link>
           </Button>
           <Button onClick={() => setCreation(true)}>
