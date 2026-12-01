@@ -74,7 +74,7 @@ export function TableauRemunerationsFormateur({ lignes }: { lignes: LigneRemuner
                 {l.statut === 'paye' && (
                   <span className="mt-1 block text-xs text-gray-500">
                     <span className="block whitespace-nowrap">le {jourCourt(l.payeLe)}</span>
-                    {l.referencePaiement && <span className="block break-all">réf. {l.referencePaiement}</span>}
+                    {l.referencePaiement && <span className="block break-words">réf. {l.referencePaiement}</span>}
                   </span>
                 )}
               </td>

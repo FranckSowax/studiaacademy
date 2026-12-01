@@ -22,13 +22,17 @@ import {
   Radio,
   Wallet,
   Gift,
+  Presentation,
 } from 'lucide-react'
 import { InboxNavBadge } from '@/components/inbox/InboxNavBadge'
 import { OuvrirStudiaLiveButton } from '@/components/studia-live/OuvrirStudiaLiveButton'
 
-interface AdminSidebarProps extends React.HTMLAttributes<HTMLDivElement> {}
+interface AdminSidebarProps extends React.HTMLAttributes<HTMLDivElement> {
+  /** Messages de formateurs non lus, lus côté serveur par le layout ; pastille de l'entrée Formateurs. */
+  formateursNonLus?: number
+}
 
-export function AdminSidebar({ className }: AdminSidebarProps) {
+export function AdminSidebar({ className, formateursNonLus = 0 }: AdminSidebarProps) {
   const pathname = usePathname()
 
   const sidebarItems = [
@@ -66,6 +70,11 @@ export function AdminSidebar({ className }: AdminSidebarProps) {
       title: 'Collaborateurs',
       href: '/admin/collaborateurs',
       icon: UserCog,
+    },
+    {
+      title: 'Formateurs',
+      href: '/admin/formateurs',
+      icon: Presentation,
     },
     {
       title: 'Formations en ligne',
@@ -139,6 +148,14 @@ export function AdminSidebar({ className }: AdminSidebarProps) {
                   <item.icon className="mr-2 h-4 w-4" />
                   {item.title}
                   {item.href === '/messagerie' && <InboxNavBadge />}
+                  {item.href === '/admin/formateurs' && formateursNonLus > 0 && (
+                    <span
+                      className="ml-auto rounded-full bg-[#e97e42] px-1.5 text-[11px] font-semibold text-white"
+                      aria-label={`${formateursNonLus} messages de formateurs non lus`}
+                    >
+                      {formateursNonLus > 99 ? '99+' : formateursNonLus}
+                    </span>
+                  )}
                 </Link>
               </Button>
             ))}
