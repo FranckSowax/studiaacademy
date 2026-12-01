@@ -47,6 +47,12 @@ create index if not exists company_diagnostics_demandeur_idx
 create index if not exists company_diagnostics_statut_idx
   on public.company_diagnostics (statut, created_at desc);
 
+-- Une seule demande en cours par compte, même si deux envois arrivent en même temps.
+-- Les états listés sont ceux de STATUTS_EN_COURS (src/lib/diagnostic-ia/lecture.ts).
+create unique index if not exists company_diagnostics_une_en_cours_idx
+  on public.company_diagnostics (demandeur_id)
+  where statut in ('demande', 'generation', 'a_valider', 'publie');
+
 drop trigger if exists company_diagnostics_updated_at on public.company_diagnostics;
 create trigger company_diagnostics_updated_at
   before update on public.company_diagnostics
