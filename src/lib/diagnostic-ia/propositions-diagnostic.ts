@@ -89,7 +89,8 @@ function ateliersMetier(s: SyntheseStudia): PropositionDiagnostic[] {
     .map((d) => ({
       titre: `Atelier métier ${d.label} : vos tâches les plus lourdes`,
       score: SCORE_ATELIER_METIER,
-      justification: phrase([`${d.repondants} répondants en ${d.label}`, `${nombre(d.heures)} h par an décrites`]),
+      // WHY: pas d'heures ici — total moins heures des ateliers donnerait celles d'un petit service isolé.
+      justification: phrase([`${d.repondants} répondants en ${d.label}`]),
     }))
 }
 

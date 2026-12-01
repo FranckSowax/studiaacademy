@@ -115,10 +115,10 @@ describe('proposerFormations', () => {
     })
     const ateliers = proposerFormations(s).filter((p) => p.titre.startsWith('Atelier métier'))
     expect(ateliers).toEqual([
-      { titre: 'Atelier métier Service b : vos tâches les plus lourdes', score: 60, justification: '5 répondants en Service b ; 900 h par an décrites.' },
-      { titre: 'Atelier métier Service d : vos tâches les plus lourdes', score: 60, justification: '4 répondants en Service d ; 300 h par an décrites.' },
-      { titre: 'Atelier métier Service e : vos tâches les plus lourdes', score: 60, justification: '3 répondants en Service e ; 200 h par an décrites.' },
-      { titre: 'Atelier métier Service a : vos tâches les plus lourdes', score: 60, justification: '3 répondants en Service a ; 100 h par an décrites.' },
+      { titre: 'Atelier métier Service b : vos tâches les plus lourdes', score: 60, justification: '5 répondants en Service b.' },
+      { titre: 'Atelier métier Service d : vos tâches les plus lourdes', score: 60, justification: '4 répondants en Service d.' },
+      { titre: 'Atelier métier Service e : vos tâches les plus lourdes', score: 60, justification: '3 répondants en Service e.' },
+      { titre: 'Atelier métier Service a : vos tâches les plus lourdes', score: 60, justification: '3 répondants en Service a.' },
     ])
   })
 
