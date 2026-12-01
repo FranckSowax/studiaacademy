@@ -193,7 +193,7 @@ describe('proposerFormationsDiagnostic', () => {
     expect(await proposerFormationsDiagnostic(ID)).toEqual({ ok: true, ajoutees: 2, mises_a_jour: 1, retirees: 0 })
     expect(propositions().filter((p) => p.titre === TITRE_REUNIONS)).toHaveLength(1)
     expect(propositions()[0]).toMatchObject({
-      id: 'p-reunions', score: 99, justification: '3 personnes sur 3 citent « Des réunions plus courtes et mieux suivies ».', statut: 'proposee',
+      id: 'p-reunions', score: 99, justification: '100 % des répondants citent « Des réunions plus courtes et mieux suivies ».', statut: 'proposee',
     })
   })
 

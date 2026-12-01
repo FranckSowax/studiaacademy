@@ -57,13 +57,13 @@ describe('proposerFormations', () => {
   it('tableurs : intérêt « chiffres » à 25 % et une piste analyse ou collecte avec des heures', () => {
     expect(trouver(synthese({ interets: { chiffres: 8 }, pistes: { analyse: 300 } }), TITRES.chiffres)).toEqual({
       titre: TITRES.chiffres, score: 40,
-      justification: '8 personnes sur 20 citent « Intérêt chiffres » ; calculs et analyse : 300 h par an.',
+      justification: '40 % des répondants citent « Intérêt chiffres » ; calculs et analyse : 300 h par an.',
     })
     expect(trouver(synthese({ interets: { chiffres: 5 }, pistes: { collecte: 1840 } }), TITRES.chiffres)?.justification).toBe(
-      '5 personnes sur 20 citent « Intérêt chiffres » ; collecte et consolidation : 1 840 h par an.',
+      '25 % des répondants citent « Intérêt chiffres » ; collecte et consolidation : 1 840 h par an.',
     )
     expect(trouver(synthese({ interets: { chiffres: 5 }, pistes: { collecte: 100, analyse: 50 } }), TITRES.chiffres)?.justification).toBe(
-      '5 personnes sur 20 citent « Intérêt chiffres » ; calculs et analyse : 50 h par an ; collecte et consolidation : 100 h par an.',
+      '25 % des répondants citent « Intérêt chiffres » ; calculs et analyse : 50 h par an ; collecte et consolidation : 100 h par an.',
     )
   })
   it('tableurs : pas sous 25 %, ni sans heures sur ces pistes', () => {
@@ -75,7 +75,7 @@ describe('proposerFormations', () => {
   it('rédaction : intérêt « redaction » à 25 % et la piste rédaction avec des heures', () => {
     expect(trouver(synthese({ interets: { redaction: 12 }, pistes: { redaction: 1840 } }), TITRES.redaction)).toEqual({
       titre: TITRES.redaction, score: 60,
-      justification: '12 personnes sur 20 citent « Intérêt redaction » ; rédaction assistée : 1 840 h par an.',
+      justification: '60 % des répondants citent « Intérêt redaction » ; rédaction assistée : 1 840 h par an.',
     })
   })
   it('rédaction : pas sous 25 %, ni sans heures de rédaction', () => {
@@ -86,7 +86,7 @@ describe('proposerFormations', () => {
   it('alertes : intérêt « organisation » à 25 % et la piste alertes avec des heures', () => {
     expect(trouver(synthese({ interets: { organisation: 10 }, pistes: { alertes: 90 } }), TITRES.alertes)).toEqual({
       titre: TITRES.alertes, score: 50,
-      justification: '10 personnes sur 20 citent « Intérêt organisation » ; alertes et suivi : 90 h par an.',
+      justification: '50 % des répondants citent « Intérêt organisation » ; alertes et suivi : 90 h par an.',
     })
   })
   it('alertes : pas sous 25 %, ni sans heures d’alertes', () => {
@@ -96,14 +96,14 @@ describe('proposerFormations', () => {
 
   it('réunions : intérêt « reunions » à 25 %', () => {
     expect(trouver(synthese({ interets: { reunions: 5 } }), TITRES.reunions)).toEqual({
-      titre: TITRES.reunions, score: 26, justification: '5 personnes sur 20 citent « Intérêt reunions ».',
+      titre: TITRES.reunions, score: 26, justification: '25 % des répondants citent « Intérêt reunions ».',
     })
     expect(titres(synthese({ interets: { reunions: 4 } }))).not.toContain(TITRES.reunions)
   })
 
   it('zéro ressaisie : intérêt « automatiser » à 25 %', () => {
     expect(trouver(synthese({ interets: { automatiser: 15 } }), TITRES.ressaisie)).toEqual({
-      titre: TITRES.ressaisie, score: 75, justification: '15 personnes sur 20 citent « Intérêt automatiser ».',
+      titre: TITRES.ressaisie, score: 75, justification: '75 % des répondants citent « Intérêt automatiser ».',
     })
     expect(titres(synthese({ interets: { automatiser: 4 } }))).not.toContain(TITRES.ressaisie)
   })
@@ -122,32 +122,78 @@ describe('proposerFormations', () => {
     ])
   })
 
-  it('programme référents : intérêt « referent » cité par 2 personnes au moins', () => {
-    expect(trouver(synthese({ interets: { referent: 2 } }), TITRES.referents)).toEqual({
-      titre: TITRES.referents, score: 55, justification: '2 personnes sur 20 citent « Intérêt referent ».',
+  it('programme référents : intérêt « referent » cité par 3 personnes au moins', () => {
+    expect(trouver(synthese({ interets: { referent: 3 } }), TITRES.referents)).toEqual({
+      titre: TITRES.referents, score: 55, justification: '15 % des répondants citent « Intérêt referent ».',
     })
+    expect(titres(synthese({ interets: { referent: 2 } }))).not.toContain(TITRES.referents)
     expect(titres(synthese({ interets: { referent: 1 } }))).not.toContain(TITRES.referents)
   })
 
   it('clinique : « par où commencer » ou « peur de faire des erreurs » à 25 %', () => {
     expect(trouver(synthese({ freins: { 'Je ne sais pas par où commencer': 5 } }), TITRES.clinique)).toEqual({
-      titre: TITRES.clinique, score: 50, justification: '5 personnes sur 20 citent le frein « Je ne sais pas par où commencer ».',
+      titre: TITRES.clinique, score: 50, justification: '25 % des répondants citent le frein « Je ne sais pas par où commencer ».',
     })
     expect(trouver(synthese({ freins: { 'Je ne sais pas par où commencer': 6, 'Peur de faire des erreurs': 7 } }), TITRES.clinique)?.justification).toBe(
-      '6 personnes sur 20 citent le frein « Je ne sais pas par où commencer » ; 7 personnes sur 20 citent le frein « Peur de faire des erreurs ».',
+      '30 % des répondants citent le frein « Je ne sais pas par où commencer » ; 35 % des répondants citent le frein « Peur de faire des erreurs ».',
     )
     expect(titres(synthese({ freins: { 'Peur de faire des erreurs': 5 } }))).toContain(TITRES.clinique)
     expect(titres(synthese({ freins: { 'Je ne sais pas par où commencer': 4, 'Peur de faire des erreurs': 4, 'Manque de temps': 20 } }))).not.toContain(TITRES.clinique)
   })
 
+  it('un intérêt ou un frein ne déclenche rien sous 3 personnes, même à 25 % et plus', () => {
+    // 2 personnes sur 8 font 25 %, 2 sur 3 font 67 % : la part est atteinte, pas le nombre de personnes.
+    for (const repondants of [3, 8]) {
+      const s = synthese({
+        repondants,
+        interets: { chiffres: 2, redaction: 2, organisation: 2, reunions: 2, automatiser: 2, referent: 2 },
+        pistes: { analyse: 100, redaction: 100, alertes: 100 },
+        freins: { 'Je ne sais pas par où commencer': 2, 'Peur de faire des erreurs': 2 },
+      })
+      expect(titres(s)).toEqual([TITRES.initiation])
+    }
+    const s = synthese({ repondants: 8, interets: { reunions: 3 }, freins: { 'Peur de faire des erreurs': 3 } })
+    expect(trouver(s, TITRES.reunions)?.justification).toBe('38 % des répondants citent « Intérêt reunions ».')
+    expect(trouver(s, TITRES.clinique)?.justification).toBe('38 % des répondants citent le frein « Peur de faire des erreurs ».')
+  })
+
+  it('3 personnes ne suffisent pas sous 25 % des répondants', () => {
+    const s = synthese({ repondants: 20, interets: { reunions: 3, automatiser: 4 }, freins: { 'Peur de faire des erreurs': 4 } })
+    expect(titres(s)).toEqual([TITRES.initiation])
+  })
+
   it('borne les scores calculés entre 26 et 99', () => {
     expect(trouver(synthese({ interets: { reunions: 20 } }), TITRES.reunions)?.score).toBe(99)
     expect(trouver(synthese({ interets: { reunions: 5 } }), TITRES.reunions)?.score).toBe(26)
-    expect(trouver(synthese({ repondants: 3, interets: { reunions: 1 } }), TITRES.reunions)?.score).toBe(33)
+    expect(trouver(synthese({ repondants: 8, interets: { reunions: 3 } }), TITRES.reunions)?.score).toBe(38)
   })
 
-  it('accorde la phrase au singulier', () => {
-    expect(trouver(synthese({ repondants: 3, interets: { reunions: 1 } }), TITRES.reunions)?.justification).toBe('1 personne sur 3 cite « Intérêt reunions ».')
+  it('n’écrit jamais un nombre de personnes inférieur à 3', () => {
+    const INTERDIT = /\b1 personne\b|\b2 personnes\b|\bune personne\b|\bdeux personnes\b/i
+    const interets = ['chiffres', 'redaction', 'organisation', 'reunions', 'automatiser', 'referent']
+    const freins = ['Je ne sais pas par où commencer', 'Peur de faire des erreurs', 'Manque de temps']
+    let justifications = 0
+    for (let repondants = 3; repondants <= 12; repondants++) {
+      for (let n = 1; n <= repondants; n++) {
+        const s = synthese({
+          repondants,
+          interets: Object.fromEntries(interets.map((id) => [id, n])),
+          freins: Object.fromEntries(freins.map((id) => [id, n])),
+          pistes: { analyse: 100, collecte: 100, redaction: 100, alertes: 100 },
+          departements: [
+            { id: 'a', label: 'Maintenance', repondants: n, effectif: 15, heures: 2000 },
+            { id: 'b', label: 'Finance', repondants: repondants - n, effectif: 6, heures: 300 },
+          ],
+        })
+        for (const p of proposerFormations(s)) {
+          justifications++
+          expect(p.justification).not.toMatch(INTERDIT)
+          // Aucun compte de 1 ou 2, quelle que soit la tournure.
+          expect(p.justification).not.toMatch(/(^|[^\d ])\s?[12] (personnes?|répondants?)\b/i)
+        }
+      }
+    }
+    expect(justifications).toBeGreaterThan(200)
   })
 
   it('sort par score décroissant, l’initiation en premier', () => {
