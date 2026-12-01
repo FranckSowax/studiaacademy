@@ -28,15 +28,32 @@ const TITRE_ATELIER = 'Atelier métier Maintenance : vos tâches les plus lourde
 const TITRE_REFERENTS = 'Programme référents : former vos relais internes'
 
 type Ligne = Record<string, unknown>
-interface Operation { table: string; type: 'select' | 'insert' | 'update' | 'delete'; valeurs?: unknown; filtres: Record<string, unknown> }
+interface Operation {
+  table: string
+  type: 'select' | 'insert' | 'update' | 'delete'
+  valeurs?: unknown
+  filtres: Record<string, unknown>
+  /** Filtres « strictement supérieur à », tenus à part des égalités. */
+  superieurs: Record<string, unknown>
+}
 
 const etat = { admin: true }
 const base = {
   tables: {} as Record<string, Ligne[]>,
   operations: [] as Operation[],
-  /** Sur commande : erreur rendue par une opération d'un type donné sur une table. */
+  /** Sur commande : erreur rendue par une opération d'un type donné sur une table (`table:type`). */
   erreurs: {} as Record<string, { code: string }>,
+  /** Sur commande : ce qu'un autre clic écrit juste avant la prochaine opération `table:type` (une seule fois). */
+  avant: {} as Record<string, () => void>,
   prochainId: 1,
+}
+
+/**
+ * Index uniques de la vraie base, rejoués ici : une insertion qui les viole est refusée en
+ * bloc avec le code 23505, comme le fait Postgres.
+ */
+const CLES_UNIQUES: Record<string, (l: Ligne) => string> = {
+  company_proposals: (l) => `${l.company_id}|${String(l.titre).trim().toLowerCase()}`,
 }
 const revalidations = vi.fn()
 
@@ -54,18 +71,34 @@ vi.mock('@/lib/whatsapp', () => ({ sendWhatsApp: async () => true }))
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({
     from(table: string) {
-      const op: Operation = { table, type: 'select', filtres: {} }
+      const op: Operation = { table, type: 'select', filtres: {}, superieurs: {} }
       base.operations.push(op)
       let plage: [number, number] | null = null
       const visees = () =>
-        (base.tables[table] ?? []).filter((l) =>
-          Object.entries(op.filtres).every(([c, v]) => (Array.isArray(v) ? v.includes(l[c]) : l[c] === v)),
+        (base.tables[table] ?? []).filter(
+          (l) =>
+            Object.entries(op.filtres).every(([c, v]) => (Array.isArray(v) ? v.includes(l[c]) : l[c] === v)) &&
+            Object.entries(op.superieurs).every(([c, v]) => String(l[c]) > String(v)),
         )
       const executer = (): { data: Ligne[] | null; error: { code: string } | null } => {
-        const erreur = base.erreurs[`${table}:${op.type}`]
+        const cle = `${table}:${op.type}`
+        const concurrent = base.avant[cle]
+        if (concurrent) {
+          delete base.avant[cle]
+          concurrent()
+        }
+        const erreur = base.erreurs[cle]
         if (erreur) return { data: null, error: erreur }
         if (op.type === 'insert') {
           const nouvelles = (op.valeurs as Ligne[]).map((v) => ({ id: `nouvelle-${base.prochainId++}`, statut: 'proposee', ...v }))
+          const unique = CLES_UNIQUES[table]
+          if (unique) {
+            const prises = new Set((base.tables[table] ?? []).map(unique))
+            for (const n of nouvelles) {
+              if (prises.has(unique(n))) return { data: null, error: { code: '23505' } }
+              prises.add(unique(n))
+            }
+          }
           base.tables[table] = [...(base.tables[table] ?? []), ...nouvelles]
           return { data: nouvelles, error: null }
         }
@@ -80,6 +113,7 @@ vi.mock('@/lib/supabase/admin', () => ({
         limit: () => requete,
         eq: (c: string, v: unknown) => ((op.filtres[c] = v), requete),
         in: (c: string, v: unknown[]) => ((op.filtres[c] = v), requete),
+        gt: (c: string, v: unknown) => ((op.superieurs[c] = v), requete),
         insert: (v: unknown) => ((op.type = 'insert'), (op.valeurs = Array.isArray(v) ? v : [v]), requete),
         update: (v: unknown) => ((op.type = 'update'), (op.valeurs = v), requete),
         delete: () => ((op.type = 'delete'), requete),
@@ -116,13 +150,25 @@ const proposition = (id: string, titre: string, valeurs: Ligne = {}): Ligne => (
 const propositions = () => base.tables.company_proposals
 const ecritures = () => base.operations.filter((o) => o.type !== 'select')
 
+const CREE_LE = '2026-11-10T09:00:00.000Z'
+const PLUS_TOT = '2026-10-01T09:00:00.000Z'
+const PLUS_TARD = '2026-11-20T09:00:00.000Z'
+const autreDiagnostic = (valeurs: Ligne = {}): Ligne => ({
+  id: AUTRE_DIAGNOSTIC, company_id: ENTREPRISE, statut: 'publie', fiche: FICHE, config: CATALOGUE, created_at: PLUS_TARD, ...valeurs,
+})
+const PLUS_RECENT = { ok: false, error: 'Un diagnostic plus récent existe pour cette entreprise : proposez les formations depuis celui-ci.' }
+const EN_PARTIE = { ok: false, error: 'Les propositions n’ont été enregistrées qu’en partie. Relancez l’action.' }
+/** Ce que le code a journalisé, à plat. */
+const journal = () => vi.mocked(console.error).mock.calls.map((appel) => appel.join(' ')).join('\n')
+
 beforeEach(() => {
   etat.admin = true
   base.operations = []
   base.erreurs = {}
+  base.avant = {}
   base.prochainId = 1
   base.tables = {
-    company_diagnostics: [{ id: ID, company_id: ENTREPRISE, statut: 'publie', fiche: FICHE, config: CATALOGUE }],
+    company_diagnostics: [{ id: ID, company_id: ENTREPRISE, statut: 'publie', fiche: FICHE, config: CATALOGUE, created_at: CREE_LE }],
     company_diagnostic_responses: [reponse(1), reponse(2), reponse(3)],
     company_proposals: [],
   }
@@ -247,6 +293,113 @@ describe('proposerFormationsDiagnostic', () => {
     expect(await proposerFormationsDiagnostic(ID)).toEqual({ ok: false, error: 'Lecture ou enregistrement impossible. Réessayez dans un instant.' })
     base.erreurs = { 'company_proposals:insert': { code: 'XX000' } }
     expect(await proposerFormationsDiagnostic(ID)).toEqual({ ok: false, error: 'Lecture ou enregistrement impossible. Réessayez dans un instant.' })
+  })
+
+  it('refuse quand un diagnostic plus récent, publié ou clos, existe pour la même entreprise', async () => {
+    for (const statut of ['publie', 'clos']) {
+      base.tables.company_diagnostics = [base.tables.company_diagnostics[0], autreDiagnostic({ statut })]
+      expect(await proposerFormationsDiagnostic(ID)).toEqual(PLUS_RECENT)
+    }
+    expect(ecritures()).toEqual([])
+    expect(propositions()).toEqual([])
+    // Depuis le plus récent des deux, l'action passe.
+    base.tables.company_diagnostic_responses = [1, 2, 3].map((n) => reponse(n, { diagnostic_id: AUTRE_DIAGNOSTIC }))
+    expect((await proposerFormationsDiagnostic(AUTRE_DIAGNOSTIC)).ok).toBe(true)
+  })
+
+  it('ne se laisse pas bloquer par un diagnostic plus ancien, non publié, de même date ou d’une autre entreprise', async () => {
+    const sansEffet = [
+      autreDiagnostic({ created_at: PLUS_TOT }),
+      autreDiagnostic({ created_at: CREE_LE }),
+      autreDiagnostic({ company_id: AUTRE_ENTREPRISE }),
+      ...['demande', 'generation', 'a_valider', 'refuse'].map((statut) => autreDiagnostic({ statut })),
+    ]
+    for (const autre of sansEffet) {
+      base.tables.company_diagnostics = [base.tables.company_diagnostics[0], autre]
+      base.tables.company_proposals = []
+      expect(await proposerFormationsDiagnostic(ID)).toEqual({ ok: true, ajoutees: 3, mises_a_jour: 0, retirees: 0 })
+    }
+  })
+
+  it('n’écrit rien si la recherche d’un diagnostic plus récent échoue', async () => {
+    // La première lecture (la demande elle-même) passe ; la seconde, celle des diagnostics plus récents, échoue.
+    base.avant['company_diagnostics:select'] = () => {
+      base.avant['company_diagnostics:select'] = () => {
+        base.erreurs['company_diagnostics:select'] = { code: 'XX000' }
+      }
+    }
+    expect(await proposerFormationsDiagnostic(ID)).toEqual({ ok: false, error: 'Vérification impossible pour le moment. Réessayez.' })
+    expect(ecritures()).toEqual([])
+  })
+
+  it('refuse un calcul sur des réponses tronquées', async () => {
+    base.tables.company_diagnostic_responses = Array.from({ length: 5001 }, (_, n) => reponse(1, { id: `r-${n}` }))
+    expect(await proposerFormationsDiagnostic(ID)).toEqual({ ok: false, error: 'Trop de réponses pour un calcul fiable : contactez l’équipe technique.' })
+    expect(ecritures()).toEqual([])
+  })
+
+  it('double clic : une proposition insérée entre-temps par l’autre clic est tenue pour déjà présente', async () => {
+    // L'autre clic insère tout juste avant : l'index unique refuse le lot (23505), sans que ce soit un échec.
+    base.avant['company_proposals:insert'] = () => {
+      base.tables.company_proposals.push(
+        proposition('c-1', TITRE_INITIATION), proposition('c-2', TITRE_REUNIONS), proposition('c-3', TITRE_ATELIER),
+      )
+    }
+    expect(await proposerFormationsDiagnostic(ID)).toEqual({ ok: true, ajoutees: 0, mises_a_jour: 0, retirees: 0 })
+    expect(propositions().map((p) => p.id)).toEqual(['c-1', 'c-2', 'c-3'])
+  })
+
+  it('double clic : seules les propositions qui manquent encore sont insérées, sans doublon', async () => {
+    base.avant['company_proposals:insert'] = () => {
+      base.tables.company_proposals.push(proposition('c-2', TITRE_REUNIONS))
+    }
+    expect(await proposerFormationsDiagnostic(ID)).toEqual({ ok: true, ajoutees: 2, mises_a_jour: 0, retirees: 0 })
+    expect(propositions().map((p) => p.titre).sort()).toEqual([TITRE_INITIATION, TITRE_REUNIONS, TITRE_ATELIER].sort())
+    expect(journal()).toBe('')
+  })
+
+  it('reste un échec quand l’insertion une à une bute sur autre chose qu’un doublon', async () => {
+    base.avant['company_proposals:insert'] = () => {
+      base.tables.company_proposals.push(proposition('c-2', TITRE_REUNIONS))
+      // Le lot est refusé pour doublon ; la reprise ligne à ligne tombe ensuite sur une panne.
+      base.avant['company_proposals:insert'] = () => {
+        base.erreurs['company_proposals:insert'] = { code: 'XX000' }
+      }
+    }
+    expect(await proposerFormationsDiagnostic(ID)).toEqual({ ok: false, error: 'Lecture ou enregistrement impossible. Réessayez dans un instant.' })
+  })
+
+  it('signale une mise à jour en échec au lieu de l’avaler, et la journalise sans donnée', async () => {
+    base.tables.company_proposals = [proposition('p-reunions', TITRE_REUNIONS)]
+    base.erreurs['company_proposals:update'] = { code: 'XX000' }
+    expect(await proposerFormationsDiagnostic(ID)).toEqual(EN_PARTIE)
+    // Le reste a bien été écrit : c'est un enregistrement partiel, à relancer.
+    expect(propositions().map((p) => p.titre)).toEqual([TITRE_REUNIONS, TITRE_INITIATION, TITRE_ATELIER])
+    expect(propositions()[0]).toMatchObject({ justification: 'Ancienne justification.', score: 10 })
+    expect(journal()).toContain('XX000')
+    expect(journal()).not.toMatch(/réunions|répondants|Brasserie/i)
+    expect(revalidations.mock.calls.map((c) => c[0])).toContain(`/admin/entreprise/${ENTREPRISE}`)
+  })
+
+  it('signale un retrait en échec au lieu de l’avaler, et le journalise sans donnée', async () => {
+    base.tables.company_proposals = [proposition('p-perimee', TITRE_REFERENTS)]
+    base.erreurs['company_proposals:delete'] = { code: 'XX000' }
+    expect(await proposerFormationsDiagnostic(ID)).toEqual(EN_PARTIE)
+    expect(propositions().map((p) => p.id)).toContain('p-perimee')
+    expect(propositions()).toHaveLength(4)
+    expect(journal()).toContain('XX000')
+    expect(journal()).not.toMatch(/référents|répondants|Brasserie/i)
+  })
+
+  it('ne tient pas pour un échec une proposition décidée entre la lecture et l’écriture', async () => {
+    base.tables.company_proposals = [proposition('p-reunions', TITRE_REUNIONS), proposition('p-perimee', TITRE_REFERENTS)]
+    base.avant['company_proposals:update'] = () => {
+      for (const p of propositions()) p.statut = 'retenue'
+    }
+    expect(await proposerFormationsDiagnostic(ID)).toEqual({ ok: true, ajoutees: 2, mises_a_jour: 0, retirees: 0 })
+    expect(propositions().slice(0, 2)).toMatchObject([
+      { id: 'p-reunions', statut: 'retenue', justification: 'Ancienne justification.' }, { id: 'p-perimee', statut: 'retenue' },
+    ])
   })
 
   it('rafraîchit la fiche du diagnostic et le dossier de l’entreprise', async () => {

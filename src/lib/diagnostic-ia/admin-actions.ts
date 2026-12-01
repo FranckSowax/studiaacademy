@@ -264,10 +264,38 @@ function echecPropositions(code: string | undefined): Echec {
   return { ok: false, error: code === CONTRAINTE_VIOLEE ? MIGRATION_DIAGNOSTIC : messagePropositions(code) }
 }
 
+const ENREGISTREMENT_PARTIEL: Echec = { ok: false, error: 'Les propositions n’ont été enregistrées qu’en partie. Relancez l’action.' }
+
+/**
+ * Insère les propositions nouvelles ; rend le nombre de lignes réellement ajoutées.
+ * WHY: deux clics simultanés lisent le même dossier et veulent insérer les mêmes titres. L'index
+ * unique refuse alors tout le lot du second (23505). Ce n'est pas une panne : les propositions
+ * sont reprises une à une, celles que l'autre clic a déjà écrites étant tenues pour présentes.
+ */
+async function insererPropositions(admin: Admin, companyId: string, nouvelles: PropositionDiagnostic[], userId: string): Promise<number | Echec> {
+  if (nouvelles.length === 0) return 0
+  const ligne = (p: PropositionDiagnostic) => ({
+    company_id: companyId, type: 'sur_mesure', catalogue_ref: null, titre: p.titre.slice(0, 200),
+    justification: p.justification, score: p.score, origine: 'diagnostic', cree_par: userId,
+  })
+  const lot = await admin.from(PROPOSITIONS).insert(nouvelles.map(ligne))
+  if (!lot.error) return nouvelles.length
+  if (lot.error.code !== UNICITE_VIOLEE) return echecPropositions(lot.error.code)
+  let ajoutees = 0
+  for (const p of nouvelles) {
+    const { error } = await admin.from(PROPOSITIONS).insert(ligne(p))
+    if (!error) ajoutees++
+    else if (error.code !== UNICITE_VIOLEE) return echecPropositions(error.code)
+  }
+  return ajoutees
+}
+
 /**
  * Verse les propositions calculées dans le dossier de l'entreprise sans écraser une décision.
  * WHY: chaque écriture répète en base les conditions « origine diagnostic, encore proposée » —
  * une proposition retenue ou écartée entre la lecture et l'écriture n'est donc pas touchée.
+ * WHY: une mise à jour ou un retrait refusé par la base n'est pas passé sous silence — l'admin
+ * croirait le dossier à jour. Les autres écritures vont au bout, puis l'action se dit partielle.
  */
 async function ecrirePropositions(
   admin: Admin,
@@ -279,17 +307,10 @@ async function ecrirePropositions(
   if (lues.error) return echecPropositions(lues.error.code)
   const parCle = new Map(((lues.data ?? []) as Existante[]).map((p) => [cleProposition(p), p]))
 
-  const nouvelles = calculees.filter((p) => !parCle.has(cleDiagnostic(p)))
-  if (nouvelles.length > 0) {
-    const { error } = await admin.from(PROPOSITIONS).insert(
-      nouvelles.map((p) => ({
-        company_id: companyId, type: 'sur_mesure', catalogue_ref: null, titre: p.titre.slice(0, 200),
-        justification: p.justification, score: p.score, origine: 'diagnostic', cree_par: userId,
-      })),
-    )
-    if (error) return echecPropositions(error.code)
-  }
+  const ajoutees = await insererPropositions(admin, companyId, calculees.filter((p) => !parCle.has(cleDiagnostic(p))), userId)
+  if (typeof ajoutees !== 'number') return ajoutees
 
+  let partiel = false
   let misesAJour = 0
   for (const p of calculees) {
     const existante = parCle.get(cleDiagnostic(p))
@@ -302,7 +323,10 @@ async function ecrirePropositions(
       .eq('statut', 'proposee')
       .eq('id', existante.id)
       .select('id')
-    if (!error && (data ?? []).length > 0) misesAJour++
+    if (error) {
+      console.error(`[diagnostic-ia] proposition non mise à jour (${error.code})`)
+      partiel = true
+    } else if ((data ?? []).length > 0) misesAJour++
   }
 
   // Les suggestions du diagnostic que ce calcul ne reprend plus disparaissent ; rien d'autre.
@@ -318,10 +342,34 @@ async function ecrirePropositions(
       .eq('statut', 'proposee')
       .in('id', perimees)
       .select('id')
-    if (error) console.error(`[diagnostic-ia] anciennes propositions non retirées (${error.code})`)
-    else retirees = (data ?? []).length
+    if (error) {
+      console.error(`[diagnostic-ia] anciennes propositions non retirées (${error.code})`)
+      partiel = true
+    } else retirees = (data ?? []).length
   }
-  return { ok: true, ajoutees: nouvelles.length, mises_a_jour: misesAJour, retirees }
+  if (partiel) return ENREGISTREMENT_PARTIEL
+  return { ok: true, ajoutees, mises_a_jour: misesAJour, retirees }
+}
+
+/**
+ * Existe-t-il, pour la même entreprise, un diagnostic publié ou clos créé après celui-ci ?
+ * Null si la base n'a pas pu répondre.
+ * WHY: les propositions d'origine « diagnostic » d'un dossier sont réécrites à chaque calcul.
+ * Lancé depuis un ancien diagnostic, le calcul remplacerait celles du plus récent.
+ */
+async function existePlusRecent(admin: Admin, companyId: string, creeLe: string): Promise<boolean | null> {
+  const { data, error } = await admin
+    .from('company_diagnostics')
+    .select('id')
+    .eq('company_id', companyId)
+    .in('statut', ['publie', 'clos'])
+    .gt('created_at', creeLe)
+    .limit(1)
+  if (error) {
+    console.error(`[diagnostic-ia] recherche d'un diagnostic plus récent impossible (${error.code})`)
+    return null
+  }
+  return (data ?? []).length > 0
 }
 
 /**
@@ -337,22 +385,29 @@ export async function proposerFormationsDiagnostic(id: string): Promise<BilanPro
   const { userId } = await requireAdmin()
   if (!estUuid(id)) return INTROUVABLE
   const admin = createAdminClient()
-  const { data } = await admin.from('company_diagnostics').select('id, company_id, statut, fiche, config').eq('id', id).maybeSingle()
-  const demande = data as { company_id: string; statut: string; fiche: unknown; config: unknown } | null
+  const { data } = await admin.from('company_diagnostics').select('id, company_id, statut, fiche, config, created_at').eq('id', id).maybeSingle()
+  const demande = data as { company_id: string; statut: string; fiche: unknown; config: unknown; created_at: string } | null
   if (!demande) return INTROUVABLE
   if (!['publie', 'clos'].includes(demande.statut)) {
     return { ok: false, error: 'Publiez le questionnaire avant de proposer des formations.' }
   }
   const catalogue = lireCatalogue(demande.config)
   if (!catalogue || !ficheLisible(demande.fiche)) return { ok: false, error: 'Le catalogue de cette demande est illisible.' }
+  const plusRecent = await existePlusRecent(admin, demande.company_id, demande.created_at)
+  if (plusRecent === null) return { ok: false, error: 'Vérification impossible pour le moment. Réessayez.' }
+  if (plusRecent) {
+    return { ok: false, error: 'Un diagnostic plus récent existe pour cette entreprise : proposez les formations depuis celui-ci.' }
+  }
 
   const lu = await lireReponses(admin, id)
   if (lu.erreur) return { ok: false, error: 'Les réponses sont illisibles pour le moment.' }
+  // WHY: au-delà du plafond de lecture, la synthèse ignorerait une partie des réponses sans le dire.
+  if (lu.tronque) return { ok: false, error: 'Trop de réponses pour un calcul fiable : contactez l’équipe technique.' }
   const synthese = synthesePourStudia(lu.reponses, demande.fiche, catalogue)
   if (synthese.repondants < SEUIL_REPONDANTS) return { ok: false, error: 'Il faut au moins 3 réponses cohérentes.' }
 
   const bilan = await ecrirePropositions(admin, demande.company_id, proposerFormations(synthese), userId)
-  if (!bilan.ok) return bilan
+  // Même partiel, l'enregistrement a pu changer le dossier : les pages sont relues dans tous les cas.
   revalidatePath(`${LISTE}/${id}`)
   revalidatePath(`/admin/entreprise/${demande.company_id}`)
   return bilan
