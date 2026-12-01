@@ -68,6 +68,13 @@ describe('paiement', () => {
     expect(validerDatePaiement({ date: '2026-13-01', reference: '' }, '2026-12-01').ok).toBe(false)
     expect(validerDatePaiement({ date: '', reference: 'x'.repeat(101) }, '2026-12-01').ok).toBe(false)
   })
+  it('refuse une date dans le futur ; aujourd’hui est accepté', () => {
+    expect(validerDatePaiement({ date: '2026-12-02', reference: '' }, '2026-12-01')).toEqual({
+      ok: false,
+      error: 'La date de paiement ne peut pas être dans le futur.',
+    })
+    expect(validerDatePaiement({ date: '2026-12-01', reference: '' }, '2026-12-01').ok).toBe(true)
+  })
 })
 
 describe('transitions', () => {

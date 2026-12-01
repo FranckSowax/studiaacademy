@@ -200,6 +200,26 @@ describe('statuts', () => {
     expect((await marquerPaye(L_A_PAYER, { date: '2026-02-30', reference: '' })).ok).toBe(false)
     expect(statut(L_A_PAYER)?.statut).toBe('a_payer')
   })
+  it('refuse une date de paiement dans le futur sans rien écrire', async () => {
+    expect(await marquerPaye(L_A_PAYER, { date: '2999-01-01', reference: '' })).toEqual({
+      ok: false,
+      error: 'La date de paiement ne peut pas être dans le futur.',
+    })
+    expect(statut(L_A_PAYER)?.statut).toBe('a_payer')
+  })
+  it('une ligne modifiée entre la lecture et l’écriture n’est pas écrasée', async () => {
+    // Un autre admin paie la ligne juste après notre lecture.
+    etat.base.avantRequete = ({ table, operation }) => {
+      if (table === 'formateur_remunerations' && operation === 'update') Object.assign(statut(L_A_PAYER) ?? {}, { statut: 'paye', reference_paiement: 'VIR-AUTRE' })
+      return undefined
+    }
+    expect(await marquerPaye(L_A_PAYER, { date: '', reference: 'VIR-MOI' })).toEqual({
+      ok: false,
+      error: 'Cette ligne a changé entre-temps. Rechargez la page.',
+    })
+    expect(statut(L_A_PAYER)).toMatchObject({ statut: 'paye', reference_paiement: 'VIR-AUTRE' })
+    expect(notifications()).toHaveLength(0)
+  })
   it('un échec de notification n’empêche pas le paiement', async () => {
     etat.base.erreurs.notifications = { code: 'XX000' }
     expect(await marquerPaye(L_A_PAYER, { date: '2026-11-30', reference: '' })).toEqual({ ok: true })

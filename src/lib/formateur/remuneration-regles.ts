@@ -99,6 +99,8 @@ export function validerLigneLibre(saisie: {
 
 /**
  * Date et référence d'un paiement. Sans date, celle du jour (Libreville).
+ * Une date postérieure à `aujourdhui` (jour de Libreville) est refusée : on
+ * note un paiement effectué, pas un paiement prévu.
  *
  * @example
  * validerDatePaiement({ date: '', reference: '' }, '2026-12-01') // { ok: true, date: '2026-12-01', reference: null }
@@ -110,6 +112,8 @@ export function validerDatePaiement(
   const brute = typeof saisie.date === 'string' ? saisie.date.trim() : ''
   const date = brute || aujourdhui
   if (!estDateIso(date)) return { ok: false, error: 'Indiquez une date de paiement valide.' }
+  // Dates ISO AAAA-MM-JJ : l'ordre alphabétique est l'ordre chronologique.
+  if (date > aujourdhui) return { ok: false, error: 'La date de paiement ne peut pas être dans le futur.' }
   const reference = typeof saisie.reference === 'string' ? saisie.reference.trim() : ''
   if (reference.length > REFERENCE_MAX) return { ok: false, error: `La référence dépasse ${REFERENCE_MAX} caractères.` }
   return { ok: true, date, reference: reference || null }
