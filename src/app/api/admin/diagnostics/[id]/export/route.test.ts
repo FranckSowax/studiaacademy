@@ -40,7 +40,10 @@ vi.mock('@/lib/auth/require-admin', () => ({
 }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => (clientsService(), {}) }))
 vi.mock('@/lib/diagnostic-ia/lecture', () => ({ lireDiagnostic: (...a: unknown[]) => lireDiagnostic(...(a as [])) }))
-vi.mock('@/lib/diagnostic-ia/reponses-lecture', () => ({ lireReponses: (...a: unknown[]) => lireReponses(...(a as [])) }))
+vi.mock('@/lib/diagnostic-ia/reponses-lecture', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/diagnostic-ia/reponses-lecture')>()),
+  lireReponses: (...a: unknown[]) => lireReponses(...(a as [])),
+}))
 
 import { GET } from './route'
 

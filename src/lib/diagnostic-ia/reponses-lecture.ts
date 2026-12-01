@@ -1,4 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
+import type { Fiche } from './fiche'
 import type { ContenuReponse } from './reponse'
 
 /**
@@ -23,6 +24,20 @@ export interface LigneReponse {
   incoherente: boolean
   envois: number
   recue_le: string
+}
+
+/**
+ * Nom du département d'une réponse : celui de la fiche, sinon « Autre : » suivi des mots saisis
+ * par l'employé. WHY: texte libre — réservé à l'équipe Studia, jamais à la vue de la direction.
+ *
+ * @example
+ * libelleDepartement(reponse, diagnostic.fiche) // 'Maintenance' ou 'Autre : Sécurité du site'
+ */
+export function libelleDepartement(r: LigneReponse, fiche: Pick<Fiche, 'departements'>): string {
+  const connu = fiche.departements.find((d) => d.id === r.departement_id)
+  if (connu) return connu.label
+  const libre = r.contenu.deptLibre || r.departement_libre
+  return libre ? `Autre : ${libre}` : 'Autre'
 }
 
 const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)

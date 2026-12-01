@@ -2,7 +2,7 @@ import { BOM, celluleCsv } from '@/lib/studia-live/export-csv'
 import type { Catalogue } from './catalogue'
 import type { Fiche } from './fiche'
 import { DESTINATAIRES, DIFFICULTES, DUREES, FORMES, FREQUENCES, INTERETS, NIVEAUX_IA, SOUHAITS, SOURCES } from './referentiels'
-import type { LigneReponse } from './reponses-lecture'
+import { libelleDepartement, type LigneReponse } from './reponses-lecture'
 
 /**
  * Exports des réponses d'un diagnostic, pour l'équipe Studia uniquement : ils contiennent les
@@ -31,13 +31,6 @@ const ouiNon = (v: boolean) => (v ? 'oui' : 'non')
 const horodatage = (iso: string) => iso.slice(0, 16).replace('T', ' ')
 const ligne = (cellules: unknown[]) => cellules.map(celluleCsv).join(SEPARATEUR)
 
-function departement(r: LigneReponse, fiche: Fiche): string {
-  const connu = fiche.departements.find((d) => d.id === r.departement_id)
-  if (connu) return connu.label
-  const libre = r.contenu.deptLibre || r.departement_libre
-  return libre ? `Autre : ${libre}` : 'Autre'
-}
-
 /**
  * Fichier CSV pour Excel français (BOM, « ; », CRLF) : une ligne par tâche, la réponse répétée
  * sur chacune. WHY: chaque cellule passe par `celluleCsv`, qui neutralise un texte libre
@@ -54,7 +47,7 @@ export function exporterCsv(reponses: LigneReponse[], fiche: Fiche, catalogue: C
     for (const t of c.tasks) {
       lignes.push(
         ligne([
-          horodatage(r.recue_le), departement(r, fiche), c.fonction, libelle(NIVEAUX_IA, c.level), t.label, ouiNon(t.custom === true),
+          horodatage(r.recue_le), libelleDepartement(r, fiche), c.fonction, libelle(NIVEAUX_IA, c.level), t.label, ouiNon(t.custom === true),
           libelle(FREQUENCES, t.freq), libelle(DUREES, t.dur), t.hours, t.potential,
           libelles(SOURCES, t.source), libelles(DIFFICULTES, t.pain), libelle(FORMES, t.format), libelles(DESTINATAIRES, t.audience),
           libelles(SOUHAITS, t.wish), t.ideal, libelles(interets, c.interests), c.formatPref.join(JOINTURE), c.brakes.join(JOINTURE),

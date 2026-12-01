@@ -1,12 +1,18 @@
 import { Clock, XCircle } from 'lucide-react'
 import type { Avancement } from '@/lib/diagnostic-ia/collecte'
 import type { Diagnostic } from '@/lib/diagnostic-ia/lecture'
+import type { SyntheseDirection as Synthese } from '@/lib/diagnostic-ia/synthese'
 import { PartageQuestionnaire } from './PartageQuestionnaire'
+import { SyntheseDirection } from './SyntheseDirection'
 
 interface Props {
   diagnostic: Diagnostic
-  /** Lien public et nombre de réponses, pour un questionnaire publié ou clos. */
-  partage?: { lien: string; avancement: Avancement }
+  /**
+   * Lien public, nombre de réponses et synthèse, pour un questionnaire publié ou clos.
+   * WHY: `synthese` est l'objet agrégé calculé sur le serveur — jamais les réponses elles-mêmes.
+   * `syntheseIndisponible` : la lecture a échoué ; à ne pas confondre avec « pas assez de réponses ».
+   */
+  partage?: { lien: string; avancement: Avancement; synthese: Synthese | null; syntheseIndisponible: boolean }
 }
 
 /**
@@ -15,7 +21,7 @@ interface Props {
  *
  * @example
  * <SuiviDemande diagnostic={diagnostic} />
- * <SuiviDemande diagnostic={diagnostic} partage={{ lien: lienQuestionnaire(code), avancement }} />
+ * <SuiviDemande diagnostic={diagnostic} partage={{ lien: lienQuestionnaire(code), avancement, synthese, syntheseIndisponible: false }} />
  */
 export function SuiviDemande({ diagnostic, partage }: Props) {
   if (partage && (diagnostic.statut === 'publie' || diagnostic.statut === 'clos')) {
@@ -26,6 +32,13 @@ export function SuiviDemande({ diagnostic, partage }: Props) {
           {clos ? 'Votre questionnaire est clos' : 'Votre questionnaire est en ligne'}
         </h2>
         <PartageQuestionnaire lien={partage.lien} entreprise={diagnostic.fiche.nom} avancement={partage.avancement} clos={clos} />
+        {partage.syntheseIndisponible ? (
+          <p role="status" className="rounded-2xl border border-[#f0ebe3] bg-white p-4 text-sm text-gray-700 sm:p-5">
+            La synthèse est momentanément indisponible. Rechargez la page dans un instant.
+          </p>
+        ) : (
+          <SyntheseDirection synthese={partage.synthese} />
+        )}
       </section>
     )
   }

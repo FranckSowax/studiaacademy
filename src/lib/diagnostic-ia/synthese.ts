@@ -6,7 +6,7 @@ import {
   type DifficulteId, type PisteId, type SouhaitId, type SourceId,
 } from './referentiels'
 import type { TacheValidee } from './reponse'
-import type { LigneReponse } from './reponses-lecture'
+import { libelleDepartement, type LigneReponse } from './reponses-lecture'
 
 /**
  * Synthèse des réponses d'un diagnostic. Module pur, deux vues :
@@ -22,8 +22,8 @@ export const SEUIL_REPONDANTS = 3
 export const ID_AUTRES_SERVICES = 'autres'
 const LIBELLE_AUTRES_SERVICES = 'Autres services'
 const LIBELLE_AUTRES_TACHES = 'Autres tâches'
-// WHY: écrits ici et non importés de reponse.ts ou fiche.ts, qui chargent Zod : ce module reste
-// sans dépendance à l'exécution. Mêmes valeurs que TACHE_LIBRE et DEPARTEMENT_AUTRE.
+// WHY: écrits ici et non importés de reponse.ts ou fiche.ts, qui chargent Zod : ce module ne
+// charge ni Zod ni la base. Mêmes valeurs que TACHE_LIBRE et DEPARTEMENT_AUTRE.
 const ID_TACHE_LIBRE = 'custom'
 const ID_DEPARTEMENT_AUTRE = 'autre'
 const SEUIL_FORT_POTENTIEL = 70
@@ -209,15 +209,10 @@ function pistes(taches: TacheValidee[]): SyntheseStudia['pistes'] {
 }
 
 function casCandidats(retenues: LigneReponse[], fiche: Fiche): SyntheseStudia['casCandidats'] {
-  const libelles = new Map(fiche.departements.map((d) => [d.id, d.label]))
-  const departement = (r: LigneReponse) => {
-    const libre = r.contenu.deptLibre || r.departement_libre
-    return libelles.get(r.departement_id) ?? (libre ? `Autre : ${libre}` : 'Autre')
-  }
   return retenues
     .flatMap((r) =>
       r.contenu.tasks.map((t) => ({
-        label: t.label, custom: t.custom === true, departement: departement(r), fonction: r.contenu.fonction,
+        label: t.label, custom: t.custom === true, departement: libelleDepartement(r, fiche), fonction: r.contenu.fonction,
         heures: t.hours, potentiel: t.potential, ideal: typeof t.ideal === 'string' ? t.ideal : '',
       })),
     )
