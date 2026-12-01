@@ -61,23 +61,26 @@ export function exporterCsv(reponses: LigneReponse[], fiche: Fiche, catalogue: C
 
 /**
  * Fichier JSON : le contenu de chaque réponse avec sa date, son incohérence et son nombre d'envois.
- * WHY: l'identifiant de navigateur (`cid`) ne sert qu'à repérer les doublons à la collecte ; il
- * ne sort jamais de la base.
+ * WHY: l'identifiant de navigateur (`cid`) ne sert qu'à repérer les doublons à la collecte.
+ * `lireReponses` le retire de chaque contenu dès la lecture : il n'y a plus rien à ôter ici.
  *
  * @example
  * new Response(exporterJson(reponses), { headers: { 'Content-Type': 'application/json; charset=utf-8' } })
  */
 export function exporterJson(reponses: LigneReponse[]): string {
-  const sansCid = (contenu: object) => Object.fromEntries(Object.entries(contenu).filter(([cle]) => cle !== 'cid'))
   return JSON.stringify(
-    reponses.map((r) => ({ ...sansCid(r.contenu), recue_le: r.recue_le, incoherente: r.incoherente, envois: r.envois })),
+    reponses.map((r) => ({ ...r.contenu, recue_le: r.recue_le, incoherente: r.incoherente, envois: r.envois })),
     null,
     2,
   )
 }
 
+/** Le Gabon est à UTC+1 toute l'année, sans heure d'été. */
+const DECALAGE_LIBREVILLE_MS = 60 * 60 * 1000
+
 /**
  * Nom de fichier sûr pour un en-tête Content-Disposition : lettres ASCII, chiffres et tirets.
+ * La date est celle de Libreville : un export fait à 0 h 30 porte le jour qui vient de commencer.
  *
  * @example
  * nomFichier('Brasserie du Nord', 'csv') // 'diagnostic-brasserie-du-nord-2026-12-01.csv'
@@ -91,5 +94,6 @@ export function nomFichier(nomEntreprise: string, extension: 'csv' | 'json', jou
     .replace(/^-+|-+$/g, '')
     .slice(0, SLUG_MAX)
     .replace(/-+$/, '')
-  return `diagnostic-${slug || 'entreprise'}-${jour.toISOString().slice(0, 10)}.${extension}`
+  const aLibreville = new Date(jour.getTime() + DECALAGE_LIBREVILLE_MS).toISOString().slice(0, 10)
+  return `diagnostic-${slug || 'entreprise'}-${aLibreville}.${extension}`
 }

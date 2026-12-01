@@ -19,8 +19,8 @@ const erreur = (message: string, status: number) => NextResponse.json({ error: m
 /**
  * « Exporter en CSV » et « Exporter en JSON » : les réponses brutes d'un diagnostic, fonctions
  * et textes libres compris. Réservé aux admins ; jamais mis en cache.
- * WHY: une lecture en échec donne une erreur et non un fichier — un export partiel passerait
- * pour complet.
+ * WHY: une lecture en échec ou tronquée (plus de 5 000 réponses) donne une erreur et non un
+ * fichier — un export partiel passerait pour complet.
  *
  * @example
  * GET /api/admin/diagnostics/3f1c2b7a-6d5e-4f80-9a1b-2c3d4e5f6071/export?format=json
@@ -38,8 +38,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const catalogue = lireCatalogue(diagnostic.config)
   if (!catalogue || !ficheLisible(diagnostic.fiche)) return erreur('Le catalogue de cette demande est illisible.', 409)
 
-  const { reponses, erreur: illisible } = await lireReponses(admin, id)
+  const { reponses, erreur: illisible, tronque } = await lireReponses(admin, id)
   if (illisible) return erreur('Les réponses sont illisibles pour le moment. Réessayez.', 503)
+  if (tronque) return erreur('Trop de réponses pour un export complet.', 409)
   if (reponses.length === 0) return erreur('Aucune réponse à exporter pour le moment.', 409)
 
   const corps = format === 'json' ? exporterJson(reponses) : exporterCsv(reponses, diagnostic.fiche, catalogue)

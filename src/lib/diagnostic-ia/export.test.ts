@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Catalogue } from './catalogue'
 import { exporterCsv, exporterJson, nomFichier } from './export'
 import type { Fiche } from './fiche'
-import type { ContenuReponse, TacheValidee } from './reponse'
-import type { LigneReponse } from './reponses-lecture'
+import type { TacheValidee } from './reponse'
+import { lireReponses, type LigneReponse } from './reponses-lecture'
 
 const FICHE: Fiche = {
   nom: 'Brasserie du Nord', secteur: 'industrie-btp', activite: 'Brasserie', ville: '',
@@ -23,12 +23,12 @@ const tache = (valeurs: Partial<TacheValidee> = {}): TacheValidee => ({
   hours: 84, potential: 71, ...valeurs,
 })
 
-function reponse(n: number, contenu: Partial<ContenuReponse> = {}, ligne: Partial<LigneReponse> = {}): LigneReponse {
+function reponse(n: number, contenu: Partial<LigneReponse['contenu']> = {}, ligne: Partial<LigneReponse> = {}): LigneReponse {
   const tasks = contenu.tasks ?? [tache()]
   return {
     id: `r-${n}`, departement_id: 'maint', departement_libre: null,
     contenu: {
-      v: 1, cid: `CIDSECRET-${n}`, dept: 'maint', deptLibre: '', famille: null, fonction: 'Technicien de maintenance', level: 2,
+      v: 1, dept: 'maint', deptLibre: '', famille: null, fonction: 'Technicien de maintenance', level: 2,
       interests: ['chiffres', 'redaction'], formatPref: ['Demi-journée', 'Journée complète'], brakes: ['Manque de temps'],
       question: 'Quand commence-t-on ?', totalHours: 84, ...contenu, tasks,
     },
@@ -100,10 +100,30 @@ describe('exporterCsv', () => {
 })
 
 describe('exporterJson', () => {
+  it('pas de cid dans le JSON : une réponse lue en base est exportée sans identifiant de navigateur', async () => {
+    // WHY: le retrait se fait à la lecture ; le test part donc d'une ligne telle que la base la rend, cid compris.
+    const enBase = { ...reponse(1), contenu: { ...reponse(1).contenu, cid: 'CIDSECRET-1' } }
+    const admin = {
+      from: () => {
+        const requete = {
+          select: () => requete, eq: () => requete, order: () => requete,
+          range: async (debut: number) => ({ data: debut === 0 ? [enBase] : [], error: null }),
+        }
+        return requete
+      },
+    } as never
+    const { reponses } = await lireReponses(admin, 'd-1')
+    const json = exporterJson(reponses)
+    expect(JSON.parse(json)).toHaveLength(1)
+    expect(json).toContain('Technicien de maintenance')
+    expect(json).not.toContain('cid')
+    expect(json).not.toContain('CIDSECRET')
+    expect(exporterCsv(reponses, FICHE, CATALOGUE)).not.toContain('CIDSECRET')
+  })
+
   it('rend les contenus avec la date, l’incohérence et les envois, sans identifiant de navigateur', () => {
     const json = exporterJson([reponse(1), reponse(2, {}, { incoherente: true, envois: 2 })])
     expect(json).not.toContain('cid')
-    expect(json).not.toContain('CIDSECRET')
     const lu = JSON.parse(json) as Record<string, unknown>[]
     expect(lu).toHaveLength(2)
     expect(lu[0]).toMatchObject({ recue_le: '2026-12-01T08:15:30.000Z', incoherente: false, envois: 1, fonction: 'Technicien de maintenance', dept: 'maint' })
@@ -123,6 +143,12 @@ describe('nomFichier', () => {
     expect(nomFichier('../../etc/passwd"\r\nX-Injecte: 1', 'csv', JOUR)).toBe('diagnostic-etc-passwd-x-injecte-1-2026-12-01.csv')
     expect(nomFichier('日本', 'csv', JOUR)).toBe('diagnostic-entreprise-2026-12-01.csv')
     expect(nomFichier('a'.repeat(200), 'csv', JOUR)).toHaveLength('diagnostic--2026-12-01.csv'.length + 40)
+  })
+  it('date le fichier à l’heure de Libreville (UTC+1), pas en UTC', () => {
+    // 23 h 30 UTC le 1er décembre : il est déjà 0 h 30 le 2 à Libreville.
+    expect(nomFichier('Sobraga', 'csv', new Date('2026-12-01T23:30:00.000Z'))).toBe('diagnostic-sobraga-2026-12-02.csv')
+    expect(nomFichier('Sobraga', 'csv', new Date('2026-12-01T22:59:59.000Z'))).toBe('diagnostic-sobraga-2026-12-01.csv')
+    expect(nomFichier('Sobraga', 'json', new Date('2026-12-31T23:00:00.000Z'))).toBe('diagnostic-sobraga-2027-01-01.json')
   })
   it('prend la date du jour par défaut', () => {
     expect(nomFichier('Sobraga', 'csv')).toMatch(/^diagnostic-sobraga-\d{4}-\d{2}-\d{2}\.csv$/)

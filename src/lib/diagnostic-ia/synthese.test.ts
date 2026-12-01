@@ -46,7 +46,7 @@ function reponse(n: number, dept: string, tasks: TacheValidee[], profil: Profil 
     departement_id: dept,
     departement_libre: libre ? libre.toLowerCase() : null,
     contenu: {
-      v: 1, cid: `CIDSECRET-${n}`, dept, deptLibre: libre ?? '', famille: null, fonction: `SENTINELLE-FONCTION-${n}`, level: 1,
+      v: 1, dept, deptLibre: libre ?? '', famille: null, fonction: `SENTINELLE-FONCTION-${n}`, level: 1,
       interests: [], formatPref: [], brakes: [], question: `SENTINELLE-QUESTION-${n}`,
       ...contenu,
       tasks: tasks.map((t) => ({ ...t, ideal: t.ideal || `SENTINELLE-IDEAL-${n}` })),

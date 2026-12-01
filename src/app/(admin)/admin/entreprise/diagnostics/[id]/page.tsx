@@ -93,10 +93,20 @@ function TableauDeBord({ diagnosticId, companyId, tableau }: { diagnosticId: str
       )}
       {tableau.tronque && (
         <p role="status" className={AVERTISSEMENT}>
-          Ce questionnaire compte plus de 5 000 réponses : seules les 5 000 premières sont prises en compte ci-dessous et dans les exports.
+          Ce questionnaire compte plus de 5 000 réponses : seules 5 000 sont prises en compte ci-dessous. L&apos;export et les
+          propositions de formation sont refusés tant que ce plafond est dépassé : contactez l&apos;équipe technique.
         </p>
       )}
-      <DiagnosticActions diagnosticId={diagnosticId} companyId={companyId} exportable={tableau.reponses.length > 0} />
+      {tableau.illisibles > 0 && (
+        <p role="alert" className={AVERTISSEMENT}>
+          {tableau.illisibles > 1
+            ? `${tableau.illisibles} réponses illisibles écartées : elles ne comptent ni dans la synthèse ni dans les exports.`
+            : '1 réponse illisible écartée : elle ne compte ni dans la synthèse ni dans les exports.'}{' '}
+          Tant qu&apos;il en reste, le gérant ne voit pas de synthèse.
+        </p>
+      )}
+      {/* Au-delà du plafond, l'export répondrait par une erreur : les liens ne sont pas proposés. */}
+      <DiagnosticActions diagnosticId={diagnosticId} companyId={companyId} exportable={tableau.reponses.length > 0 && !tableau.tronque} />
       <DiagnosticSynthese synthese={tableau.synthese} />
       <DiagnosticReponses diagnosticId={diagnosticId} reponses={tableau.reponses} />
     </div>

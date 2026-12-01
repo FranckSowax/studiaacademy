@@ -10,7 +10,9 @@ import type { ContenuReponse } from './reponse'
 type Admin = ReturnType<typeof createAdminClient>
 
 const TABLE = 'company_diagnostic_responses'
-// WHY: la colonne `cid` (identifiant de navigateur) n'est jamais lue : elle ne sert qu'aux doublons.
+// WHY: l'identifiant de navigateur ne sert qu'à repérer les doublons à la collecte. La colonne
+// `cid` n'est jamais lue ; la copie que la collecte en garde dans `contenu` est retirée de chaque
+// ligne dès la lecture (voir `sansCid`) : rien de ce module ne la rend.
 const COLONNES = 'id, departement_id, departement_libre, contenu, total_heures, incoherente, envois, recue_le'
 export const TAILLE_PAGE = 1000
 export const PLAFOND_REPONSES = 5000
@@ -19,7 +21,8 @@ export interface LigneReponse {
   id: string
   departement_id: string
   departement_libre: string | null
-  contenu: ContenuReponse
+  /** Le contenu enregistré, sans l'identifiant de navigateur. */
+  contenu: Omit<ContenuReponse, 'cid'>
   total_heures: number
   incoherente: boolean
   envois: number
@@ -74,16 +77,26 @@ export function contenuLisible(v: unknown): v is ContenuReponse {
   )
 }
 
-const ligneLisible = (l: unknown): l is LigneReponse =>
+type LigneBrute = Omit<LigneReponse, 'contenu'> & { contenu: ContenuReponse }
+
+const ligneLisible = (l: unknown): l is LigneBrute =>
   estObjet(l) && typeof l.id === 'string' && typeof l.departement_id === 'string' && contenuLisible(l.contenu)
+
+/** La ligne sans l'identifiant de navigateur que la collecte a copié dans son contenu. */
+function sansCid(l: LigneBrute): LigneReponse {
+  const contenu: Partial<ContenuReponse> = { ...l.contenu }
+  delete contenu.cid
+  return { ...l, contenu: contenu as LigneReponse['contenu'] }
+}
 
 async function lirePage(admin: Admin, diagnosticId: string, debut: number, fin: number): Promise<unknown[] | null> {
   const { data, error } = await admin
     .from(TABLE)
     .select(COLONNES)
     .eq('diagnostic_id', diagnosticId)
-    .order('recue_le')
-    // WHY: deux réponses reçues au même instant doivent garder le même rang d'une page à l'autre.
+    // WHY: le rang d'une ligne ne doit pas changer d'une page à l'autre. `recue_le` est réécrite
+    // quand un employé renvoie sa réponse ; `id` ne change jamais. L'ordre d'arrivée est rétabli
+    // en mémoire, une fois tout lu.
     .order('id')
     .range(debut, fin)
   if (error) {
@@ -93,27 +106,39 @@ async function lirePage(admin: Admin, diagnosticId: string, debut: number, fin: 
   return data ?? []
 }
 
+const parArrivee = (a: LigneReponse, b: LigneReponse) =>
+  a.recue_le < b.recue_le ? -1 : a.recue_le > b.recue_le ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0
+
 /**
- * Toutes les réponses d'un diagnostic, les plus anciennes d'abord, lues par pages de 1 000.
+ * Toutes les réponses d'un diagnostic, les plus anciennes d'abord, sans identifiant de navigateur.
  * `erreur` : une lecture a échoué, la liste s'arrête là où elle en était. `tronque` : il existe
- * plus de 5 000 réponses, seules les 5 000 premières sont rendues.
+ * plus de 5 000 réponses, seules 5 000 sont rendues. `illisibles` : lignes écartées parce que
+ * leur contenu n'a pas la forme attendue — à signaler, jamais à passer sous silence.
+ * WHY: la lecture avance du nombre de lignes reçues et ne s'arrête que sur une page vide. Si le
+ * serveur plafonne plus bas que la page demandée, une page courte n'est pas la dernière.
  *
  * @example
- * const { reponses, erreur, tronque } = await lireReponses(createAdminClient(), diagnostic.id)
+ * const { reponses, erreur, tronque, illisibles } = await lireReponses(createAdminClient(), diagnostic.id)
  * if (!erreur) afficher(synthesePourStudia(reponses, diagnostic.fiche, catalogue))
  */
 export async function lireReponses(
   admin: Admin,
   diagnosticId: string,
-): Promise<{ reponses: LigneReponse[]; erreur: boolean; tronque: boolean }> {
+): Promise<{ reponses: LigneReponse[]; erreur: boolean; tronque: boolean; illisibles: number }> {
   const reponses: LigneReponse[] = []
-  for (let debut = 0; debut < PLAFOND_REPONSES; debut += TAILLE_PAGE) {
-    const page = await lirePage(admin, diagnosticId, debut, debut + TAILLE_PAGE - 1)
-    if (!page) return { reponses, erreur: true, tronque: false }
-    reponses.push(...page.filter(ligneLisible))
-    if (page.length < TAILLE_PAGE) return { reponses, erreur: false, tronque: false }
+  let illisibles = 0
+  let lues = 0
+  const rendre = (erreur: boolean, tronque: boolean) => ({ reponses: reponses.sort(parArrivee), erreur, tronque, illisibles })
+  while (lues < PLAFOND_REPONSES) {
+    const page = await lirePage(admin, diagnosticId, lues, Math.min(lues + TAILLE_PAGE, PLAFOND_REPONSES) - 1)
+    if (!page) return rendre(true, false)
+    if (page.length === 0) return rendre(false, false)
+    const lisibles = page.filter(ligneLisible)
+    reponses.push(...lisibles.map(sansCid))
+    illisibles += page.length - lisibles.length
+    lues += page.length
   }
   // Plafond atteint : une seule ligne de plus suffit à savoir s'il en reste.
   const suite = await lirePage(admin, diagnosticId, PLAFOND_REPONSES, PLAFOND_REPONSES)
-  return { reponses, erreur: suite === null, tronque: (suite ?? []).length > 0 }
+  return rendre(suite === null, (suite ?? []).length > 0)
 }

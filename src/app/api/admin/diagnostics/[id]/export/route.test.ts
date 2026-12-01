@@ -26,11 +26,31 @@ const REPONSE = {
 const etat = {
   admin: true,
   diagnostic: null as Record<string, unknown> | null,
-  lecture: { reponses: [] as unknown[], erreur: false, tronque: false },
+  /** Les lignes de la table des réponses, telles que la base les rend (cid compris). */
+  lignes: [] as unknown[],
+  /** La base refuse la lecture des réponses. */
+  echec: false,
 }
 const clientsService = vi.fn()
 const lireDiagnostic = vi.fn(async () => etat.diagnostic)
-const lireReponses = vi.fn(async () => etat.lecture)
+const lireReponses = vi.fn()
+
+/**
+ * Fausse table des réponses. WHY: la vraie `lireReponses` est exécutée — c'est elle qui retire
+ * l'identifiant de navigateur ; la remplacer ferait passer le test sans rien prouver.
+ */
+const clientService = {
+  from() {
+    const requete = {
+      select: () => requete,
+      eq: () => requete,
+      order: () => requete,
+      range: async (debut: number, fin: number) =>
+        etat.echec ? { data: null, error: { code: 'XX000' } } : { data: etat.lignes.slice(debut, fin + 1), error: null },
+    }
+    return requete
+  },
+}
 
 vi.mock('@/lib/auth/require-admin', () => ({
   requireAdmin: async () => {
@@ -38,12 +58,15 @@ vi.mock('@/lib/auth/require-admin', () => ({
     return { userId: 'admin-1', role: 'admin' }
   },
 }))
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => (clientsService(), {}) }))
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => (clientsService(), clientService) }))
 vi.mock('@/lib/diagnostic-ia/lecture', () => ({ lireDiagnostic: (...a: unknown[]) => lireDiagnostic(...(a as [])) }))
-vi.mock('@/lib/diagnostic-ia/reponses-lecture', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/diagnostic-ia/reponses-lecture')>()),
-  lireReponses: (...a: unknown[]) => lireReponses(...(a as [])),
-}))
+vi.mock('@/lib/diagnostic-ia/reponses-lecture', async (importOriginal) => {
+  const reel = await importOriginal<typeof import('@/lib/diagnostic-ia/reponses-lecture')>()
+  return {
+    ...reel,
+    lireReponses: (...a: Parameters<typeof reel.lireReponses>) => (lireReponses(...a), reel.lireReponses(...a)),
+  }
+})
 
 import { GET } from './route'
 
@@ -55,7 +78,9 @@ const appeler = (id: string, format?: string) =>
 beforeEach(() => {
   etat.admin = true
   etat.diagnostic = { id: ID, statut: 'publie', fiche: FICHE, config: CATALOGUE }
-  etat.lecture = { reponses: [REPONSE], erreur: false, tronque: false }
+  etat.lignes = [REPONSE]
+  etat.echec = false
+  vi.spyOn(console, 'error').mockImplementation(() => {})
   clientsService.mockClear()
   lireDiagnostic.mockClear()
   lireReponses.mockClear()
@@ -92,7 +117,7 @@ describe('GET /api/admin/diagnostics/[id]/export', () => {
   })
 
   it('répond 409 quand il n’y a aucune réponse', async () => {
-    etat.lecture = { reponses: [], erreur: false, tronque: false }
+    etat.lignes = []
     for (const format of ['csv', 'json']) {
       const r = await appeler(ID, format)
       expect(r.status).toBe(409)
@@ -101,10 +126,30 @@ describe('GET /api/admin/diagnostics/[id]/export', () => {
   })
 
   it('répond 503 quand les réponses sont illisibles, plutôt qu’un fichier incomplet', async () => {
-    etat.lecture = { reponses: [REPONSE], erreur: true, tronque: false }
+    etat.echec = true
     const r = await appeler(ID, 'csv')
     expect(r.status).toBe(503)
     expect(r.headers.get('Content-Disposition')).toBeNull()
+  })
+
+  it('répond 409 au-delà de 5 000 réponses, plutôt qu’un export tronqué', async () => {
+    etat.lignes = Array.from({ length: 5001 }, (_, n) => ({ ...REPONSE, id: `r-${n}` }))
+    for (const format of ['csv', 'json']) {
+      const r = await appeler(ID, format)
+      expect(r.status).toBe(409)
+      expect(await r.json()).toEqual({ error: 'Trop de réponses pour un export complet.' })
+      expect(r.headers.get('Content-Disposition')).toBeNull()
+    }
+  })
+
+  it('date le fichier à l’heure de Libreville', async () => {
+    vi.useFakeTimers({ now: new Date('2026-12-01T23:30:00.000Z') })
+    try {
+      const r = await appeler(ID, 'csv')
+      expect(r.headers.get('Content-Disposition')).toBe('attachment; filename="diagnostic-brasserie-du-nord-2026-12-02.csv"')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('répond 409 quand le catalogue enregistré est illisible', async () => {
@@ -141,7 +186,10 @@ describe('GET /api/admin/diagnostics/[id]/export', () => {
     expect(r.headers.get('Cache-Control')).toBe('private, no-store')
     expect(r.headers.get('X-Content-Type-Options')).toBe('nosniff')
     const texte = await r.text()
+    // La ligne lue en base porte bien un cid : c'est la lecture qui l'a retiré.
+    expect(JSON.stringify(etat.lignes)).toContain('CIDSECRET')
     expect(texte).not.toContain('cid')
+    expect(texte).not.toContain('CIDSECRET')
     expect(JSON.parse(texte)).toHaveLength(1)
   })
 })

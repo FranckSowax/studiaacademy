@@ -40,8 +40,10 @@ export async function lireSyntheseDirection(
   if (d.statut !== 'clos') return { synthese: null, indisponible: false }
   const cadre = lireCadre(d)
   if (!cadre) return { synthese: null, indisponible: true }
-  const { reponses, erreur } = await lireReponses(admin, d.id)
-  if (erreur) return { synthese: null, indisponible: true }
+  const { reponses, erreur, illisibles } = await lireReponses(admin, d.id)
+  // WHY: une réponse illisible écartée en silence donnerait une synthèse partielle, ou un faux
+  // « pas assez de réponses ». L'équipe Studia voit le bandeau correspondant et corrige.
+  if (erreur || illisibles > 0) return { synthese: null, indisponible: true }
   return { synthese: synthesePourDirection(reponses, cadre.fiche, cadre.catalogue), indisponible: false }
 }
 
@@ -92,23 +94,25 @@ export function resumerReponses(reponses: LigneReponse[], fiche: Fiche): Reponse
 
 /**
  * Tableau de bord de l'équipe Studia : synthèse complète et liste des réponses. Null si la
- * fiche ou le catalogue est illisible. `erreur` et `tronque` doivent être affichés à l'écran.
+ * fiche ou le catalogue est illisible. `erreur`, `tronque` et `illisibles` (réponses écartées
+ * parce que leur contenu est abîmé) doivent être affichés à l'écran.
  *
  * @example
  * const tableau = await lireTableauStudia(admin, diagnostic)
- * if (tableau?.tronque) avertir('Seules les 5 000 premières réponses sont prises en compte.')
+ * if (tableau?.tronque) avertir('Seules 5 000 réponses sont prises en compte.')
  */
 export async function lireTableauStudia(
   admin: Admin,
   d: Demande,
-): Promise<{ synthese: SyntheseStudia; reponses: ReponseResumee[]; erreur: boolean; tronque: boolean } | null> {
+): Promise<{ synthese: SyntheseStudia; reponses: ReponseResumee[]; erreur: boolean; tronque: boolean; illisibles: number } | null> {
   const cadre = lireCadre(d)
   if (!cadre) return null
-  const { reponses, erreur, tronque } = await lireReponses(admin, d.id)
+  const { reponses, erreur, tronque, illisibles } = await lireReponses(admin, d.id)
   return {
     synthese: synthesePourStudia(reponses, cadre.fiche, cadre.catalogue),
     reponses: resumerReponses(reponses, cadre.fiche),
     erreur,
     tronque,
+    illisibles,
   }
 }

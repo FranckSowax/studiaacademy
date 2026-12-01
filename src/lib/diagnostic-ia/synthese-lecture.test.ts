@@ -98,6 +98,13 @@ describe('lireSyntheseDirection', () => {
     expect(await lireSyntheseDirection(admin, diagnostic())).toEqual({ synthese: null, indisponible: true })
   })
 
+  it('se dit indisponible dès qu’une réponse est illisible : ni synthèse partielle, ni faux « pas assez de réponses »', async () => {
+    etat.lignes = [ligne(1), ligne(2), ligne(3), ligne(4), ligne(5, { contenu: null })]
+    expect(await lireSyntheseDirection(admin, diagnostic())).toEqual({ synthese: null, indisponible: true })
+    etat.lignes = [ligne(1), ligne(2), ligne(3, { contenu: { tasks: 'abîmé' } })]
+    expect(await lireSyntheseDirection(admin, diagnostic())).toEqual({ synthese: null, indisponible: true })
+  })
+
   it('se dit indisponible, sans lire les réponses, si le catalogue ou la fiche est illisible', async () => {
     expect(await lireSyntheseDirection(admin, diagnostic(null))).toEqual({ synthese: null, indisponible: true })
     expect(await lireSyntheseDirection(admin, diagnostic({ taches: [] }))).toEqual({ synthese: null, indisponible: true })
@@ -109,7 +116,7 @@ describe('lireSyntheseDirection', () => {
 describe('lireTableauStudia', () => {
   it('rend la synthèse complète et les réponses résumées, sans identifiant de navigateur', async () => {
     const r = await lireTableauStudia(admin, diagnostic())
-    expect(r).toMatchObject({ erreur: false, tronque: false })
+    expect(r).toMatchObject({ erreur: false, tronque: false, illisibles: 0 })
     expect(r?.synthese.repondants).toBe(4)
     expect(r?.synthese.questions).toHaveLength(4)
     expect(r?.reponses).toHaveLength(4)
@@ -117,6 +124,14 @@ describe('lireTableauStudia', () => {
     expect(json).toContain('SENTINELLE-FONCTION-1')
     expect(json).not.toContain('CIDSECRET')
     expect(json).not.toContain('"cid"')
+  })
+
+  it('compte les réponses illisibles écartées, la synthèse portant sur les autres', async () => {
+    etat.lignes = [ligne(1), ligne(2), ligne(3, { contenu: null }), ligne(4, { contenu: { tasks: 'abîmé' } })]
+    const r = await lireTableauStudia(admin, diagnostic())
+    expect(r).toMatchObject({ erreur: false, illisibles: 2 })
+    expect(r?.synthese.repondants).toBe(2)
+    expect(r?.reponses).toHaveLength(2)
   })
 
   it('signale une lecture en échec avec ce qui a été lu', async () => {

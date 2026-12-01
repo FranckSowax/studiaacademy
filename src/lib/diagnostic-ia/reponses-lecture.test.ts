@@ -21,26 +21,46 @@ const etat = {
   /** Numéro (à partir de 1) de la lecture qui échoue ; 0 : aucune. */
   echecALaLecture: 0,
   filtres: [] as [string, unknown][],
+  /** Tris de la dernière requête. */
   tris: [] as string[],
   colonnes: '',
+  /** Nombre de lignes que le serveur accepte de rendre par requête, quelle que soit la plage demandée. */
+  plafondServeur: Infinity,
 }
 
 const admin = {
   from(table: string) {
     expect(table).toBe('company_diagnostic_responses')
+    const tris: string[] = []
     const requete = {
       select: (colonnes: string) => ((etat.colonnes = colonnes), requete),
       eq: (c: string, v: unknown) => (etat.filtres.push([c, v]), requete),
-      order: (c: string) => (etat.tris.push(c), requete),
+      order: (c: string) => (tris.push(c), requete),
       range: async (debut: number, fin: number) => {
         etat.plages.push([debut, fin])
+        etat.tris = tris
         if (etat.plages.length === etat.echecALaLecture) return { data: null, error: { code: 'XX000' } }
-        return { data: etat.lignes.slice(debut, fin + 1), error: null }
+        // Comme la base : les lignes sont triées sur les colonnes demandées avant d'être découpées.
+        const triees = [...etat.lignes].sort((a, b) => {
+          for (const c of tris) if (a[c] !== b[c]) return String(a[c]) < String(b[c]) ? -1 : 1
+          return 0
+        })
+        return { data: triees.slice(debut, Math.min(fin + 1, debut + etat.plafondServeur)), error: null }
       },
     }
     return requete
   },
 } as never
+
+/** Identifiant à largeur fixe : l'ordre des identifiants suit alors celui des numéros. */
+const rang = (n: number) => `r-${String(n).padStart(5, '0')}`
+const serie = (taille: number) => Array.from({ length: taille }, (_, n) => ligne(n, { id: rang(n) }))
+/** Ce que la lecture rend d'une ligne : la même, sans l'identifiant de navigateur. */
+const sansCid = (l: Record<string, unknown>) => {
+  const contenu = { ...(l.contenu as Record<string, unknown>) }
+  delete contenu.cid
+  return { ...l, contenu }
+}
 
 beforeEach(() => {
   etat.lignes = []
@@ -49,6 +69,7 @@ beforeEach(() => {
   etat.filtres = []
   etat.tris = []
   etat.colonnes = ''
+  etat.plafondServeur = Infinity
 })
 
 describe('contenuLisible', () => {
@@ -70,48 +91,86 @@ describe('contenuLisible', () => {
 })
 
 describe('lireReponses', () => {
-  it('lit les réponses du diagnostic demandé, triées, sans la colonne cid', async () => {
+  it('lit les réponses du diagnostic demandé, sans la colonne cid, jusqu’à une page vide', async () => {
     etat.lignes = [ligne(1), ligne(2)]
     const r = await lireReponses(admin, ID)
-    expect(r).toEqual({ reponses: etat.lignes, erreur: false, tronque: false })
-    expect(etat.filtres).toEqual([['diagnostic_id', ID]])
-    expect(etat.tris[0]).toBe('recue_le')
+    expect(r).toEqual({ reponses: etat.lignes.map(sansCid), erreur: false, tronque: false, illisibles: 0 })
+    expect(etat.filtres[0]).toEqual(['diagnostic_id', ID])
     expect(etat.colonnes.split(',').map((c) => c.trim())).not.toContain('cid')
-    expect(etat.plages).toEqual([[0, TAILLE_PAGE - 1]])
+    expect(etat.plages).toEqual([[0, TAILLE_PAGE - 1], [2, TAILLE_PAGE + 1]])
   })
-  it('lit 2 500 lignes en 3 lectures', async () => {
-    etat.lignes = Array.from({ length: 2500 }, (_, n) => ligne(n))
+  it('pagine sur l’identifiant seul : une colonne qui ne change jamais', async () => {
+    // « recue_le » est réécrite quand un employé renvoie sa réponse : trier dessus ferait sauter ou doubler des lignes entre deux pages.
+    etat.lignes = [ligne(1)]
+    await lireReponses(admin, ID)
+    expect(etat.tris).toEqual(['id'])
+  })
+  it('rend les réponses de la plus ancienne à la plus récente, quel que soit l’ordre des identifiants', async () => {
+    etat.lignes = [ligne(3, { id: 'r-a' }), ligne(1, { id: 'r-c' }), ligne(2, { id: 'r-b' }), ligne(2, { id: 'r-0' })]
+    const r = await lireReponses(admin, ID)
+    expect(r.reponses.map((l) => l.id)).toEqual(['r-c', 'r-0', 'r-b', 'r-a'])
+  })
+  it('retire l’identifiant de navigateur de chaque contenu dès la lecture', async () => {
+    etat.lignes = [ligne(1), ligne(2)]
+    const r = await lireReponses(admin, ID)
+    expect(JSON.stringify(etat.lignes)).toContain('"cid":"cid-1"')
+    expect(JSON.stringify(r)).not.toContain('cid')
+    expect(Object.keys(r.reponses[0].contenu)).not.toContain('cid')
+    expect(r.reponses[0].contenu.fonction).toBe('Technicien 1')
+    // @ts-expect-error le type d'une réponse lue n'expose plus `cid`
+    expect(r.reponses[0].contenu.cid).toBeUndefined()
+  })
+  it('lit 2 500 lignes, puis une page vide qui met fin à la lecture', async () => {
+    etat.lignes = serie(2500)
     const r = await lireReponses(admin, ID)
     expect(r.reponses).toHaveLength(2500)
     expect(r.erreur).toBe(false)
     expect(r.tronque).toBe(false)
-    expect(etat.plages).toEqual([[0, 999], [1000, 1999], [2000, 2999]])
+    expect(etat.plages).toEqual([[0, 999], [1000, 1999], [2000, 2999], [2500, 3499]])
+  })
+  it('lit tout, sans doublon, quand le serveur plafonne plus bas que la taille de page', async () => {
+    etat.lignes = serie(250)
+    etat.plafondServeur = 100
+    const r = await lireReponses(admin, ID)
+    expect(r.reponses).toHaveLength(250)
+    expect(new Set(r.reponses.map((l) => l.id)).size).toBe(250)
+    expect(r).toMatchObject({ erreur: false, tronque: false })
+    expect(etat.plages.map(([debut]) => debut)).toEqual([0, 100, 200, 250])
   })
   it('signale une erreur et rend ce qui a été lu jusque-là', async () => {
-    etat.lignes = Array.from({ length: 2500 }, (_, n) => ligne(n))
+    etat.lignes = serie(2500)
     etat.echecALaLecture = 2
     const r = await lireReponses(admin, ID)
     expect(r.erreur).toBe(true)
     expect(r.reponses).toHaveLength(1000)
     expect(etat.plages).toHaveLength(2)
   })
-  it('ignore une ligne illisible sans lever d’exception', async () => {
+  it('écarte une ligne illisible sans lever d’exception, et la compte', async () => {
     etat.lignes = [ligne(1), ligne(2, { contenu: { tasks: 'abîmé' } }), ligne(3, { contenu: null }), ligne(4)]
     const r = await lireReponses(admin, ID)
     expect(r.reponses.map((l) => l.id)).toEqual(['r-1', 'r-4'])
+    expect(r.illisibles).toBe(2)
     expect(r.erreur).toBe(false)
   })
   it('s’arrête à 5 000 lignes et le dit', async () => {
-    etat.lignes = Array.from({ length: PLAFOND_REPONSES + 1 }, (_, n) => ligne(n))
+    etat.lignes = serie(PLAFOND_REPONSES + 1)
     const r = await lireReponses(admin, ID)
     expect(r.reponses).toHaveLength(PLAFOND_REPONSES)
     expect(r.tronque).toBe(true)
     expect(r.erreur).toBe(false)
+    expect(Math.max(...etat.plages.slice(0, -1).map(([, fin]) => fin))).toBe(PLAFOND_REPONSES - 1)
   })
   it('ne parle pas de troncature pour 5 000 lignes exactement', async () => {
-    etat.lignes = Array.from({ length: PLAFOND_REPONSES }, (_, n) => ligne(n))
+    etat.lignes = serie(PLAFOND_REPONSES)
     const r = await lireReponses(admin, ID)
     expect(r.reponses).toHaveLength(PLAFOND_REPONSES)
     expect(r.tronque).toBe(false)
+  })
+  it('s’arrête aussi à 5 000 lignes quand le serveur plafonne plus bas que la taille de page', async () => {
+    etat.lignes = serie(PLAFOND_REPONSES + 1)
+    etat.plafondServeur = 700
+    const r = await lireReponses(admin, ID)
+    expect(r.reponses).toHaveLength(PLAFOND_REPONSES)
+    expect(r.tronque).toBe(true)
   })
 })
