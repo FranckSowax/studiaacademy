@@ -11,11 +11,18 @@ export function normaliser(texte: string): string {
     .trim()
 }
 
-/** Identifiant de département lisible et unique dans la fiche. */
+/** Identifiant du choix « Autre » du questionnaire : aucun département de la fiche ne peut le porter. */
+export const DEPARTEMENT_AUTRE = 'autre'
+
+/**
+ * Identifiant de département lisible et unique dans la fiche.
+ * WHY: « autre » est réservé — un département que le gérant nomme « Autre » recevrait sinon
+ * l'identifiant du choix « Autre » du questionnaire, et ses réponses seraient comptées à part.
+ */
 export function idDepartement(label: string, pris: Set<string>): string {
   const base = normaliser(label).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'dept'
   let id = base
-  for (let n = 2; pris.has(id); n++) id = `${base}_${n}`
+  for (let n = 2; pris.has(id) || id === DEPARTEMENT_AUTRE; n++) id = `${base}_${n}`
   pris.add(id)
   return id
 }

@@ -1,12 +1,12 @@
 import { z } from 'zod'
 import { heuresParAn, potentiel, SEUIL_INCOHERENCE_HEURES } from './baremes'
 import type { Catalogue } from './catalogue'
-import { normaliser, type Fiche } from './fiche'
+import { DEPARTEMENT_AUTRE, normaliser, type Fiche } from './fiche'
 import {
   DESTINATAIRES, DIFFICULTES, DUREES, FAMILLES, FORMATS, FORMES, FREINS, FREQUENCES, INTERETS, SOUHAITS, SOURCES, ids,
 } from './referentiels'
 
-export const DEPARTEMENT_AUTRE = 'autre'
+export { DEPARTEMENT_AUTRE }
 export const TACHE_LIBRE = 'custom'
 export const TACHES_MAX_PAR_REPONSE = 3
 
