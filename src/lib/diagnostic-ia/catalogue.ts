@@ -1,19 +1,48 @@
 import { z } from 'zod'
 import { normaliser, type Fiche } from './fiche'
-import { INTERETS, PISTES } from './referentiels'
+import { INTERETS, PISTES, type PisteId } from './referentiels'
 
+const PISTES_MAX = 6
+const EXEMPLES_MAX = 5
+const EXEMPLE_LONGUEUR_MAX = 60
+const INTERET_LONGUEUR_MAX = 80
+
+const estPiste = (v: unknown): v is PisteId => (PISTES as readonly unknown[]).includes(v)
+const IDS_INTERETS = new Set<string>(INTERETS.map((i) => i.id))
+
+// WHY: un détail d'habillage (piste inconnue, libellé trop long, exemple en trop) est nettoyé
+// plutôt que de faire rejeter tout le catalogue ; seule la structure des tâches est stricte.
 const TacheSchema = z.object({
   id: z.string().trim().regex(/^[a-z0-9_]{2,40}$/),
   label: z.string().trim().min(3).max(120),
   d: z.array(z.string().trim().min(1).max(40)).min(1).max(13),
   kw: z.array(z.string().trim().min(1).max(40)).max(10).transform((l) => l.map(normaliser)),
-  pistes: z.array(z.enum(PISTES)).max(6).default([]),
+  pistes: z.array(z.unknown()).default([]).transform((l) => l.filter(estPiste).slice(0, PISTES_MAX)),
 })
 
 const CatalogueSchema = z.object({
   accroche: z.string().trim().min(10).max(220),
-  exemples_fonction: z.array(z.string().trim().min(2).max(60)).max(5).default([]),
-  interets_libelles: z.record(z.string(), z.string().trim().max(80)).default({}),
+  exemples_fonction: z
+    .array(z.unknown())
+    .default([])
+    .transform((l) =>
+      l
+        .filter((v): v is string => typeof v === 'string')
+        .map((v) => v.trim().slice(0, EXEMPLE_LONGUEUR_MAX))
+        .filter((v) => v.length >= 2)
+        .slice(0, EXEMPLES_MAX),
+    ),
+  interets_libelles: z
+    .record(z.string(), z.unknown())
+    .default({})
+    .transform((r) => {
+      const libelles: Record<string, string> = {}
+      for (const [cle, valeur] of Object.entries(r)) {
+        const texte = typeof valeur === 'string' ? valeur.trim().slice(0, INTERET_LONGUEUR_MAX) : ''
+        if (IDS_INTERETS.has(cle) && texte) libelles[cle] = texte
+      }
+      return libelles
+    }),
   taches: z.array(TacheSchema).min(1).max(80),
 })
 
@@ -25,15 +54,17 @@ export const TACHES_MIN = 6
 export const TACHES_MAX = 12
 export const LABEL_MAX = 70
 
-/** Lit un catalogue de forme inconnue (sortie du modèle, saisie de l'admin). Null si la forme est invalide. */
+/**
+ * Lit un catalogue de forme inconnue (sortie du modèle, saisie de l'admin). Null si la structure
+ * est invalide (pas de tâches, identifiant ou libellé de tâche fautif) ; les détails sont nettoyés.
+ *
+ * @example
+ * const catalogue = lireCatalogue(JSON.parse(sortie))
+ * if (!catalogue) signalerUneSortieIncomplete()
+ */
 export function lireCatalogue(brut: unknown): Catalogue | null {
   const lu = CatalogueSchema.safeParse(brut)
-  if (!lu.success) return null
-  const idsInterets = new Set<string>(INTERETS.map((i) => i.id))
-  return {
-    ...lu.data,
-    interets_libelles: Object.fromEntries(Object.entries(lu.data.interets_libelles).filter(([k, v]) => idsInterets.has(k) && v)),
-  }
+  return lu.success ? lu.data : null
 }
 
 /** Tâches proposées à un département : les siennes et les universelles. */
@@ -55,8 +86,9 @@ const MOTS_INTERDITS: { motif: RegExp; mot: string }[] = [
   { motif: /\bmacros?\b/, mot: 'macro' },
   { motif: /\bformules?\b/, mot: 'formule' },
   { motif: /\ben un clic\b/, mot: 'en un clic' },
-  // « général » et « générale » restent permis : seul le verbe et ses formes sont visés.
-  { motif: /\bgener(er|e|es|ez|ons|ent|ation|ations)\b/, mot: 'générer' },
+  // Toute la famille de « générer » (« générées », « générant »…) ; « général », « générale(s) »
+  // et « généraux » restent permis (texte normalisé : « general… », « generaux »).
+  { motif: /\bgener(?!al|aux\b)\w*/, mot: 'générer' },
 ]
 
 /**

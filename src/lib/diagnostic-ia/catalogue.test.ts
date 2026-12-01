@@ -39,13 +39,16 @@ describe('controlerCatalogue', () => {
     expect(controlerCatalogue(sans, DEPTS)).toContain('La tâche universelle « emails » est absente.')
   })
   it('refuse les mots qui nomment une solution', () => {
-    for (const label of ['Générer le rapport', 'Rapport avec Copilot', 'Suivi par IA', 'Tableau Excel des arrêts', 'Automatiser les relances']) {
+    for (const label of [
+      'Générer le rapport', 'Rapport avec Copilot', 'Suivi par IA', 'Tableau Excel des arrêts', 'Automatiser les relances',
+      'Fiches générées à la main', 'Suivi en générant des relevés',
+    ]) {
       const c = { ...BON, taches: [...BON.taches.slice(0, -1), tache('m_d', ['maint'], label)] }
       expect(controlerCatalogue(c, DEPTS).some((d) => d.startsWith('« ' + label))).toBe(true)
     }
   })
   it('ne confond pas « ia » ni « générer » avec une partie de mot', () => {
-    for (const label of ['Suivi de la fiabilité des machines', 'Notes pour la direction générale']) {
+    for (const label of ['Suivi de la fiabilité des machines', 'Notes pour la direction générale', 'Réunions des directeurs généraux']) {
       const c = { ...BON, taches: [...BON.taches.slice(0, -1), tache('m_d', ['maint'], label)] }
       expect(controlerCatalogue(c, DEPTS)).toEqual([])
     }
@@ -74,5 +77,24 @@ describe('lireCatalogue', () => {
     expect(lu?.taches[0].kw).toEqual(['un', 'deux', 'trois'])
     expect(lireCatalogue({ accroche: 'x' })).toBeNull()
     expect(lireCatalogue(null)).toBeNull()
+  })
+  it('écarte les pistes hors liste au lieu de rejeter le catalogue', () => {
+    const lu = lireCatalogue({ ...BON, taches: BON.taches.map((t) => ({ ...t, pistes: ['redaction', 'traduction', 42, 'analyse'] })) })
+    expect(lu?.taches[0].pistes).toEqual(['redaction', 'analyse'])
+    const sans = lireCatalogue({ ...BON, taches: BON.taches.map((t) => ({ id: t.id, label: t.label, d: t.d, kw: t.kw })) })
+    expect(sans?.taches[0].pistes).toEqual([])
+  })
+  it('tronque un libellé d’intérêt trop long et ignore les clés inconnues', () => {
+    const lu = lireCatalogue({ ...BON, interets_libelles: { chiffres: 'x'.repeat(95), inconnu: 'Autre', redaction: '  ', reunions: 7 } })
+    expect(lu?.interets_libelles).toEqual({ chiffres: 'x'.repeat(80) })
+  })
+  it('garde les cinq premiers exemples de fonction', () => {
+    const lu = lireCatalogue({ ...BON, exemples_fonction: ['Un', 'Deux', 'Trois', 'Quatre', 'Cinq', 'Six', 'Sept'] })
+    expect(lu?.exemples_fonction).toEqual(['Un', 'Deux', 'Trois', 'Quatre', 'Cinq'])
+  })
+  it('rejette toujours une erreur de structure', () => {
+    expect(lireCatalogue({ ...BON, taches: [] })).toBeNull()
+    expect(lireCatalogue({ ...BON, taches: [{ ...BON.taches[0], id: 'Id Invalide' }, ...BON.taches.slice(1)] })).toBeNull()
+    expect(lireCatalogue({ ...BON, taches: [{ id: 'sans_label', d: ['*'], kw: [] }, ...BON.taches.slice(1)] })).toBeNull()
   })
 })
