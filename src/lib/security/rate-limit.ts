@@ -37,6 +37,8 @@ export const RATE_LIMITS = {
   liveFormateurTicketPerUser: { limit: 5, windowSeconds: 60 },
   /** Envois de rapports WhatsApp par professeur. */
   teacherSendPerUser: { limit: 200, windowSeconds: 86_400 },
+  // Demandes de diagnostic IA : 3 par compte et par jour.
+  diagnosticDemandePerUser: { limit: 3, windowSeconds: 86_400 },
 } as const satisfies Record<string, RateLimitRule>
 
 /**
