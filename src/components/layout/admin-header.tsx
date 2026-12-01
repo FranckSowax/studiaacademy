@@ -6,7 +6,8 @@ import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
 import { AdminSidebar } from './admin-sidebar'
 import Link from 'next/link'
 
-export async function AdminHeader() {
+/** En-tête admin ; le menu mobile reprend la pastille des messages de formateurs non lus. */
+export async function AdminHeader({ formateursNonLus = 0 }: { formateursNonLus?: number }) {
   const supabase = await createClient()
   const {
     data: { user },
@@ -33,7 +34,7 @@ export async function AdminHeader() {
             </Button>
           </SheetTrigger>
           <SheetContent side="left" className="pr-0">
-             <AdminSidebar className="pt-4" />
+             <AdminSidebar className="pt-4" formateursNonLus={formateursNonLus} />
           </SheetContent>
         </Sheet>
         <div className="flex flex-1 items-center justify-end space-x-2">

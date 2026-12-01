@@ -13,13 +13,15 @@ describe('situation d’accès', () => {
 describe('menu', () => {
   const chemins = (m: ReturnType<typeof menuFormateur>) => m.map((e) => e.href)
 
-  it('formateur : cinq entrées, sans QCM, Kahoot, correction, classes ni outils IA', () => {
+  it('formateur : sept entrées, Rémunération et Messages entre Ressources et Notifications, sans QCM, Kahoot, correction, classes ni outils IA', () => {
     const menu = menuFormateur({ formateur: true })
     expect(chemins(menu)).toEqual([
       '/professeur',
       '/professeur/sessions',
       '/professeur/participants',
       '/professeur/ressources',
+      '/professeur/remuneration',
+      '/professeur/messages',
       '/professeur/notifications',
     ])
     expect(chemins(menu).join(' ')).not.toMatch(/qcm|kahoot|correction|classes|outils/)
