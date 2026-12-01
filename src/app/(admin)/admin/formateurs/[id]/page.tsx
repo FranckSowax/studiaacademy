@@ -27,13 +27,32 @@ export const metadata: Metadata = { title: 'Formateur | Admin Studia' }
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const TITRE = 'mb-2 font-heading text-lg font-bold text-gray-900'
 
+function LienRetour() {
+  return (
+    <Link href="/admin/formateurs" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-[#e97e42]">
+      <ArrowLeft className="h-4 w-4" aria-hidden />
+      Formateurs
+    </Link>
+  )
+}
+
 /** Admin — fiche d'un formateur : rémunérations à saisir et à payer, et son fil de messages. */
 export default async function AdminFormateurPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin()
   const { id } = await params
   if (!UUID.test(id)) notFound()
   const admin = createAdminClient()
-  const fiche = await lireFicheFormateur(admin, id)
+  const lue = await lireFicheFormateur(admin, id)
+  // WHY: une panne n'est pas une fiche absente : pas de 404, le message d'indisponibilité.
+  if (lue.erreur) {
+    return (
+      <div className="max-w-5xl space-y-8">
+        <LienRetour />
+        <p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{lue.erreur}</p>
+      </div>
+    )
+  }
+  const fiche = lue.fiche
   if (!fiche) notFound()
 
   const fiches = await lireFichesFormateurs(admin)
@@ -48,10 +67,7 @@ export default async function AdminFormateurPage({ params }: { params: Promise<{
 
   return (
     <div className="max-w-5xl space-y-8">
-      <Link href="/admin/formateurs" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-[#e97e42]">
-        <ArrowLeft className="h-4 w-4" aria-hidden />
-        Formateurs
-      </Link>
+      <LienRetour />
 
       <section className="space-y-4">
         <div className="flex flex-wrap items-center gap-2">

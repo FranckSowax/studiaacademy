@@ -88,7 +88,8 @@ export async function envoyerMessageAdmin(collaboratorId: string, corpsSaisi: st
   if (!(await consumeRateLimit(`formateur-message:${userId}`, RATE_LIMITS.formateurMessagePerAuthor))) return TROP_DE_MESSAGES
 
   const admin = createAdminClient()
-  const fiche = await lireFicheFormateur(admin, collaboratorId)
+  const { fiche, erreur } = await lireFicheFormateur(admin, collaboratorId)
+  if (erreur) return { ok: false, error: erreur }
   if (!fiche) return { ok: false, error: 'Formateur introuvable.' }
   if (!(await compteDuFormateur(admin, fiche))) return { ok: false, error: SANS_COMPTE }
 

@@ -167,6 +167,14 @@ describe('l’admin écrit au formateur', () => {
     })
     expect(messages()).toHaveLength(1)
   })
+  it('fiche illisible : refus « indisponible », pas « introuvable », et rien n’est écrit', async () => {
+    etat.base.erreurs.collaborators = { code: 'XX000' }
+    expect(await envoyerMessageAdmin(AWA, 'Bonjour')).toEqual({
+      ok: false,
+      error: 'Ces informations sont momentanément indisponibles. Réessayez dans un instant.',
+    })
+    expect(messages()).toHaveLength(1)
+  })
   it('un échec de notification n’empêche pas l’envoi', async () => {
     etat.base.erreurs.notifications = { code: 'XX000' }
     expect(await envoyerMessageAdmin(AWA, 'Bonjour')).toEqual({ ok: true })

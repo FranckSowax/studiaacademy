@@ -29,6 +29,13 @@ export class FausseBase {
   erreursInsertion: Record<string, Erreur | undefined> = {}
   /** Valeurs par défaut des colonnes, comme en base (ex. `notifications.is_read = false`). */
   defauts: Record<string, Ligne> = { notifications: { is_read: false } }
+  /**
+   * Appelé au début de l'exécution de chaque requête, avant les filtres.
+   * Peut renvoyer une erreur pour cette requête seulement (ex. la liste des
+   * fiches, reconnue à `order`), ou modifier les tables pour simuler une
+   * écriture concurrente entre une lecture et une mise à jour.
+   */
+  avantRequete?: (requete: { table: string; operation: 'select' | 'insert' | 'update'; appels: string[] }) => Erreur | undefined
   private compteur = 0
 
   constructor(tables: Record<string, Ligne[]> = {}) {
@@ -50,8 +57,11 @@ export class FausseBase {
     let valeurs: Ligne = {}
     let tete = false
     let limite = Number.POSITIVE_INFINITY
+    const appels: string[] = []
 
     const executer = (): Reponse => {
+      const erreurPonctuelle = this.avantRequete?.({ table, operation, appels })
+      if (erreurPonctuelle) return { data: null, error: erreurPonctuelle, count: null }
       const erreur = this.erreurs[table]
       if (erreur) return { data: null, error: erreur, count: null }
       const lignes = this.lignes(table)
@@ -98,9 +108,10 @@ export class FausseBase {
       in: (c: string, v: unknown[]) => (filtres.push((l) => v.includes(l[c])), requete),
       ilike: (c: string, motif: string) =>
         (filtres.push((l) => typeof l[c] === 'string' && (l[c] as string).toLowerCase() === sansEchappement(motif)), requete),
-      order: () => requete,
+      order: () => (appels.push('order'), requete),
       limit: (n: number) => ((limite = n), requete),
       maybeSingle: async (): Promise<Reponse> => {
+        appels.push('maybeSingle')
         const r = executer()
         return { data: Array.isArray(r.data) ? (r.data[0] ?? null) : r.data, error: r.error }
       },

@@ -2,10 +2,11 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require-admin'
+import { TABLE_ABSENTE } from '@/lib/studia-live/suivi'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { notifierCollaborateur } from './notifications'
 import { notificationPaiement, notificationRemuneration } from './notifications-regles'
-import { lireFicheFormateur, lireFichesFormateurs, messageErreur } from './remuneration'
+import { INDISPONIBLE, lireFicheFormateur, lireFichesFormateurs, messageErreur } from './remuneration'
 import {
   animateurDeSession,
   lireMontant,
@@ -56,8 +57,18 @@ async function inserer(admin: Admin, valeurs: Record<string, unknown>): Promise<
   return { ok: false, error: messageErreur(error.code) }
 }
 
-/** Fiche à qui revient la session, d'après Studia Live puis l'attribution ; null si la session est inconnue. */
-async function animateurDe(admin: Admin, liveSessionId: string): Promise<{ titre: string; date: string | null; animateur: string | null } | null> {
+type SessionAnimee = { titre: string; date: string | null; animateur: string | null }
+
+/**
+ * Fiche à qui revient la session, d'après Studia Live puis l'attribution ;
+ * `session` null si la session est inconnue.
+ * WHY: si le suivi, l'attribution ou les fiches sont illisibles, on refuse
+ * (`erreur`) : décider sur des données partielles pourrait payer la mauvaise
+ * fiche (ex. sans les fiches, la session reviendrait à l'attribution seule).
+ * Une table absente (migration non appliquée) compte comme vide, comme dans
+ * `lireSessionsCloturees`.
+ */
+async function animateurDe(admin: Admin, liveSessionId: string): Promise<{ session: SessionAnimee | null; erreur: string | null }> {
   const [suivi, attribution, fiches] = await Promise.all([
     admin
       .from('live_sessions_suivi')
@@ -68,14 +79,26 @@ async function animateurDe(admin: Admin, liveSessionId: string): Promise<{ titre
     admin.from('live_sessions_attributions').select('collaborator_id').eq('live_session_id', liveSessionId).maybeSingle(),
     lireFichesFormateurs(admin),
   ])
+  const illisible = (e: { code?: string } | null) => Boolean(e) && !TABLE_ABSENTE.has(e?.code ?? '')
+  if (illisible(suivi.error) || illisible(attribution.error) || fiches.erreur) return { session: null, erreur: INDISPONIBLE }
   const session = suivi.data as unknown as { titre: string; date_formation: string | null; animateur: string | null } | null
-  if (!session) return null
+  if (!session) return { session: null, erreur: null }
   const attribueA = (attribution.data as { collaborator_id: string } | null)?.collaborator_id ?? null
   return {
-    titre: session.titre,
-    date: session.date_formation,
-    animateur: animateurDeSession({ emailAnimateur: session.animateur, attribueA }, fiches.fiches),
+    session: {
+      titre: session.titre,
+      date: session.date_formation,
+      animateur: animateurDeSession({ emailAnimateur: session.animateur, attribueA }, fiches.fiches),
+    },
+    erreur: null,
   }
+}
+
+/** La fiche existe : null ; sinon l'échec à renvoyer (introuvable ou indisponible). */
+async function verifierFiche(admin: Admin, collaboratorId: string): Promise<Echec | null> {
+  const { fiche, erreur } = await lireFicheFormateur(admin, collaboratorId)
+  if (erreur) return { ok: false, error: erreur }
+  return fiche ? null : FORMATEUR_INTROUVABLE
 }
 
 /**
@@ -93,8 +116,10 @@ export async function enregistrerRemunerationSession(collaboratorId: string, liv
   if (!montant.ok) return montant
 
   const admin = createAdminClient()
-  if (!(await lireFicheFormateur(admin, collaboratorId))) return FORMATEUR_INTROUVABLE
-  const session = await animateurDe(admin, liveSessionId)
+  const refusFiche = await verifierFiche(admin, collaboratorId)
+  if (refusFiche) return refusFiche
+  const { session, erreur } = await animateurDe(admin, liveSessionId)
+  if (erreur) return { ok: false, error: erreur }
   if (!session) return { ok: false, error: 'Session introuvable.' }
   if (session.animateur !== collaboratorId) return { ok: false, error: 'Cette session n’a pas été animée par ce formateur.' }
 
@@ -132,7 +157,8 @@ export async function ajouterLigneLibre(
   if (!valide.ok) return valide
 
   const admin = createAdminClient()
-  if (!(await lireFicheFormateur(admin, collaboratorId))) return FORMATEUR_INTROUVABLE
+  const refusFiche = await verifierFiche(admin, collaboratorId)
+  if (refusFiche) return refusFiche
   const { libelle, date, montant } = valide.ligne
   const resultat = await inserer(admin, {
     collaborator_id: collaboratorId,

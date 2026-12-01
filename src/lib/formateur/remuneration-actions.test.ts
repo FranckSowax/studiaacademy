@@ -28,6 +28,7 @@ import {
   enregistrerRemunerationSession,
   marquerPaye,
 } from './remuneration-actions'
+import { INDISPONIBLE } from './remuneration'
 
 const ligne = (id: string, statut: string, over: Record<string, unknown> = {}) => ({
   id,
@@ -123,6 +124,30 @@ describe('rémunération d’une session', () => {
     etat.base.erreurs.notifications = { code: 'XX000' }
     expect(await enregistrerRemunerationSession(AWA, S_AWA, 25_000)).toEqual({ ok: true })
     expect(remunerations().some((l) => l.live_session_id === S_AWA)).toBe(true)
+  })
+  it('fiches illisibles : refus « indisponible » au lieu de décider sur l’attribution seule, rien n’est écrit', async () => {
+    // Session animée par Awa (d'après Studia Live) mais attribuée à Paul.
+    etat.base.lignes('live_sessions_attributions').push({ live_session_id: S_AWA, collaborator_id: PAUL })
+    // Seule la liste des fiches (reconnue à son tri) échoue ; la fiche de Paul reste lisible.
+    etat.base.avantRequete = ({ table, appels }) => (table === 'collaborators' && appels.includes('order') ? { code: 'XX000' } : undefined)
+    const avant = remunerations().length
+    expect(await enregistrerRemunerationSession(PAUL, S_AWA, 25_000)).toEqual({ ok: false, error: INDISPONIBLE })
+    expect(remunerations()).toHaveLength(avant)
+    expect(notifications()).toHaveLength(0)
+  })
+  it('suivi ou attribution illisibles : refus « indisponible », rien n’est écrit', async () => {
+    const avant = remunerations().length
+    etat.base.erreurs.live_sessions_suivi = { code: 'XX000' }
+    expect(await enregistrerRemunerationSession(PAUL, S_PAUL, 25_000)).toEqual({ ok: false, error: INDISPONIBLE })
+    etat.base.erreurs.live_sessions_suivi = undefined
+    etat.base.erreurs.live_sessions_attributions = { code: 'XX000' }
+    expect(await enregistrerRemunerationSession(PAUL, S_PAUL, 25_000)).toEqual({ ok: false, error: INDISPONIBLE })
+    expect(remunerations()).toHaveLength(avant)
+  })
+  it('fiche illisible : refus « indisponible », pas « introuvable »', async () => {
+    etat.base.erreurs.collaborators = { code: 'XX000' }
+    expect(await enregistrerRemunerationSession(AWA, S_AWA, 25_000)).toEqual({ ok: false, error: INDISPONIBLE })
+    expect(await ajouterLigneLibre(AWA, { libelle: 'Prime', date: '2026-11-02', montant: 1 })).toEqual({ ok: false, error: INDISPONIBLE })
   })
   it('table absente : demande d’appliquer la migration', async () => {
     etat.base.erreurs.formateur_remunerations = { code: '42P01' }

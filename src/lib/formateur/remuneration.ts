@@ -114,10 +114,19 @@ export async function lireFichesFormateurs(admin: Admin): Promise<{ fiches: Fich
   return { fiches: ((data ?? []) as LigneFiche[]).map(versFiche), erreur: null }
 }
 
-/** Une fiche au rôle « formateur », ou null. */
-export async function lireFicheFormateur(admin: Admin, id: string): Promise<FicheFormateurAdmin | null> {
-  const { data } = await admin.from('collaborators').select(COLONNES_FICHE).eq('id', id).eq('role', 'formateur').maybeSingle()
-  return data ? versFiche(data as LigneFiche) : null
+/**
+ * Une fiche au rôle « formateur ». `fiche` est null si elle n'existe pas ;
+ * `erreur` est renseignée si la lecture échoue.
+ * WHY: une panne ne doit pas se présenter comme « Formateur introuvable ».
+ *
+ * @example
+ * const { fiche, erreur } = await lireFicheFormateur(admin, id)
+ * if (erreur) return { ok: false, error: erreur }
+ */
+export async function lireFicheFormateur(admin: Admin, id: string): Promise<{ fiche: FicheFormateurAdmin | null; erreur: string | null }> {
+  const { data, error } = await admin.from('collaborators').select(COLONNES_FICHE).eq('id', id).eq('role', 'formateur').maybeSingle()
+  if (error) return { fiche: null, erreur: INDISPONIBLE }
+  return { fiche: data ? versFiche(data as LigneFiche) : null, erreur: null }
 }
 
 /**
@@ -132,7 +141,11 @@ export async function compteDuFormateur(admin: Admin, fiche: FicheFormateurAdmin
 /**
  * Sessions Studia Live clôturées (non supprimées), avec l'adresse de
  * l'animateur et la fiche à qui elles étaient attribuées. Sans table de
- * suivi (pas encore synchronisée), aucune session et pas d'erreur.
+ * suivi (pas encore synchronisée), aucune session et pas d'erreur ; sans
+ * table d'attributions, aucune attribution.
+ * WHY: si l'une des deux lectures échoue pour une autre raison, on renvoie
+ * l'état indisponible et aucune session — une liste sans attributions
+ * fausserait les sessions animées et les rémunérations proposées.
  */
 export async function lireSessionsCloturees(admin: Admin): Promise<{ sessions: SessionCloturee[]; erreur: string | null }> {
   const [suivi, attributions] = await Promise.all([
@@ -146,6 +159,7 @@ export async function lireSessionsCloturees(admin: Admin): Promise<{ sessions: S
     admin.from('live_sessions_attributions').select('live_session_id, collaborator_id'),
   ])
   if (suivi.error) return { sessions: [], erreur: TABLE_ABSENTE.has(suivi.error.code ?? '') ? null : INDISPONIBLE }
+  if (attributions.error && !TABLE_ABSENTE.has(attributions.error.code ?? '')) return { sessions: [], erreur: INDISPONIBLE }
   const attribueA = new Map(
     ((attributions.data ?? []) as { live_session_id: string; collaborator_id: string }[]).map((a) => [a.live_session_id, a.collaborator_id]),
   )
