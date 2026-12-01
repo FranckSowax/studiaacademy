@@ -48,7 +48,7 @@ describe('controlerCatalogue', () => {
     }
   })
   it('ne confond pas « ia » ni « générer » avec une partie de mot', () => {
-    for (const label of ['Suivi de la fiabilité des machines', 'Notes pour la direction générale', 'Réunions des directeurs généraux']) {
+    for (const label of ['Suivi de la fiabilité des machines', 'Notes pour la direction générale', 'Réunions des directeurs généraux', 'Entretien des générateurs', 'Courriers génériques aux clients']) {
       const c = { ...BON, taches: [...BON.taches.slice(0, -1), tache('m_d', ['maint'], label)] }
       expect(controlerCatalogue(c, DEPTS)).toEqual([])
     }

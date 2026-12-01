@@ -88,7 +88,8 @@ const MOTS_INTERDITS: { motif: RegExp; mot: string }[] = [
   { motif: /\ben un clic\b/, mot: 'en un clic' },
   // Toute la famille de « générer » (« générées », « générant »…) ; « général », « générale(s) »
   // et « généraux » restent permis (texte normalisé : « general… », « generaux »).
-  { motif: /\bgener(?!al|aux\b)\w*/, mot: 'générer' },
+  // « générateur », « générique » et « généreux » décrivent des choses, pas une solution : permis aussi.
+  { motif: /\bgener(?!al|aux\b|ateur|atrice|ique|eu)\w*/, mot: 'générer' },
 ]
 
 /**
