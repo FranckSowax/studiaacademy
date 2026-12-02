@@ -10,6 +10,7 @@ import { UpgradeMetierSticker } from '@/components/formations/UpgradeMetierStick
 import { estFormationMetier } from '@/lib/formations/secteur-link'
 import { PlacesLimiteesBandeau } from '@/components/formations/PlacesLimiteesBandeau'
 import { etatPlaces } from '@/lib/formations/places'
+import { LIBELLES_TYPE_FORMATION, normaliserTypeFormation } from '@/lib/formations/type-formation'
 import type { Formation } from '@/types/formation'
 
 interface Props {
@@ -70,9 +71,10 @@ export function AdminFormationCard({ formation: f, inscrits, enAttente, busy, on
       </Link>
 
       <div className="flex flex-1 flex-col p-4">
-        {f.categorie && (
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[#a84d16]">{f.categorie}</p>
-        )}
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[#a84d16]">
+          {LIBELLES_TYPE_FORMATION[normaliserTypeFormation(f.type_formation)]}
+          {f.categorie ? <span className="font-medium normal-case text-gray-400"> · {f.categorie}</span> : null}
+        </p>
         <h3 className="line-clamp-2 font-semibold leading-snug text-gray-900">
           <Link href={edition} className="hover:text-[#a84d16]">{f.titre}</Link>
         </h3>

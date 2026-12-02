@@ -22,7 +22,7 @@ export default async function FormationsEnLignePage({
   const supabase = await createClient()
   const { data } = await supabase
     .from('formations')
-    .select('id, slug, titre, sous_titre, categorie, niveau, duree_estimee, prix_fcfa, cover_image, ordre, created_at')
+    .select('id, slug, titre, sous_titre, categorie, type_formation, niveau, duree_estimee, prix_fcfa, cover_image, ordre, created_at')
     .eq('is_published', true)
     .order('ordre', { ascending: true })
     .order('created_at', { ascending: false })
@@ -48,7 +48,7 @@ export default async function FormationsEnLignePage({
             <h1 className="text-3xl md:text-4xl font-extrabold font-heading text-gray-900">
               Apprenez à votre rythme
             </h1>
-            <p className="text-gray-500 mt-2">Des formations IA par secteur d&apos;activité — cherchez la vôtre.</p>
+            <p className="text-gray-500 mt-2">Ateliers, formations courtes, certifiantes… classées par catégorie — cherchez la vôtre.</p>
           </div>
 
           {formations.length === 0 ? (

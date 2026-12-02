@@ -26,6 +26,7 @@ import {
   STATUTS_AVEC_PLACE,
 } from '@/lib/formations/places'
 import type { LessonType } from '@/types/formation'
+import { estTypeFormation } from '@/lib/formations/type-formation'
 
 async function assertAdmin() {
   const supabase = await createClient()
@@ -131,6 +132,8 @@ export async function updateFormation(
     secteur_slug?: string
     /** Nombre maximal d'inscriptions ; null pour retirer la limite. */
     places_max?: number | null
+    /** Catégorie affichée (badge, lignes de l'accueil et du catalogue). */
+    type_formation?: string
   }
 ): Promise<{ success: boolean; error?: string }> {
   const { ok, supabase } = await assertAdmin()
@@ -194,6 +197,10 @@ export async function updateFormation(
     }
     maj.places_max = places
   }
+  if (input.type_formation !== undefined) {
+    if (!estTypeFormation(input.type_formation)) return { success: false, error: 'Catégorie inconnue.' }
+    maj.type_formation = input.type_formation
+  }
   if (input.sous_titre !== undefined) maj.sous_titre = texte(input.sous_titre, 240)
   if (input.description !== undefined) maj.description = texte(input.description, 10_000)
   if (input.categorie !== undefined) maj.categorie = texte(input.categorie, 80)
@@ -212,7 +219,9 @@ export async function updateFormation(
       success: false,
       error: /places_max/.test(error.message)
         ? 'Limite de places impossible à enregistrer : la migration « formations_places_limitees » doit être appliquée.'
-        : error.message,
+        : /type_formation/.test(error.message)
+          ? 'Catégorie impossible à enregistrer : la migration « formations_type » doit être appliquée.'
+          : error.message,
     }
   }
   if (!data) return { success: false, error: 'Formation introuvable' }
@@ -221,6 +230,7 @@ export async function updateFormation(
   revalidatePath(`/admin/formations/${id}`)
   revalidatePath('/formations/en-ligne')
   revalidatePath(`/formations/en-ligne/${data.slug}`)
+  revalidatePath('/')
   return { success: true }
 }
 

@@ -25,6 +25,7 @@ import { MetiersIASection } from '@/components/sections/MetiersIASection'
 import { getFormationsParSecteur } from '@/lib/formations/secteur-formations'
 import { horsCollectionMetier } from '@/lib/formations/secteur-link'
 import { CourseCatalog, type CatalogFormation } from '@/components/home/CourseCatalog'
+import { TYPES_ACCUEIL } from '@/lib/formations/type-formation'
 import { getPlacesFormations } from '@/lib/formations/places-data'
 import { HomeHeroSlider } from '@/components/home/HomeHeroSlider'
 import { PourquoiStudiaSection, StudiaLiveSection } from '@/components/home/StudiaLiveSection'
@@ -257,7 +258,7 @@ export default async function HomePage() {
       .limit(MAX_HOME_SLIDES),
     supabase
       .from('formations')
-      .select('id, slug, titre, sous_titre, categorie, niveau, duree_estimee, prix_fcfa, cover_image')
+      .select('id, slug, titre, sous_titre, categorie, type_formation, niveau, duree_estimee, prix_fcfa, cover_image')
       .eq('is_published', true)
       .order('ordre', { ascending: true })
       .order('created_at', { ascending: false }),
@@ -518,10 +519,10 @@ export default async function HomePage() {
             eyebrow="01 · Formations en ligne"
             title={
               <>
-                Le catalogue, <span className="text-[#e97e42]">par métier</span>
+                Nos formations, <span className="text-[#e97e42]">par format</span>
               </>
             }
-            description="Des cours IA concrets, pensés pour votre secteur d'activité. Commencez aujourd'hui, avancez à votre rythme."
+            description="Ateliers et masterclass, formations courtes ou certifiantes : des cours IA concrets, à suivre à votre rythme."
             action={{ href: '/formations/en-ligne', label: 'Tout le catalogue' }}
           />
 
@@ -539,7 +540,11 @@ export default async function HomePage() {
               </Link>
             </div>
           ) : (
-            <CourseCatalog formations={formations} places={await getPlacesFormations(supabase)} />
+            <CourseCatalog
+              formations={formations}
+              types={TYPES_ACCUEIL}
+              places={await getPlacesFormations(supabase)}
+            />
           )}
         </div>
       </section>

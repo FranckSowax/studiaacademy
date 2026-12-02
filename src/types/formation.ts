@@ -2,6 +2,8 @@
 // Types — Formations (en ligne + présentiel)
 // ============================================
 
+import type { TypeFormation } from '@/lib/formations/type-formation'
+
 export type LessonType = 'video' | 'pdf' | 'texte' | 'quiz'
 export type EnrollmentStatus = 'pending' | 'active' | 'rejected' | 'completed' | 'revoked'
 export type ReservationStatus = 'reserved' | 'confirmed' | 'cancelled'
@@ -14,6 +16,8 @@ export interface Formation {
   description: string | null
   cover_image: string | null
   categorie: string | null
+  /** Catégorie affichée (enum `formation_type`) ; absente tant que la migration formations_type n'est pas appliquée. */
+  type_formation?: TypeFormation | null
   niveau: string
   duree_estimee: string | null
   prix_fcfa: number

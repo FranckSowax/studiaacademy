@@ -12,6 +12,7 @@ import { updateFormation } from '@/lib/formations/admin-actions'
 import { INTRO_VIDEO_MAX, resoudreVideoIntro, vignetteVideoIntro } from '@/lib/formations/intro-video'
 import { capturerVignette } from '@/lib/formations/video-capture'
 import { SECTEURS } from '@/lib/secteurs'
+import { LIBELLES_TYPE_FORMATION, normaliserTypeFormation, TYPES_FORMATION } from '@/lib/formations/type-formation'
 import type { Formation } from '@/types/formation'
 
 const IMAGE_MAX_OCTETS = 5 * 1024 * 1024
@@ -50,6 +51,7 @@ export function AdminFormationEditor({ formation, onClose }: { formation: Format
     intro_video_url: formation.intro_video_url ?? '',
     secteur_slug: formation.secteur_slug ?? '',
     places_max: formation.places_max ? String(formation.places_max) : '',
+    type_formation: normaliserTypeFormation(formation.type_formation),
   })
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -158,6 +160,9 @@ export function AdminFormationEditor({ formation, onClose }: { formation: Format
       ...(form.places_max.trim() !== (formation.places_max ? String(formation.places_max) : '')
         ? { places_max: form.places_max.trim() === '' ? null : Number(form.places_max) }
         : {}),
+      ...(form.type_formation !== normaliserTypeFormation(formation.type_formation)
+        ? { type_formation: form.type_formation }
+        : {}),
     })
     setSaving(false)
     if (!res.success) return setErreur(res.error || 'Enregistrement impossible.')
@@ -181,6 +186,24 @@ export function AdminFormationEditor({ formation, onClose }: { formation: Format
         </div>
 
         <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
+          <Champ
+            id="f-type"
+            label="Catégorie"
+            aide="Badge sur la couverture et ligne de la formation sur l'accueil et le catalogue en ligne."
+          >
+            <select
+              id="f-type"
+              value={form.type_formation}
+              onChange={(e) => setForm((f) => ({ ...f, type_formation: normaliserTypeFormation(e.target.value) }))}
+              className="h-10 w-full rounded-xl border border-input bg-white px-3 text-sm"
+            >
+              {TYPES_FORMATION.map((t) => (
+                <option key={t} value={t}>
+                  {LIBELLES_TYPE_FORMATION[t]}
+                </option>
+              ))}
+            </select>
+          </Champ>
           <Champ id="f-titre" label="Titre *"><Input id="f-titre" {...champ('titre')} maxLength={160} className="rounded-xl" /></Champ>
           <Champ id="f-sous-titre" label="Sous-titre"><Input id="f-sous-titre" {...champ('sous_titre')} maxLength={240} className="rounded-xl" /></Champ>
 
@@ -189,7 +212,7 @@ export function AdminFormationEditor({ formation, onClose }: { formation: Format
               <Input id="f-prix" type="number" min={0} step={1} inputMode="numeric" {...champ('prix_fcfa')} className="rounded-xl" />
             </Champ>
             <Champ id="f-duree" label="Durée estimée"><Input id="f-duree" placeholder="6 semaines" {...champ('duree_estimee')} className="rounded-xl" /></Champ>
-            <Champ id="f-categorie" label="Catégorie"><Input id="f-categorie" {...champ('categorie')} className="rounded-xl" /></Champ>
+            <Champ id="f-categorie" label="Thématique"><Input id="f-categorie" {...champ('categorie')} className="rounded-xl" /></Champ>
             <Champ id="f-niveau" label="Niveau"><Input id="f-niveau" placeholder="Tous niveaux" {...champ('niveau')} className="rounded-xl" /></Champ>
           </div>
 

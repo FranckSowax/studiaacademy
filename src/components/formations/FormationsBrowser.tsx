@@ -2,9 +2,10 @@
 
 import { useState, useMemo } from 'react'
 import { Search, PlayCircle, X } from 'lucide-react'
-import { CourseCard, type CatalogFormation } from '@/components/home/CourseCatalog'
+import { LigneFormations, type CatalogFormation } from '@/components/home/CourseCatalog'
 import { SECTEURS } from '@/lib/secteurs'
-import { etatPlaces, type PlacesParFormation } from '@/lib/formations/places'
+import type { PlacesParFormation } from '@/lib/formations/places'
+import { libelleTypeFormation, regrouperParType } from '@/lib/formations/type-formation'
 
 /** Même forme que les cartes de l'accueil : une seule carte pour les deux pages. */
 export type BrowserFormation = CatalogFormation
@@ -64,22 +65,13 @@ export function FormationsBrowser({
       if (query && !(
         f.titre.toLowerCase().includes(query) ||
         (f.sous_titre ?? '').toLowerCase().includes(query) ||
-        cat.toLowerCase().includes(query))) return false
+        cat.toLowerCase().includes(query) ||
+        (libelleTypeFormation(f.type_formation) ?? '').toLowerCase().includes(query))) return false
       return true
     })
 
-    const byCat = new Map<string, BrowserFormation[]>()
-    for (const f of filtered) {
-      const cat = f.categorie ?? 'Autres formations'
-      const arr = byCat.get(cat) ?? []
-      arr.push(f); byCat.set(cat, arr)
-    }
-    const cats = [...byCat.keys()].sort((a, b) => {
-      const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b)
-      if (ia === -1 && ib === -1) return a.localeCompare(b)
-      if (ia === -1) return 1; if (ib === -1) return -1; return ia - ib
-    })
-    return cats.map((c) => ({ cat: c, items: byCat.get(c)! }))
+    // Une ligne par catégorie (Ateliers & Masterclass, Formations courtes…), dans l'ordre fixé.
+    return regrouperParType(filtered)
   }, [formations, q, secteur, niveau, prix])
 
   const total = groups.reduce((s, g) => s + g.items.length, 0)
@@ -133,17 +125,7 @@ export function FormationsBrowser({
       ) : (
         <div className="space-y-10">
           {groups.map((g) => (
-            <section key={g.cat}>
-              <div className="flex items-baseline justify-between mb-4">
-                <h2 className="text-xl font-bold font-heading text-gray-900">{g.cat}</h2>
-                <span className="text-xs text-gray-400">{g.items.length} formation{g.items.length > 1 ? 's' : ''}</span>
-              </div>
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {g.items.map((f) => (
-                  <CourseCard key={f.id} f={f} places={etatPlaces(places[f.id]?.max, places[f.id]?.prises)} />
-                ))}
-              </div>
-            </section>
+            <LigneFormations key={g.type} groupe={g} places={places} />
           ))}
         </div>
       )}
