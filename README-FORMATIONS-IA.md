@@ -54,7 +54,7 @@ dans le RPC `fia_inscrire` — l'insert échoue sinon).
 |---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | URL du projet Supabase (déjà utilisée par le site) |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Clé anon (déjà utilisée) |
-| `NEXT_PUBLIC_SITE_URL` | URL publique du site (sitemap/robots), ex. `https://www.studia-academy.ga` |
+| `NEXT_PUBLIC_SITE_URL` | URL publique du site (sitemap/robots), ex. `https://www.studia.academy` |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | Numéro WhatsApp Studia, format international sans `+` ni espaces, ex. `24106XXXXXX` |
 | `NEXT_PUBLIC_AIRTEL_MONEY` | Numéro Airtel Money affiché sur la page merci |
 | `NEXT_PUBLIC_MOOV_MONEY` | Numéro Moov Money affiché sur la page merci |

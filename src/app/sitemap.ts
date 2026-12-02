@@ -1,9 +1,10 @@
 import type { MetadataRoute } from 'next'
 import { formationsIA } from '@/lib/formations-ia'
 import { SECTEURS } from '@/lib/secteurs'
+import { getAppConfig } from '@/lib/config/app-config'
 
-const BASE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? 'https://www.studia-academy.ga'
+// WHY: une seule source pour l'adresse du site, qui ignore aussi une variable laissée vide.
+const BASE_URL = getAppConfig().brand.siteUrl
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticRoutes = [
