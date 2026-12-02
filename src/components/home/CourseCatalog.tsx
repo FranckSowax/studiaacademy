@@ -36,7 +36,7 @@ export function CourseCard({ f, places }: { f: CatalogFormation; places: EtatPla
       href={`/formations/en-ligne/${f.slug}`}
       className="group flex w-full flex-col overflow-hidden rounded-2xl border border-[#ece4d8] bg-white transition-all duration-300 hover:-translate-y-1 hover:border-[#e97e42]/50 hover:shadow-[0_18px_40px_-18px_rgba(168,77,22,0.45)]"
     >
-      <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-[#fbe6d6] to-[#f3ede3]">
+      <div className="relative aspect-[16/9] overflow-hidden bg-gradient-to-br from-[#fbe6d6] to-[#f3ede3]">
         {f.cover_image ? (
           <Image
             src={f.cover_image}
