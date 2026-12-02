@@ -1,0 +1,75 @@
+import { NextRequest } from 'next/server'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+const identity = vi.hoisted(() => ({ getInboxIdentity: vi.fn() }))
+const admin = vi.hoisted(() => ({ createAdminClient: vi.fn() }))
+const runner = vi.hoisted(() => ({ runAllDrips: vi.fn(), runFlux: vi.fn(), diffusionInstalled: vi.fn() }))
+
+vi.mock('@/lib/inbox/identity', () => identity)
+vi.mock('@/lib/supabase/admin', () => admin)
+vi.mock('@/lib/diffusion/runner', async (original) => ({ ...(await original<object>()), ...runner }))
+
+import { DELETE, GET, POST } from './route'
+import { POST as RUN } from './run/route'
+import { DELETE as MEDIA_DELETE, GET as MEDIA_GET, PATCH as MEDIA_PATCH, POST as MEDIA_POST } from './media/route'
+import { POST as CRON } from '../jobs/diffusion/route'
+
+const req = (url: string, init?: { method?: string; body?: unknown; headers?: Record<string, string> }) =>
+  new NextRequest(`http://localhost${url}`, {
+    method: init?.method ?? 'GET',
+    body: init?.body === undefined ? undefined : JSON.stringify(init.body),
+    headers: init?.headers,
+  })
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  admin.createAdminClient.mockReturnValue({})
+})
+
+describe('accès à l’onglet Diffusion', () => {
+  it('sans rôle d’équipe (élève, formateur, visiteur) : 403 partout, aucune lecture', async () => {
+    identity.getInboxIdentity.mockResolvedValue(null)
+    const responses = await Promise.all([
+      GET(req('/api/inbox/diffusion')),
+      POST(req('/api/inbox/diffusion', { method: 'POST', body: { create: true } })),
+      DELETE(req('/api/inbox/diffusion?slot=1', { method: 'DELETE' })),
+      RUN(req('/api/inbox/diffusion/run', { method: 'POST', body: { slot: 1 } })),
+      MEDIA_GET(),
+      MEDIA_POST(req('/api/inbox/diffusion/media', { method: 'POST', body: {} })),
+      MEDIA_PATCH(req('/api/inbox/diffusion/media', { method: 'PATCH', body: {} })),
+      MEDIA_DELETE(req('/api/inbox/diffusion/media', { method: 'DELETE', body: {} })),
+    ])
+    expect(responses.map((r) => r.status)).toEqual(Array(8).fill(403))
+    expect(admin.createAdminClient).not.toHaveBeenCalled()
+  })
+
+  it('agent messagerie : l’accès passe la vérification', async () => {
+    identity.getInboxIdentity.mockResolvedValue({ id: 'u1', name: 'Awa', role: 'collab' })
+    runner.diffusionInstalled.mockResolvedValue(false)
+    const res = await GET(req('/api/inbox/diffusion'))
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ installed: false })
+  })
+
+  it('publier maintenant : le journal porte le nom de la personne', async () => {
+    identity.getInboxIdentity.mockResolvedValue({ id: 'u1', name: 'Awa', role: 'collab' })
+    runner.diffusionInstalled.mockResolvedValue(true)
+    runner.runFlux.mockResolvedValue({ skipped: 'disabled' })
+    await RUN(req('/api/inbox/diffusion/run', { method: 'POST', body: { slot: 2, flux: 'products' } }))
+    expect(runner.runFlux).toHaveBeenCalledWith({}, expect.objectContaining({ actor: 'Awa', slot: 2, flux: 'products', force: true }))
+  })
+})
+
+describe('tâche planifiée', () => {
+  it('sans secret configuré : refus ; mauvais secret : 401 ; bon secret : exécution', async () => {
+    vi.stubEnv('INBOX_CRON_SECRET', '')
+    expect((await CRON(req('/api/inbox/jobs/diffusion', { method: 'POST' }))).status).toBe(503)
+    vi.stubEnv('INBOX_CRON_SECRET', 'secret-de-test-assez-long')
+    expect((await CRON(req('/api/inbox/jobs/diffusion', { method: 'POST', headers: { authorization: 'Bearer faux' } }))).status).toBe(401)
+    runner.runAllDrips.mockResolvedValue([])
+    const ok = await CRON(req('/api/inbox/jobs/diffusion', { method: 'POST', headers: { authorization: 'Bearer secret-de-test-assez-long' } }))
+    expect(ok.status).toBe(200)
+    expect(runner.runAllDrips).toHaveBeenCalledWith({}, expect.objectContaining({ actor: 'cron' }))
+    vi.unstubAllEnvs()
+  })
+})
