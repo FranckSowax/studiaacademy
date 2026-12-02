@@ -55,7 +55,9 @@ function buildConfig(): AppConfig {
   return {
     brand: {
       name: env('APP_BRAND_NAME') ?? 'Studia Academy',
-      siteUrl: (env('NEXT_PUBLIC_SITE_URL') ?? 'https://www.studia-academy.ga').replace(/\/+$/, ''),
+      // WHY: www.studia.academy est l'adresse publique servie ; le domaine nu renvoie une erreur
+      // de certificat, que les robots d'aperçu (WhatsApp…) refusent.
+      siteUrl: (env('NEXT_PUBLIC_SITE_URL') ?? 'https://www.studia.academy').replace(/\/+$/, ''),
     },
     country: {
       code: env('APP_COUNTRY_CODE') ?? 'GA',

@@ -39,7 +39,7 @@ Chaque étape est une écriture sur un système distant : **accord explicite req
      `WAHA_WEBHOOK_HMAC_KEY=${{waha.WHATSAPP_HOOK_HMAC_KEY}}` (références : aucun secret recopié), `WAHA_SESSION=default` ;
    - `STUDIA_TEAM_PHONE` et `NEXT_PUBLIC_WHATSAPP_NUMBER` = 24107670158 ; `INBOX_CRON_SECRET` collé par l'utilisateur ;
    - laissés vides à la demande : `NEXT_PUBLIC_SITE_URL` / `NEXT_PUBLIC_APP_URL` (liens clients vers
-     `https://www.studia-academy.ga` par défaut), `NEXT_PUBLIC_AIRTEL_MONEY`, `NEXT_PUBLIC_MOOV_MONEY` ;
+     `https://www.studia.academy` par défaut), `NEXT_PUBLIC_AIRTEL_MONEY`, `NEXT_PUBLIC_MOOV_MONEY` ;
    - `WHAPI_TOKEN` / `WHAPI_CHANNEL_ID` à supprimer une fois WAHA confirmé en prod.
 4. ⏳ **Tâches planifiées** — préparées le 2026-10-31, EN ATTENTE (staged) jusqu'au déploiement de l'app :
    - services cron `inbox-analyze` (`0 * * * *`, toutes les heures depuis le 2026-10-31) et `inbox-daily-report` (`30 23 * * *` UTC = 00:30 à Libreville,
