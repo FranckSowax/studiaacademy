@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { redirect } from 'next/navigation'
 import { AdminHeader } from '@/components/layout/admin-header'
 import { AdminSidebar } from '@/components/layout/admin-sidebar'
+import { AgentSidebar } from '@/components/inbox/AgentSidebar'
 import { totalNonLusAdmin } from '@/lib/formateur/messages'
 import { getInboxIdentity } from '@/lib/inbox/identity'
 
@@ -16,9 +17,14 @@ export default async function InboxLayout({ children }: { children: React.ReactN
   const me = await getInboxIdentity()
   if (!me) redirect('/equipe/connexion?next=/messagerie')
 
-  // WHY: un agent n'a pas accès à /admin, on ne lui montre donc pas son menu.
+  // WHY: un agent n'a pas accès à /admin : il a sa propre barre (Messagerie, Diffusion).
   if (me.role !== 'admin') {
-    return <div className={`h-dvh overflow-hidden ${FOND}`}>{children}</div>
+    return (
+      <div className="flex h-dvh overflow-hidden">
+        <AgentSidebar />
+        <div className={`h-full min-w-0 flex-1 overflow-hidden ${FOND}`}>{children}</div>
+      </div>
+    )
   }
 
   // WHY: la messagerie est sortie de /admin (les agents y entrent aussi), mais un
