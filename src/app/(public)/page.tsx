@@ -424,7 +424,7 @@ export default async function HomePage() {
                     href={`/formations/en-ligne/${featured.slug}`}
                     className="animate-fade-up animate-fade-up-delay-2 group block rotate-[1.5deg] overflow-hidden rounded-3xl bg-white shadow-2xl shadow-black/50 transition-transform duration-500 hover:rotate-0"
                   >
-                    <div className="relative aspect-[16/10] bg-gradient-to-br from-[#fbe6d6] to-[#f3ede3]">
+                    <div className="relative aspect-[16/9] bg-gradient-to-br from-[#fbe6d6] to-[#f3ede3]">
                       {featured.cover_image && (
                         <Image src={featured.cover_image} alt="" fill sizes="460px" className="object-cover" priority />
                       )}
