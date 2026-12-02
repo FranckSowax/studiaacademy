@@ -29,6 +29,8 @@ export interface Offer {
   date: string | null
   place: string | null
   duration: string | null
+  /** Rubrique de la formation (formations.categorie) ; sert aux catégories de la diffusion. */
+  category?: string | null
 }
 
 export const OFFER_GROUPS: { group: OfferGroup; label: string }[] = [

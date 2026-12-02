@@ -53,6 +53,7 @@ export async function loadOffers(): Promise<Offer[]> {
     date: null,
     place: null,
     duration: text(f.duree_estimee),
+    category: text(f.categorie),
   }))
 
   for (const e of (events ?? []) as Row[]) {
