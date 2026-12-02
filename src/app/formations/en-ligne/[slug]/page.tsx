@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -24,6 +25,27 @@ import { detailPlaces, etatPlaces } from '@/lib/formations/places'
 import { getPlacesFormations } from '@/lib/formations/places-data'
 import type { Formation, FormationLesson, FormationEnrollment } from '@/types/formation'
 import { isPaiementIntegreDisponible } from '@/lib/ebilling/client'
+import { metadataPartage } from '@/lib/formations/partage'
+
+/** Aperçu de partage (WhatsApp, Facebook…) : titre, accroche et image de couverture de la formation. */
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params
+  const supabase = await createClient()
+  const { data } = await supabase
+    .from('formations')
+    .select('slug, titre, sous_titre, description, cover_image')
+    .eq('slug', slug)
+    .eq('is_published', true)
+    .maybeSingle()
+  if (!data) return {}
+  const f = data as Pick<Formation, 'slug' | 'titre' | 'sous_titre' | 'description' | 'cover_image'>
+  return metadataPartage({
+    titre: f.titre,
+    description: f.sous_titre || f.description || 'Formation en ligne Studia Academy.',
+    image: f.cover_image,
+    chemin: `/formations/en-ligne/${f.slug}`,
+  })
+}
 
 export default async function FormationDetailPage({
   params,

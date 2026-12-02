@@ -20,6 +20,7 @@ import {
   getFormation,
 } from '@/lib/formations-ia'
 import { getSessionsBySlug } from '@/lib/formations-ia-data'
+import { metadataPartage } from '@/lib/formations/partage'
 
 export function generateStaticParams() {
   return formationsIA.map((f) => ({ slug: f.slug }))
@@ -33,13 +34,17 @@ export async function generateMetadata({
   const { slug } = await params
   const f = getFormation(slug)
   if (!f) return {}
+  // WHY: l'affiche de la vidéo d'en-tête sert de couverture à l'aperçu de partage.
+  const partage = metadataPartage({
+    titre: `${f.code} · ${f.titre} — Studia Academy`,
+    description: `« ${f.promesse} »`,
+    image: `/fia-hero-${f.slug}-poster.jpg`,
+    chemin: `/formations-ia/${f.slug}`,
+  })
   return {
+    ...partage,
     title: `${f.titre} — Formation IA à Libreville | Studia Academy`,
     description: `« ${f.promesse} ». ${f.publicCible}. 1 journée, ${f.effectif}, Libreville.`,
-    openGraph: {
-      title: `${f.code} · ${f.titre} — Studia Academy`,
-      description: `« ${f.promesse} »`,
-    },
   }
 }
 
