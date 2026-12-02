@@ -3,6 +3,7 @@ import { Poppins, Inter } from "next/font/google";
 import { Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { getAppConfig } from "@/lib/config/app-config";
 import "./globals.css";
 
 const poppins = Poppins({
@@ -24,6 +25,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  // WHY: rend absolues les URL relatives des métadonnées (og:image, og:url) ; sans adresse
+  // absolue, WhatsApp et les autres réseaux n'affichent pas l'image de l'aperçu.
+  metadataBase: new URL(getAppConfig().brand.siteUrl),
   title: "Studia Academy — Centre d'Excellence | Libreville, Gabon",
   description:
     "Studia Academy, centre d'excellence basé à Libreville (Gabon). Formations, tests de compétences, universités chinoises, audit IA entreprises et accompagnement pédagogique pour l'Afrique Centrale.",
