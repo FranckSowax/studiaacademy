@@ -26,6 +26,7 @@ import { getPlacesFormations } from '@/lib/formations/places-data'
 import type { Formation, FormationLesson, FormationEnrollment } from '@/types/formation'
 import { isPaiementIntegreDisponible } from '@/lib/ebilling/client'
 import { metadataPartage } from '@/lib/formations/partage'
+import { TypeFormationBadge } from '@/components/formations/TypeFormationBadge'
 
 /** Aperçu de partage (WhatsApp, Facebook…) : titre, accroche et image de couverture de la formation. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -168,6 +169,7 @@ export default async function FormationDetailPage({
                       </div>
                     )}
                     {estFormationMetier(f) && <UpgradeMetierSticker className="absolute left-3 top-3" />}
+                    <TypeFormationBadge type={f.type_formation} className="absolute right-3 top-3" />
                     <PlacesLimiteesBandeau etat={places} />
                   </div>
                   <div className="p-6">

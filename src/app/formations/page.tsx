@@ -15,6 +15,7 @@ import { horsCollectionMetier } from '@/lib/formations/secteur-link'
 import { EVENT_TYPE_LABELS, lienEvenement, placesRestantes, typeEvenement } from '@/lib/events/rules'
 import { formatNumber } from '@/lib/utils'
 import { PlacesLimiteesBandeau } from '@/components/formations/PlacesLimiteesBandeau'
+import { TypeFormationBadge } from '@/components/formations/TypeFormationBadge'
 import { etatPlaces } from '@/lib/formations/places'
 import { getPlacesFormations } from '@/lib/formations/places-data'
 import type { PresentielSession } from '@/types/formation'
@@ -32,6 +33,7 @@ interface FormationCarte {
   slug: string
   titre: string
   categorie: string | null
+  type_formation?: string | null
   niveau: string | null
   duree_estimee: string | null
   prix_fcfa: number | null
@@ -68,7 +70,7 @@ export default async function FormationsLandingPage() {
     getPlacesFormations(supabase),
     supabase
       .from('formations')
-      .select('id, slug, titre, categorie, niveau, duree_estimee, prix_fcfa, cover_image')
+      .select('id, slug, titre, categorie, type_formation, niveau, duree_estimee, prix_fcfa, cover_image')
       .eq('is_published', true)
       .order('ordre', { ascending: true })
       .order('created_at', { ascending: false }),
@@ -267,6 +269,7 @@ export default async function FormationsLandingPage() {
                         // eslint-disable-next-line @next/next/no-img-element -- adresse libre saisie par l'admin (hôte non prévu par next/image)
                         <img src={f.cover_image} alt="" loading="lazy" className="h-full w-full object-cover" />
                       )}
+                      <TypeFormationBadge type={f.type_formation} className="absolute left-3 top-3" />
                       <span className="absolute right-3 top-3 rounded-full bg-gray-900/80 px-2.5 py-1 text-xs font-semibold text-white">
                         {prix(f.prix_fcfa)}
                       </span>
