@@ -97,19 +97,25 @@ const parcours = [
   },
 ]
 
+// WHY: reprend le parcours réel de /entreprise/diagnostic (fiche de 2 min, questionnaire de 8 min,
+// synthèse à la clôture). Aucun délai de rapport n'est promis : la synthèse dépend de la clôture.
 const diagnosticSteps = [
-  { title: 'Créez votre campagne', text: 'Vous recevez un lien de test unique à partager à vos collaborateurs.' },
-  { title: 'Vos équipes répondent', text: 'Quelques minutes par salarié, depuis un téléphone ou un ordinateur.' },
-  { title: 'Recevez votre rapport', text: 'En 48 h : le niveau de vos effectifs et un pack de formation sur mesure.' },
+  { title: 'Décrivez votre entreprise', text: 'Deux minutes : votre secteur et vos départements.' },
+  { title: 'Vos équipes répondent', text: 'Un questionnaire adapté, 8 minutes par salarié sur son téléphone.' },
+  {
+    title: 'Recevez la synthèse',
+    text: 'À la clôture : les heures passées par tâche et celles où l’IA peut vous en faire gagner.',
+  },
 ]
 
-// Barres purement illustratives — l'aperçu est étiqueté « Exemple » dans l'interface.
+// Valeurs purement illustratives — l'aperçu est étiqueté « Exemple » dans l'interface.
 const reportPreview = [
-  { label: 'Bureautique', value: 72 },
-  { label: 'IA générative', value: 38 },
-  { label: 'Données & reporting', value: 54 },
-  { label: 'Cybersécurité', value: 45 },
+  { label: 'Saisie et ressaisie de données', heures: 620 },
+  { label: 'Comptes rendus et rapports', heures: 410 },
+  { label: 'Recherche d’informations', heures: 350 },
+  { label: 'Réponses aux e-mails', heures: 280 },
 ]
+const REPORT_PREVIEW_MAX = Math.max(...reportPreview.map((r) => r.heures))
 
 const testimonials = [
   {
@@ -673,11 +679,11 @@ export default async function HomePage() {
               03 · Diagnostic entreprise
             </p>
             <h2 className="font-heading text-3xl font-extrabold leading-tight md:text-[2.6rem]">
-              Où en sont vraiment vos équipes sur le digital et l&apos;IA&nbsp;?
+              Où part le temps de vos équipes&nbsp;?
             </h2>
             <p className="mt-4 max-w-lg text-lg text-white/70">
-              Envoyez un test de compétences à vos collaborateurs. Vous recevez un rapport clair du niveau de vos
-              effectifs et un pack de formation sur mesure.
+              Un questionnaire adapté à votre secteur, rempli par vos collaborateurs. Vous voyez les tâches qui
+              coûtent le plus d&apos;heures et celles où l&apos;IA peut faire gagner du temps.
             </p>
 
             <ol className="mt-8 space-y-4">
@@ -710,15 +716,15 @@ export default async function HomePage() {
                 Offre entreprise
               </Link>
             </div>
-            <p className="mt-4 text-sm text-white/50">Gratuit · sans engagement · rapport sous 48 h</p>
+            <p className="mt-4 text-sm text-white/50">Gratuit · sans engagement · 8 min par salarié</p>
           </div>
 
           {/* Aperçu de rapport (illustratif) */}
           <div className="rounded-3xl border border-white/10 bg-[#1b1714] p-6 shadow-2xl md:p-8">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-white/50">Exemple de rapport</p>
-                <p className="mt-1 font-heading text-lg font-bold">Niveau digital des effectifs</p>
+                <p className="text-xs font-semibold uppercase tracking-wider text-white/50">Exemple de synthèse</p>
+                <p className="mt-1 font-heading text-lg font-bold">Heures par an, par tâche</p>
               </div>
               <span className="rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white/70">Aperçu</span>
             </div>
@@ -728,12 +734,12 @@ export default async function HomePage() {
                 <div key={r.label}>
                   <div className="mb-1.5 flex items-center justify-between text-sm">
                     <span className="text-white/80">{r.label}</span>
-                    <span className="font-heading font-bold text-[#f3a268]">{r.value} %</span>
+                    <span className="flex-shrink-0 pl-3 font-heading font-bold text-[#f3a268]">{r.heures} h</span>
                   </div>
                   <div className="h-2.5 overflow-hidden rounded-full bg-white/10">
                     <div
                       className="h-full rounded-full bg-gradient-to-r from-[#e97e42] to-[#f8b98a]"
-                      style={{ width: `${r.value}%` }}
+                      style={{ width: `${Math.round((r.heures / REPORT_PREVIEW_MAX) * 100)}%` }}
                     />
                   </div>
                 </div>
@@ -743,8 +749,8 @@ export default async function HomePage() {
             <div className="mt-7 flex items-start gap-3 rounded-2xl bg-white/5 p-4">
               <Send className="mt-0.5 h-5 w-5 flex-shrink-0 text-[#f3a268]" />
               <p className="text-sm text-white/70">
-                <strong className="text-white">Pack recommandé :</strong> le rapport se termine par les formations
-                prioritaires pour vos équipes, en ligne ou en présentiel.
+                <strong className="text-white">Et ensuite :</strong> la synthèse indique aussi les sujets que vos
+                équipes veulent approfondir et les formats qu&apos;elles préfèrent.
               </p>
             </div>
           </div>
