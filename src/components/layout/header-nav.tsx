@@ -17,11 +17,15 @@ const navLinks = [
 
 interface HeaderNavProps {
   userEmail?: string | null
+  /** Page à fond clair : le menu s'affiche d'emblée sur fond blanc, texte sombre. */
+  fondClair?: boolean
 }
 
-export function HeaderNav({ userEmail }: HeaderNavProps) {
+export function HeaderNav({ userEmail, fondClair = false }: HeaderNavProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
-  const scrolled = useScrolled(50)
+  // WHY: le menu transparent à texte blanc est fait pour un haut de page sombre ; sur un fond
+  // clair il serait illisible avant le défilement. `fondClair` force l'apparence « défilée ».
+  const scrolled = useScrolled(50) || fondClair
 
   return (
     <>

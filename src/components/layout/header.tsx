@@ -1,6 +1,12 @@
 import { HeaderNav } from './header-nav'
 
-export async function Header() {
+/**
+ * En-tête du site.
+ * @example
+ * <Header />            // haut de page sombre (par défaut)
+ * <Header fondClair />  // page à fond clair
+ */
+export async function Header({ fondClair = false }: { fondClair?: boolean } = {}) {
   let userEmail: string | null = null
 
   if (
@@ -17,5 +23,5 @@ export async function Header() {
     }
   }
 
-  return <HeaderNav userEmail={userEmail} />
+  return <HeaderNav userEmail={userEmail} fondClair={fondClair} />
 }

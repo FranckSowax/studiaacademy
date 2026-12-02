@@ -13,7 +13,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/formations-ia/entreprises',
     '/formations',
     '/outils',
-    '/entreprise',
+    '/entreprise/diagnostic',
     '/institut-francais',
     '/studia-labs',
     '/contact',
