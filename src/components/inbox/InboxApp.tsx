@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ClipboardList, LayoutDashboard, Loader2, Megaphone, MessageCircle, Pin, Search } from 'lucide-react'
+import { ClipboardList, LayoutDashboard, Loader2, MessageCircle, Pin, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import {
@@ -108,13 +108,6 @@ export function InboxApp({ brandName, isAdmin, initialConversationId = null, ini
             title="Recherches clients"
           >
             <ClipboardList className="size-4" /> <span className="hidden sm:inline">Recherches</span>
-          </Link>
-          <Link
-            href="/messagerie/diffusion"
-            className="flex items-center gap-1 text-slate-500 hover:text-slate-900"
-            title="Diffusion : campagnes WhatsApp, Facebook, Instagram"
-          >
-            <Megaphone className="size-4" /> <span className="hidden sm:inline">Diffusion</span>
           </Link>
           {isAdmin && (
             <Link href="/admin" className="hidden items-center gap-1 text-slate-500 hover:text-slate-900 sm:flex">
