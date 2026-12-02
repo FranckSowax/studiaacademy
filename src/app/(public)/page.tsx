@@ -6,7 +6,6 @@ import {
   ArrowRight,
   ArrowUpRight,
   Award,
-  Building2,
   CalendarDays,
   CheckCircle,
   ClipboardCheck,
@@ -707,13 +706,6 @@ export default async function HomePage() {
               >
                 Lancer mon diagnostic gratuit
                 <ArrowRight className="h-5 w-5" />
-              </Link>
-              <Link
-                href="/entreprise"
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/25 px-7 py-4 font-semibold text-white transition-colors hover:bg-white/10"
-              >
-                <Building2 className="h-5 w-5" />
-                Offre entreprise
               </Link>
             </div>
             <p className="mt-4 text-sm text-white/50">Gratuit · sans engagement · 8 min par salarié</p>
