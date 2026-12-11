@@ -8,6 +8,7 @@ import { toThreadMessage, type ThreadMessageDto } from './dto'
 import type { InboxIdentity } from './identity'
 import { ingestMessage } from './ingest'
 import { mediaKindForMime, readLibraryFile } from './library'
+import { fetchLinkPreviewImage } from './link-preview'
 import { describeWahaMessage } from './waha-message'
 
 export const MAX_TEXT_LENGTH = 4096
@@ -45,6 +46,23 @@ export async function recordSentMessage(
 }
 
 /**
+ * Envoie un texte ; s'il contient un lien dont la page a une image de
+ * partage, l'envoie en photo avec le texte en légende (aperçu visible chez
+ * le client). Sinon, ou si l'envoi de la photo échoue, envoie le texte seul.
+ */
+async function sendTextWithLinkPreview(chatId: string, text: string): Promise<unknown> {
+  const image = await fetchLinkPreviewImage(text)
+  if (image) {
+    try {
+      return await sendMediaToChat(chatId, 'image', image, text)
+    } catch (error) {
+      console.warn('[inbox-send] aperçu du lien non envoyé, repli en texte:', error instanceof Error ? error.message : 'erreur')
+    }
+  }
+  return sendTextToChat(chatId, text)
+}
+
+/**
  * Envoie un texte ou un fichier de la médiathèque dans une conversation,
  * l'inscrit avec son auteur, et attribue la conversation à la personne
  * si personne ne s'en occupait encore.
@@ -70,7 +88,7 @@ export async function sendFromInbox(
     const text = payload.text.trim()
     if (!text) throw new InboxSendError('Message vide')
     if (text.length > MAX_TEXT_LENGTH) throw new InboxSendError('Message trop long (4096 caractères max)')
-    raw = await sendTextToChat(conv.chat_id, text)
+    raw = await sendTextWithLinkPreview(conv.chat_id, text)
   } else {
     const file = await readLibraryFile(payload.libraryId)
     if (!file) throw new InboxSendError('Fichier introuvable dans la médiathèque')

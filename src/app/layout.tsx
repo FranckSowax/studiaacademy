@@ -54,6 +54,13 @@ export const metadata: Metadata = {
     type: "website",
     locale: "fr_GA",
     siteName: "Studia Academy",
+    // WHY: sans image de partage, un lien vers le site arrive sans aperçu
+    // visuel sur WhatsApp et Facebook (y compris depuis la messagerie).
+    images: [{ url: "/hero-studia-poster.jpg", width: 1920, height: 824, alt: "Studia Academy" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/hero-studia-poster.jpg"],
   },
 };
 
