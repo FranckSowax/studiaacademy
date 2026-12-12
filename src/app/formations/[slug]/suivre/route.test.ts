@@ -109,8 +109,8 @@ describe('GET /formations/[slug]/suivre', () => {
       expect(fauxFetch).not.toHaveBeenCalled()
     })
 
-    it('compte de démonstration : ticket demandé et redirection vers Studia Live', async () => {
-      etat.user = { id: ELEVE, email: 'Demo@Studia-Academy.com', user_metadata: {} }
+    it('compte administrateur : ticket demandé et redirection vers Studia Live', async () => {
+      etat.user = { id: ELEVE, email: 'StudiaGabon@Gmail.com', user_metadata: {} }
       const res = await appeler()
       expect(res.status).toBe(302)
       expect(res.headers.get('location')).toBe(ENTREE)
