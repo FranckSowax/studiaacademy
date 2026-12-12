@@ -205,13 +205,6 @@ function FormulaireConnexion() {
               S'inscrire
             </Link>
           </div>
-
-          {/* Demo account info */}
-          <div className="mt-6 p-4 bg-[#fff7ed] rounded-lg border border-[#e97e42]/20">
-            <p className="text-sm font-medium text-[#d56a2e] mb-2">Compte démo:</p>
-            <p className="text-xs text-[#e97e42]">Email: demo@studia-academy.com</p>
-            <p className="text-xs text-[#e97e42]">Mot de passe: Demo2024!</p>
-          </div>
         </CardContent>
       </Card>
     </div>
