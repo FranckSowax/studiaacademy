@@ -1,8 +1,14 @@
 import { type NextRequest } from 'next/server'
 import { updateSession } from '@/lib/supabase/middleware'
+import { estHoteTechnique } from '@/lib/seo/hosts'
 
 export async function middleware(request: NextRequest) {
-  return await updateSession(request)
+  const response = await updateSession(request)
+  // WHY: le domaine Railway sert le même site que www.studia.academy ; sans cette consigne,
+  // Google l'indexe en doublon.
+  const hote = request.headers.get('x-forwarded-host') ?? request.headers.get('host')
+  if (estHoteTechnique(hote)) response.headers.set('X-Robots-Tag', 'noindex, nofollow')
+  return response
 }
 
 export const config = {

@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Header } from '@/components/layout/header'
@@ -12,6 +13,12 @@ import {
 } from 'lucide-react'
 import type { LabsSolution } from '@/types/labs'
 import { WHATSAPP_NUMBER } from '@/lib/formations-ia'
+
+export const metadata: Metadata = {
+  title: 'Studia Labs — Solutions IA et développement sur mesure au Gabon',
+  description:
+    'Studia Labs conçoit des solutions IA, des applications et des automatisations pour les entreprises du Gabon : audit, développement, intégration et accompagnement.',
+}
 
 const serviceIcons: Record<string, React.ComponentType<{ className?: string; style?: React.CSSProperties }>> = {
   Brain, Code2, Workflow, BarChart3, Cloud, Lightbulb, MessageCircle,

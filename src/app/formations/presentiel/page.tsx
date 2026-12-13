@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
@@ -9,6 +10,12 @@ import { SessionCard } from '@/components/formations/SessionCard'
 import { getAppConfig } from '@/lib/config/app-config'
 import type { PresentielSession } from '@/types/formation'
 import { isPaiementIntegreDisponible } from '@/lib/ebilling/client'
+
+export const metadata: Metadata = {
+  title: 'Formations en présentiel à Libreville — Studia Academy',
+  description:
+    'Les prochains événements et formations Studia Academy en salle à Libreville : dates, lieux, places restantes et inscription en ligne.',
+}
 
 /** Un événement commencé depuis moins de 24 h compte encore comme « à venir ». */
 const depuisHier = () => new Date(Date.now() - 86400000).toISOString()

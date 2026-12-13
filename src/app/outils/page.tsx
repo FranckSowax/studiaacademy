@@ -1,10 +1,17 @@
 export const dynamic = 'force-dynamic'
 
+import type { Metadata } from 'next'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
 import { aiServices, coverFor } from '@/lib/ai-services/definitions'
 import { Sparkles } from 'lucide-react'
 import { OutilsCatalogue, type CatalogueService } from '@/components/outils/OutilsCatalogue'
+
+export const metadata: Metadata = {
+  title: 'Outils IA — CV, révisions, courriers en 2 minutes | Studia Academy',
+  description:
+    'Plus de 40 outils IA pour les élèves, les profs, les parents et les pros au Gabon : révisions, exercices, CV, candidatures, courriers. Prêts à utiliser, paiement Mobile Money.',
+}
 
 export default async function OutilsPage({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
   const { p } = await searchParams

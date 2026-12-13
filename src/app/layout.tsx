@@ -28,6 +28,9 @@ export const metadata: Metadata = {
   // WHY: rend absolues les URL relatives des métadonnées (og:image, og:url) ; sans adresse
   // absolue, WhatsApp et les autres réseaux n'affichent pas l'image de l'aperçu.
   metadataBase: new URL(getAppConfig().brand.siteUrl),
+  // WHY: « ./ » se résout sur le chemin de la page en cours : chaque page reçoit une adresse
+  // canonique sur le domaine public, sans paramètres d'URL. Une page peut la remplacer.
+  alternates: { canonical: './' },
   title: "Studia Academy — Centre d'Excellence | Libreville, Gabon",
   description:
     "Studia Academy, centre d'excellence basé à Libreville (Gabon). Formations, tests de compétences, universités chinoises, audit IA entreprises et accompagnement pédagogique pour l'Afrique Centrale.",

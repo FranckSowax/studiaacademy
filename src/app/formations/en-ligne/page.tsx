@@ -1,5 +1,6 @@
 export const dynamic = 'force-dynamic'
 
+import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Header } from '@/components/layout/header'
 import { Footer } from '@/components/layout/footer'
@@ -7,6 +8,12 @@ import { createClient } from '@/lib/supabase/server'
 import { ArrowLeft, Monitor, PlayCircle } from 'lucide-react'
 import { FormationsBrowser, type BrowserFormation } from '@/components/formations/FormationsBrowser'
 import { getPlacesFormations } from '@/lib/formations/places-data'
+
+export const metadata: Metadata = {
+  title: 'Formations en ligne au Gabon — Studia Academy',
+  description:
+    'Ateliers, formations courtes et certifiantes à suivre en ligne, à votre rythme : IA, bureautique, langues, métiers. Inscription en ligne, paiement Mobile Money.',
+}
 
 const firstParam = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.slice(0, 100)
 

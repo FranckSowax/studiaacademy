@@ -1,6 +1,13 @@
+import type { Metadata } from 'next'
 import { GraduationCap, Target, Users, Globe, Award, Zap } from 'lucide-react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+
+export const metadata: Metadata = {
+  title: 'À propos — Studia Academy, centre de formation à Libreville',
+  description:
+    "Studia Academy forme les particuliers et les entreprises du Gabon à l'intelligence artificielle et aux compétences numériques, en ligne et en présentiel à Libreville.",
+}
 
 const values = [
   {
