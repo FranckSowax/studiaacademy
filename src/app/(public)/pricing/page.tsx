@@ -1,7 +1,14 @@
+import type { Metadata } from 'next'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Check } from 'lucide-react'
 import Link from 'next/link'
+
+export const metadata: Metadata = {
+  title: 'Tarifs — Studia Academy',
+  description:
+    'Les tarifs de Studia Academy en francs CFA : formule gratuite pour découvrir, formule Pro pour les formations et les outils IA. Paiement Mobile Money.',
+}
 
 export default function PricingPage() {
   const plans = [

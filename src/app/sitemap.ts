@@ -1,17 +1,45 @@
 import type { MetadataRoute } from 'next'
 import { formationsIA } from '@/lib/formations-ia'
 import { SECTEURS } from '@/lib/secteurs'
+import { aiServices } from '@/lib/ai-services/definitions'
 import { getAppConfig } from '@/lib/config/app-config'
+import { createClient } from '@/lib/supabase/server'
 
 // WHY: une seule source pour l'adresse du site, qui ignore aussi une variable laissée vide.
 const BASE_URL = getAppConfig().brand.siteUrl
 
-export default function sitemap(): MetadataRoute.Sitemap {
+/**
+ * Formations en ligne publiées, lues en base.
+ *
+ * WHY: une panne de la base ne doit pas faire tomber tout le sitemap ; on renvoie alors
+ * les pages fixes seules.
+ */
+async function formationsEnLigneRoutes(): Promise<MetadataRoute.Sitemap> {
+  try {
+    const supabase = await createClient()
+    const { data } = await supabase
+      .from('formations')
+      .select('slug, updated_at, created_at')
+      .eq('is_published', true)
+    return (data ?? []).map((f) => ({
+      url: `${BASE_URL}/formations/en-ligne/${f.slug}`,
+      lastModified: new Date(f.updated_at ?? f.created_at ?? Date.now()),
+      changeFrequency: 'weekly' as const,
+      priority: 0.8,
+    }))
+  } catch {
+    return []
+  }
+}
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes = [
     '',
     '/formations-ia',
     '/formations-ia/entreprises',
     '/formations',
+    '/formations/en-ligne',
+    '/formations/presentiel',
     '/outils',
     '/entreprise/diagnostic',
     '/institut-francais',
@@ -41,5 +69,18 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.8,
   }))
 
-  return [...staticRoutes, ...formationRoutes, ...metierRoutes]
+  const outilRoutes = aiServices.map((s) => ({
+    url: `${BASE_URL}/outils/${s.slug}`,
+    lastModified: new Date(),
+    changeFrequency: 'monthly' as const,
+    priority: 0.6,
+  }))
+
+  return [
+    ...staticRoutes,
+    ...formationRoutes,
+    ...metierRoutes,
+    ...(await formationsEnLigneRoutes()),
+    ...outilRoutes,
+  ]
 }
