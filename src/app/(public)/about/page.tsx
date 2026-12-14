@@ -49,7 +49,7 @@ const values = [
     icon: Award,
     title: 'Certification reconnue',
     description:
-      "Nos certifications sont adossées à des référentiels internationaux et vérifiables numériquement par les employeurs partenaires.",
+      "Chaque parcours terminé se conclut par un certificat Studia Academy qui détaille les compétences acquises.",
     color: '#F43F5E',
   },
 ]
@@ -63,8 +63,8 @@ const team = [
   },
   {
     name: 'Nos coaches',
-    role: 'Experts certifiés',
-    description: '+20 coaches et formateurs certifiés, locaux et internationaux.',
+    role: 'Formateurs praticiens',
+    description: 'Des formateurs praticiens de l’IA et du numérique, basés à Libreville.',
     emoji: '👨‍🏫',
   },
   {

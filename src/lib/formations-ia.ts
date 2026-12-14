@@ -149,11 +149,7 @@ export const formationsIA: FormationIA[] = [
       { titre: 'Attestation Studia Academy', texte: 'Remise en clôture après le quiz d\'acquis.' },
     ],
     outils: ['ChatGPT', 'Claude', 'Gemini', 'Microsoft Copilot'],
-    temoignages: [
-      // Témoignages de sessions pilotes — à remplacer par de vrais verbatims clients
-      { citation: "Je pensais que l'IA n'était pas pour moi. À 16h30, j'avais automatisé mes trois tâches les plus pénibles de la semaine.", auteur: 'Marie-Claire N.', fonction: 'Assistante de direction, Libreville' },
-      { citation: 'La méthode R.C.T.F. a changé ma façon de travailler. Mes e-mails sensibles me prennent 5 minutes au lieu de 30.', auteur: 'Serge M.', fonction: 'Manager commercial' },
-    ],
+    temoignages: [],
     faq: [
       { q: 'Faut-il des connaissances techniques ?', r: 'Aucune. Si vous savez utiliser un navigateur web et une adresse e-mail, vous avez le niveau requis. Les comptes ChatGPT et Claude sont créés ensemble pendant la formation.' },
       ...faqCommunes,
@@ -214,10 +210,7 @@ export const formationsIA: FormationIA[] = [
       { titre: 'Attestation Studia Academy', texte: 'Remise en clôture.' },
     ],
     outils: ['ChatGPT', 'Claude', 'Canva Magic Studio', 'Ideogram', 'CapCut', 'Meta Business Suite'],
-    temoignages: [
-      { citation: "Je suis repartie avec mon mois de publications entièrement rédigé et mes deux premiers posts déjà programmés. Rien à refaire chez moi.", auteur: 'Aïcha B.', fonction: 'Community manager' },
-      { citation: 'La technique « 1 message → 4 réseaux » a triplé ma présence en ligne sans tripler mon temps.', auteur: 'Rodrigue O.', fonction: 'Commerçant, Libreville' },
-    ],
+    temoignages: [],
     faq: [
       { q: 'Dois-je venir avec ma marque ?', r: "Oui, c'est la force de cette journée : un questionnaire pré-formation recueille votre marque, vos réseaux et vos objectifs. Vous produisez VOTRE contenu réel, pas des exemples." },
       ...faqCommunes,
@@ -279,10 +272,7 @@ export const formationsIA: FormationIA[] = [
       { titre: 'Attestation Studia Academy', texte: 'Remise en clôture.' },
     ],
     outils: ['ChatGPT', 'Claude', 'Microsoft Copilot', 'Word Dictée', 'Gamma'],
-    temoignages: [
-      { citation: "Le module Excel m'a bluffée : je décris ce que je veux en français, l'IA me donne la formule exacte. Mon tableau de gain affiche −57 %.", auteur: 'Prisca L.', fonction: 'Comptable' },
-      { citation: 'La règle « j\'anonymise, je génère, je réinsère » a rassuré ma direction : on utilise l\'IA sans exposer nos dossiers.', auteur: 'Jean-Bosco E.', fonction: 'Responsable RH' },
-    ],
+    temoignages: [],
     faq: [
       { q: 'Je manipule des données sensibles (RH, paie). Est-ce un problème ?', r: "C'est précisément pour vous que le module confidentialité OUVRE la journée : anonymisation systématique, catégories interdites, conformité à la loi gabonaise n°001/2011. Vous apprenez à gagner du temps sans jamais exposer un dossier." },
       ...faqCommunes,
@@ -342,10 +332,7 @@ export const formationsIA: FormationIA[] = [
       { titre: 'Entretien individuel J+45', texte: '30 minutes en visio avec chaque dirigeant : revue du plan 90 jours. Inclus.' },
     ],
     outils: ['Claude Projects', 'ChatGPT / GPTs', 'NotebookLM', 'Perplexity', 'Gamma'],
-    temoignages: [
-      { citation: "L'IA contradicteur a attaqué mon projet d'investissement mieux que mon conseil d'administration. J'ai revu deux hypothèses avant de présenter.", auteur: 'Direction générale', fonction: 'Secteur bancaire' },
-      { citation: 'Je suis reparti avec mon assistant configuré et un plan 90 jours réaliste. Mes équipes passent en F1 le mois prochain.', auteur: 'Directeur', fonction: 'Institution publique' },
-    ],
+    temoignages: [],
     faq: [
       { q: 'Pourquoi le tarif n\'est-il pas affiché ?', r: 'Le format executive est sur devis : effectif réduit (6-10), cas préparés sur mesure via questionnaire confidentiel, entretien individuel de suivi à J+45. Demandez un entretien, nous répondons sous 48 h.' },
       { q: 'Quelle différence avec la F3 ?', r: 'F3 forme ceux qui produisent les documents ; F4 forme ceux qui décident. On ne parle pas de courriers — on parle de décision, de pilotage par la donnée et de la feuille de route IA de toute l\'organisation.' },
