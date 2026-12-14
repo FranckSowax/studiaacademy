@@ -88,3 +88,17 @@ export function messageValidation(p: PostEntree, lot: string, lien: string): str
 
 /** Identité enregistrée comme auteur des fichiers ajoutés par l'agent. */
 export const IDENTITE_AGENT = { id: 'agent-marketing', name: 'Maya (agent marketing)', role: 'admin' as const }
+
+/** Hôtes d'où l'agent peut faire importer un fichier par URL (générateurs d'images et site). */
+const HOTES_AUTORISES = [/\.cloudfront\.net$/, /(^|\.)higgsfield\.ai$/, /(^|\.)studia\.academy$/, /\.supabase\.co$/]
+
+export function urlImportable(raw: unknown): URL | null {
+  if (typeof raw !== 'string') return null
+  try {
+    const u = new URL(raw)
+    return u.protocol === 'https:' && HOTES_AUTORISES.some((re) => re.test(u.hostname)) ? u : null
+  } catch {
+    return null
+  }
+}
+
