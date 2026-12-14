@@ -1,5 +1,6 @@
+import { cookies } from 'next/headers'
 import { cleAgent } from '@/lib/prospection/regles'
-import { SEUIL_VALIDATION, verifierSignaturePost } from '@/lib/marketing/agent'
+import { COOKIE_VOTANT, SEUIL_VALIDATION, verifierSignaturePost } from '@/lib/marketing/agent'
 import { deciderPublication } from '@/lib/marketing/validation-action'
 import { lirePost, lireVotes } from '@/lib/marketing/service'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -12,7 +13,7 @@ const MESSAGES: Record<string, string> = {
   valide: '✅ Seuil atteint : publication validée. Maya la publiera au créneau prévu.',
   refuse: '❌ Publication refusée : le seuil de validations ne peut plus être atteint.',
   deja: 'Cette publication a déjà été validée ou refusée.',
-  non_votant: 'Ce numéro ne fait pas partie des membres qui votent. Saisissez votre numéro WhatsApp.',
+  complet: 'Tous les membres ont déjà voté pour cette publication.',
   erreur: 'Le vote n’a pas pu être enregistré. Réessayez.',
   invalide: 'Ce lien n’est pas valide.',
 }
@@ -28,7 +29,8 @@ export default async function ValiderPostPage({ searchParams }: { searchParams: 
   const client = createAdminClient()
   const post = lienOk && p ? await lirePost(client, p) : null
   if (!post || !p) return <Cadre><p className="mt-4 text-gray-700">{MESSAGES[etat === 'invalide' || !etat ? 'invalide' : etat] ?? MESSAGES.invalide}</p></Cadre>
-  const votes = await lireVotes(client, p)
+  const votes = await lireVotes(client, p, (await cookies()).get(COOKIE_VOTANT)?.value)
+  const monVote = votes.find((v) => v.moi)
   const oui = votes.filter((v) => v.vote === 'valide').length
   const sondage = post.sondage as { question: string; options: string[] } | null
   return (
@@ -47,8 +49,8 @@ export default async function ValiderPostPage({ searchParams }: { searchParams: 
       <div className="mt-4 rounded-2xl bg-gray-50 p-4 text-sm text-gray-700">
         <p className="font-semibold">Votes : {oui} validation(s) sur {SEUIL_VALIDATION} nécessaires · {votes.length - oui} refus</p>
         <ul className="mt-1">
-          {votes.map((v) => (
-            <li key={v.votant}>{v.vote === 'valide' ? '✅' : '❌'} {v.votant}{v.commentaire ? ` — ${v.commentaire}` : ''}</li>
+          {votes.map((v, i) => (
+            <li key={i}>{v.vote === 'valide' ? '✅' : '❌'}{v.moi ? ' (vous)' : ''}{v.commentaire ? ` — ${v.commentaire}` : ''}</li>
           ))}
         </ul>
       </div>
@@ -56,10 +58,7 @@ export default async function ValiderPostPage({ searchParams }: { searchParams: 
         <form action={deciderPublication} className="mt-6 space-y-3">
           <input type="hidden" name="p" value={p} />
           <input type="hidden" name="s" value={s} />
-          <label className="block text-sm font-semibold text-gray-700">
-            Votre numéro WhatsApp
-            <input name="telephone" type="tel" required autoComplete="tel" placeholder="+241 77 00 00 00" className="mt-1 w-full rounded-2xl border border-gray-300 p-3 font-normal" />
-          </label>
+          {monVote && <p className="text-sm text-gray-600">Vous avez voté {monVote.vote === 'valide' ? '✅' : '❌'}. Vous pouvez changer d’avis.</p>}
           <textarea name="commentaire" rows={3} placeholder="Correction ou commentaire (facultatif)" className="w-full rounded-2xl border border-gray-300 p-3" />
           <div className="flex gap-3">
             <button type="submit" name="decision" value="valide" className="flex-1 rounded-2xl bg-green-600 px-6 py-3 font-bold text-white hover:bg-green-700">✅ Valider</button>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { issueVote, votantsAutorises, lienValidation, lirePost, messageValidation, signaturePost, validationChatId, verifierSignaturePost } from './agent'
+import { estIdVotant, issueVote, nbVotants, lienValidation, lirePost, messageValidation, signaturePost, validationChatId, verifierSignaturePost } from './agent'
 
 const SECRET = 's'.repeat(40)
 const ID = '3f1c2b7a-6d5e-4f80-9a1b-2c3d4e5f6071'
@@ -59,9 +59,11 @@ describe('import de média par URL', () => {
     expect(issueVote(['refuse', 'refuse', 'refuse'], 5)).toBe('refuse')
   })
 
-  it('votants : numéros normalisés et dédoublonnés', () => {
-    const v = votantsAutorises({ MARKETING_VOTANTS: '+33 6 24 57 66 20, 077 67 01 58,+33624576620' } as unknown as NodeJS.ProcessEnv)
-    expect(v).toEqual(['33624576620', '24177670158'])
+  it('votants : 5 par défaut, identifiant anonyme au format UUID', () => {
+    expect(nbVotants({} as NodeJS.ProcessEnv)).toBe(5)
+    expect(nbVotants({ MARKETING_NB_VOTANTS: '7' } as unknown as NodeJS.ProcessEnv)).toBe(7)
+    expect(estIdVotant(ID)).toBe(true)
+    expect(estIdVotant('33624576620')).toBe(false)
   })
 })
 
