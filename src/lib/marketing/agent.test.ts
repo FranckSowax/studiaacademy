@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { lienValidation, lirePost, messageValidation, signaturePost, validationChatId, verifierSignaturePost } from './agent'
+import { issueVote, votantsAutorises, lienValidation, lirePost, messageValidation, signaturePost, validationChatId, verifierSignaturePost } from './agent'
 
 const SECRET = 's'.repeat(40)
 const ID = '3f1c2b7a-6d5e-4f80-9a1b-2c3d4e5f6071'
@@ -47,4 +47,21 @@ describe('import de média par URL', () => {
     expect(urlImportable('https://169.254.169.254/latest')).toBeNull()
     expect(urlImportable(42)).toBeNull()
   })
+
+  it('groupe WhatsApp accepté comme discussion de validation', () => {
+    expect(validationChatId({ MARKETING_VALIDATION_WHATSAPP: '120363401234567890@g.us' } as unknown as NodeJS.ProcessEnv)).toBe('120363401234567890@g.us')
+  })
+
+  it('vote : 3 oui valident, 3 non sur 5 refusent, sinon en attente', () => {
+    expect(issueVote(['valide', 'valide'], 5)).toBe('en_attente')
+    expect(issueVote(['valide', 'refuse', 'valide', 'valide'], 5)).toBe('valide')
+    expect(issueVote(['refuse', 'refuse', 'valide'], 5)).toBe('en_attente')
+    expect(issueVote(['refuse', 'refuse', 'refuse'], 5)).toBe('refuse')
+  })
+
+  it('votants : numéros normalisés et dédoublonnés', () => {
+    const v = votantsAutorises({ MARKETING_VOTANTS: '+33 6 24 57 66 20, 077 67 01 58,+33624576620' } as unknown as NodeJS.ProcessEnv)
+    expect(v).toEqual(['33624576620', '24177670158'])
+  })
 })
+

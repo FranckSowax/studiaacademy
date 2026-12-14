@@ -1,8 +1,9 @@
 // ============================================
 // Agent marketing (« Maya ») : règles PURES, sans base ni réseau
 // ============================================
-// Chaque publication préparée par l'agent part seule sur WhatsApp au numéro de validation
-// (variable MARKETING_VALIDATION_WHATSAPP), avec un lien signé vers /valider-post.
+// Chaque publication préparée par l'agent part seule sur WhatsApp dans la discussion de validation
+// (variable MARKETING_VALIDATION_WHATSAPP : groupe ou numéro), avec un lien signé vers /valider-post.
+// Les membres (MARKETING_VOTANTS) votent ; la publication passe « valide » à SEUIL_VALIDATION oui.
 // Rien n'est publié sans le statut « valide ».
 
 import { createHmac, timingSafeEqual } from 'node:crypto'
@@ -12,12 +13,41 @@ export const STATUTS = ['en_attente', 'valide', 'refuse', 'publie', 'echec'] as 
 export type Statut = (typeof STATUTS)[number]
 export const CANAUX = ['linkedin', 'linkedin_franck', 'facebook', 'instagram', 'tiktok', 'gbp', 'diffusion', 'whatsapp', 'youtube'] as const
 
-/** Discussion WhatsApp de validation, ou null si la variable est absente ou invalide. */
+/**
+ * Discussion WhatsApp de validation, ou null si la variable est absente ou invalide.
+ * Un groupe (identifiant « …@g.us ») est accepté tel quel ; sinon c'est un numéro.
+ */
 export function validationChatId(env: NodeJS.ProcessEnv = process.env): string | null {
   const raw = env.MARKETING_VALIDATION_WHATSAPP?.trim()
   if (!raw) return null
+  if (/^[\d-]+@g\.us$/.test(raw)) return raw
   const phone = normalizePhone(raw)
   return isValidPhone(phone) ? toChatId(phone) : null
+}
+
+/** Nombre de validations nécessaires pour qu'une publication parte (vote du groupe). */
+export const SEUIL_VALIDATION = 3
+
+/**
+ * Membres du groupe qui votent (variable MARKETING_VOTANTS : numéros séparés par des virgules),
+ * normalisés au format international. Liste vide = vote non configuré.
+ */
+export function votantsAutorises(env: NodeJS.ProcessEnv = process.env): string[] {
+  return [...new Set((env.MARKETING_VOTANTS ?? '').split(/[,;\n]/).map((n) => n.trim()).filter(Boolean).map(normalizePhone).filter(isValidPhone))]
+}
+
+export type Vote = 'valide' | 'refuse'
+
+/**
+ * Issue du vote : « valide » dès SEUIL validations, « refuse » dès que le seuil ne peut plus
+ * être atteint (avec 5 votants : 3 refus), sinon toujours en attente.
+ */
+export function issueVote(votes: Vote[], nbVotants: number, seuil = SEUIL_VALIDATION): 'valide' | 'refuse' | 'en_attente' {
+  const oui = votes.filter((v) => v === 'valide').length
+  const non = votes.length - oui
+  if (oui >= seuil) return 'valide'
+  if (nbVotants - non < seuil) return 'refuse'
+  return 'en_attente'
 }
 
 /** Signature du lien de validation d'une publication (HMAC, 32 caractères). */
@@ -82,7 +112,7 @@ export function messageValidation(p: PostEntree, lot: string, lien: string): str
     p.texte,
   ]
   if (p.sondage) lignes.push('', `📊 Sondage : ${p.sondage.question}`, ...p.sondage.options.map((o, i) => `  ${i + 1}. ${o}`))
-  lignes.push('', `✅ Valider ou ❌ refuser : ${lien}`)
+  lignes.push('', `🗳️ Votez ici (${SEUIL_VALIDATION} validations nécessaires) : ${lien}`)
   return lignes.join('\n').slice(0, 4096)
 }
 
