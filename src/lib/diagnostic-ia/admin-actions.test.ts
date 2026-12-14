@@ -346,6 +346,14 @@ describe('publierDiagnostic', () => {
     expect(envois.email.mock.calls[0][0]).toMatchObject({ to: 'awa@exemple.ga' })
     expect(envois.whatsapp.mock.calls[0][0]).toBe('+24107123456')
   })
+  it('n’écrit pas au prospect d’un diagnostic créé par l’équipe : le lien est publié, sans message', async () => {
+    etat.ligne = { ...etat.ligne!, demandeur_id: null }
+    const r = await publier()
+    expect(r).toEqual({ ok: true, code: 'k7m2xq9d', notifie: { email: false, whatsapp: false }, prospection: true })
+    expect(etat.majs[0]).toMatchObject({ statut: 'publie', code: 'k7m2xq9d' })
+    expect(envois.email).not.toHaveBeenCalled()
+    expect(envois.whatsapp).not.toHaveBeenCalled()
+  })
   it('tire un autre code si le premier est déjà pris', async () => {
     etat.codes = ['aaaaaaaa', 'bbbbbbbb']
     etat.erreurCode = { code: '23505' }

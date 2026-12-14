@@ -32,7 +32,7 @@ const LISTE = '/admin/entreprise/diagnostics'
 const DEJA_EN_COURS: Echec = { ok: false, error: 'Une génération est déjà en cours.' }
 
 type Admin = ReturnType<typeof createAdminClient>
-interface Ligne { id: string; statut: string; fiche: Fiche; config: unknown; updated_at: string }
+interface Ligne { id: string; statut: string; fiche: Fiche; config: unknown; updated_at: string; demandeur_id?: string | null }
 
 function revalider(id: string) {
   revalidatePath(LISTE)
@@ -42,7 +42,7 @@ function revalider(id: string) {
 
 async function lire(admin: Admin, id: string): Promise<Ligne | null> {
   if (!estUuid(id)) return null
-  const { data } = await admin.from('company_diagnostics').select('id, statut, fiche, config, updated_at').eq('id', id).maybeSingle()
+  const { data } = await admin.from('company_diagnostics').select('id, statut, fiche, config, updated_at, demandeur_id').eq('id', id).maybeSingle()
   return (data as Ligne | null) ?? null
 }
 
@@ -190,7 +190,7 @@ const CATALOGUE_CHANGE: Echec = { ok: false, error: 'Le catalogue a changé depu
 export async function publierDiagnostic(
   id: string,
   updatedAt: string,
-): Promise<{ ok: true; code: string; notifie: { email: boolean; whatsapp: boolean } } | Echec> {
+): Promise<{ ok: true; code: string; notifie: { email: boolean; whatsapp: boolean }; prospection?: true } | Echec> {
   await requireAdmin()
   const admin = createAdminClient()
   const ligne = await lire(admin, id)
@@ -220,6 +220,13 @@ export async function publierDiagnostic(
     code = candidat
   }
   if (!code) return { ok: false, error: 'Publication impossible. Réessayez.' }
+
+  // Diagnostic de prospection (créé par l'admin, sans compte client) : rien ne part automatiquement.
+  // WHY: le prospect n'a pas demandé ce diagnostic ; l'invitation est relue et envoyée par l'équipe.
+  if (ligne.demandeur_id === null) {
+    revalider(id)
+    return { ok: true, code, notifie: { email: false, whatsapp: false }, prospection: true }
+  }
 
   // Les messages ne doivent jamais faire échouer la publication : le gérant retrouve le lien dans son espace.
   const message = messagePublication(ligne.fiche.nom, lienQuestionnaire(code))

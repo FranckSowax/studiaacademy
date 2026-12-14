@@ -12,6 +12,7 @@ import {
 import type { Catalogue, Tache } from '@/lib/diagnostic-ia/catalogue'
 import type { Avancement } from '@/lib/diagnostic-ia/collecte'
 import type { Diagnostic } from '@/lib/diagnostic-ia/lecture'
+import { messageInvitationProspect } from '@/lib/diagnostic-ia/messages'
 
 interface Props {
   diagnostic: Diagnostic
@@ -176,7 +177,8 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationIn
         // La version de la ligne affichée : le serveur refuse si un autre admin a enregistré depuis.
         const r = await publierDiagnostic(diagnostic.id, diagnostic.updated_at)
         if (!r.ok) return setMessage(r.error)
-        const manquants = canauxManquants(r.notifie)
+        // Prospection : aucun message n'est prévu, l'invitation s'affiche sous le lien.
+        const manquants = r.prospection ? null : canauxManquants(r.notifie)
         if (manquants) {
           const texte = `Questionnaire publié. Le message au gérant n'est pas parti par ${manquants} : transmettez-lui le lien.`
           setNotification(texte)
@@ -208,7 +210,13 @@ export function DiagnosticRelecture({ diagnostic, modeleDisponible, generationIn
       {partage && (
         <section className="space-y-3">
           <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-500">Partage et réponses</h2>
-          <PartageQuestionnaire lien={partage.lien} entreprise={diagnostic.fiche.nom} avancement={partage.avancement} clos={diagnostic.statut === 'clos'} />
+          <PartageQuestionnaire
+            lien={partage.lien}
+            entreprise={diagnostic.fiche.nom}
+            avancement={partage.avancement}
+            clos={diagnostic.statut === 'clos'}
+            invitation={diagnostic.demandeur_id === null ? messageInvitationProspect(diagnostic.fiche.nom, diagnostic.fiche.contact.nom, partage.lien) : undefined}
+          />
           {diagnostic.statut === 'publie' && (
             <Button variant="outline" disabled={pending} onClick={clore} className="min-h-11 rounded-xl border-red-200 text-red-700">
               Clore le questionnaire

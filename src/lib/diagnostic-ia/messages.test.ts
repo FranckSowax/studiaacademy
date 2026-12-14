@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { lienQuestionnaire, messageDiffusion, messagePublication, messageRelance } from './messages'
+import { lienQuestionnaire, messageDiffusion, messageInvitationProspect, messagePublication, messageRelance } from './messages'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -22,5 +22,19 @@ describe('messages du diagnostic', () => {
       expect(texte.toLowerCase()).not.toMatch(/copilot|chatgpt|gemini/)
     }
     expect(messageDiffusion('Brasserie du Nord', 'l')).toContain('confidentielles')
+  })
+  it('invite un dirigeant prospecté : gratuit, 8 minutes, confidentiel, avec le lien et une sortie', () => {
+    const m = messageInvitationProspect('Brasserie du Nord', 'Mme Ndong', 'https://x.test/d/abc23456')
+    expect(m.sujet).toContain('Brasserie du Nord')
+    for (const texte of [m.email, m.whatsapp]) {
+      expect(texte).toContain('Bonjour Mme Ndong,')
+      expect(texte).toContain('https://x.test/d/abc23456')
+      expect(texte).toContain('8 minutes')
+      expect(texte).toContain('gratuit')
+      expect(texte).toContain('confidentielles')
+      expect(texte.toLowerCase()).not.toMatch(/copilot|chatgpt|gemini/)
+    }
+    expect(m.email).toContain('STOP')
+    expect(messageInvitationProspect('Brasserie du Nord', '  ', 'l').email.startsWith('Bonjour,')).toBe(true)
   })
 })
