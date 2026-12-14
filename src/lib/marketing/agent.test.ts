@@ -35,3 +35,16 @@ describe('agent marketing : règles', () => {
     expect(m.trim().endsWith('https://l')).toBe(true)
   })
 })
+
+import { urlImportable } from './agent'
+describe('import de média par URL', () => {
+  it('https et hôtes autorisés seulement', () => {
+    expect(urlImportable('https://d8j0ntlcm91z4.cloudfront.net/a/b.png')?.hostname).toBe('d8j0ntlcm91z4.cloudfront.net')
+    expect(urlImportable('https://www.studia.academy/x.jpg')).not.toBeNull()
+    expect(urlImportable('http://www.studia.academy/x.jpg')).toBeNull()
+    expect(urlImportable('https://evil.example.com/x.jpg')).toBeNull()
+    expect(urlImportable('https://studia.academy.evil.com/x.jpg')).toBeNull()
+    expect(urlImportable('https://169.254.169.254/latest')).toBeNull()
+    expect(urlImportable(42)).toBeNull()
+  })
+})
