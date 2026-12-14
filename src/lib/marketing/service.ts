@@ -7,7 +7,7 @@ import { getAppConfig } from '@/lib/config/app-config'
 import { mediaKindForMime, readLibraryFile } from '@/lib/inbox/library'
 import { cleAgent } from '@/lib/prospection/regles'
 import { sendMediaToChat, sendTextToChat } from '@/lib/whatsapp'
-import { lienValidation, messageValidation, validationChatId, type PostEntree, type Statut } from './agent'
+import { issueVote, lienValidation, messageValidation, validationChatId, votantsAutorises, type PostEntree, type Statut, type Vote } from './agent'
 
 type Client = SupabaseClient
 
@@ -44,6 +44,8 @@ export async function soumettreLot(client: Client, lot: string, posts: PostEntre
       continue
     }
     const id = String(data.id)
+    // WHY: une publication renvoyée a changé ; les votes portaient sur l'ancienne version.
+    if (existant) await client.from('marketing_votes').delete().eq('post_id', id)
     try {
       for (const mid of p.media_ids) {
         const f = await readLibraryFile(mid)
@@ -93,4 +95,51 @@ export async function marquerPublication(client: Client, id: string, statut: 'pu
     .update({ statut, publication: { ...(post.publication as object), ...publication } })
     .eq('id', id)
   return error ? 'erreur' : 'ok'
+}
+
+export interface ResultatVote {
+  etat: 'vote' | 'valide' | 'refuse' | 'deja' | 'non_votant' | 'erreur'
+  oui: number
+  non: number
+}
+
+/** Votes d'une publication (numéro masqué hors des 4 derniers chiffres). */
+export async function lireVotes(client: Client, id: string) {
+  const { data } = await client.from('marketing_votes').select('votant, vote, commentaire, created_at').eq('post_id', id).order('created_at')
+  return (data ?? []).map((v) => ({ votant: `…${String(v.votant).slice(-4)}`, vote: v.vote as Vote, commentaire: v.commentaire as string | null }))
+}
+
+/**
+ * Vote d'un membre du groupe. Le vote d'un membre remplace son vote précédent tant que la
+ * publication est en attente ; dès que le seuil est atteint (ou devient impossible), la
+ * publication est décidée et le groupe est prévenu.
+ */
+export async function voterPost(client: Client, id: string, telephone: string, vote: Vote, commentaire: string | null): Promise<ResultatVote> {
+  const votants = votantsAutorises()
+  if (!votants.includes(telephone)) return { etat: 'non_votant', oui: 0, non: 0 }
+  const post = await lirePost(client, id)
+  if (!post) return { etat: 'erreur', oui: 0, non: 0 }
+  if (post.statut !== 'en_attente') return { etat: 'deja', oui: 0, non: 0 }
+  const { error } = await client
+    .from('marketing_votes')
+    .upsert({ post_id: id, votant: telephone, vote, commentaire: commentaire?.trim().slice(0, 1000) || null, created_at: new Date().toISOString() })
+  if (error) return { etat: 'erreur', oui: 0, non: 0 }
+  const { data } = await client.from('marketing_votes').select('votant, vote, commentaire').eq('post_id', id)
+  const valides = (data ?? []).filter((v) => votants.includes(String(v.votant)))
+  const votes = valides.map((v) => v.vote as Vote)
+  const oui = votes.filter((v) => v === 'valide').length
+  const non = votes.length - oui
+  const issue = issueVote(votes, votants.length)
+  if (issue === 'en_attente') return { etat: 'vote', oui, non }
+  const commentaires = valides.map((v) => v.commentaire).filter(Boolean).join(' | ').slice(0, 1000) || null
+  const decide = await deciderPost(client, id, issue, commentaires)
+  if (!decide) return { etat: 'deja', oui, non }
+  const chatId = validationChatId()
+  if (chatId) {
+    const texte = issue === 'valide'
+      ? `✅ Publication n° ${post.numero} (lot du ${post.lot}) validée : ${oui} oui, ${non} non. Maya la publiera au créneau prévu.`
+      : `❌ Publication n° ${post.numero} (lot du ${post.lot}) refusée : ${oui} oui, ${non} non. Elle ne sera pas publiée.`
+    await sendTextToChat(chatId, texte).catch(() => null)
+  }
+  return { etat: issue, oui, non }
 }
