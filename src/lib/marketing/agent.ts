@@ -3,7 +3,7 @@
 // ============================================
 // Chaque publication préparée par l'agent part seule sur WhatsApp dans la discussion de validation
 // (variable MARKETING_VALIDATION_WHATSAPP : groupe ou numéro), avec un lien signé vers /valider-post.
-// Les membres (MARKETING_VOTANTS) votent ; la publication passe « valide » à SEUIL_VALIDATION oui.
+// Les membres du groupe votent d'un clic (MARKETING_NB_VOTANTS, 5 par défaut) ; la publication passe « valide » à SEUIL_VALIDATION oui.
 // Rien n'est publié sans le statut « valide ».
 
 import { createHmac, timingSafeEqual } from 'node:crypto'
@@ -28,13 +28,14 @@ export function validationChatId(env: NodeJS.ProcessEnv = process.env): string |
 /** Nombre de validations nécessaires pour qu'une publication parte (vote du groupe). */
 export const SEUIL_VALIDATION = 3
 
-/**
- * Membres du groupe qui votent (variable MARKETING_VOTANTS : numéros séparés par des virgules),
- * normalisés au format international. Liste vide = vote non configuré.
- */
-export function votantsAutorises(env: NodeJS.ProcessEnv = process.env): string[] {
-  return [...new Set((env.MARKETING_VOTANTS ?? '').split(/[,;\n]/).map((n) => n.trim()).filter(Boolean).map(normalizePhone).filter(isValidPhone))]
+/** Nombre de membres qui votent dans le groupe (MARKETING_NB_VOTANTS, 5 par défaut). */
+export function nbVotants(env: NodeJS.ProcessEnv = process.env): number {
+  const n = Number.parseInt(env.MARKETING_NB_VOTANTS ?? '', 10)
+  return Number.isFinite(n) && n >= SEUIL_VALIDATION && n <= 50 ? n : 5
 }
+
+/** Identifiant anonyme de votant, gardé dans un cookie du navigateur (pas de saisie de numéro). */
+export const estIdVotant = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v)
 
 export type Vote = 'valide' | 'refuse'
 

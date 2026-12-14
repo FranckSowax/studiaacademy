@@ -7,7 +7,7 @@ import { getAppConfig } from '@/lib/config/app-config'
 import { mediaKindForMime, readLibraryFile } from '@/lib/inbox/library'
 import { cleAgent } from '@/lib/prospection/regles'
 import { sendMediaToChat, sendTextToChat } from '@/lib/whatsapp'
-import { issueVote, lienValidation, messageValidation, validationChatId, votantsAutorises, type PostEntree, type Statut, type Vote } from './agent'
+import { issueVote, lienValidation, messageValidation, nbVotants, validationChatId, type PostEntree, type Statut, type Vote } from './agent'
 
 type Client = SupabaseClient
 
@@ -98,40 +98,42 @@ export async function marquerPublication(client: Client, id: string, statut: 'pu
 }
 
 export interface ResultatVote {
-  etat: 'vote' | 'valide' | 'refuse' | 'deja' | 'non_votant' | 'erreur'
+  etat: 'vote' | 'valide' | 'refuse' | 'deja' | 'complet' | 'erreur'
   oui: number
   non: number
 }
 
-/** Votes d'une publication (numéro masqué hors des 4 derniers chiffres). */
-export async function lireVotes(client: Client, id: string) {
+/** Votes d'une publication (anonymes) ; « moi » = le vote de ce navigateur. */
+export async function lireVotes(client: Client, id: string, votant?: string | null) {
   const { data } = await client.from('marketing_votes').select('votant, vote, commentaire, created_at').eq('post_id', id).order('created_at')
-  return (data ?? []).map((v) => ({ votant: `…${String(v.votant).slice(-4)}`, vote: v.vote as Vote, commentaire: v.commentaire as string | null }))
+  const votes = (data ?? []).map((v) => ({ vote: v.vote as Vote, commentaire: v.commentaire as string | null, moi: Boolean(votant) && v.votant === votant }))
+  return votes
 }
 
 /**
- * Vote d'un membre du groupe. Le vote d'un membre remplace son vote précédent tant que la
- * publication est en attente ; dès que le seuil est atteint (ou devient impossible), la
- * publication est décidée et le groupe est prévenu.
+ * Vote d'un membre du groupe, d'un clic (identifié par un cookie anonyme du navigateur).
+ * Il remplace son vote précédent tant que la publication est en attente ; dès que le seuil est
+ * atteint (ou devient impossible), la publication est décidée et le groupe est prévenu.
  */
-export async function voterPost(client: Client, id: string, telephone: string, vote: Vote, commentaire: string | null): Promise<ResultatVote> {
-  const votants = votantsAutorises()
-  if (!votants.includes(telephone)) return { etat: 'non_votant', oui: 0, non: 0 }
+export async function voterPost(client: Client, id: string, votant: string, vote: Vote, commentaire: string | null): Promise<ResultatVote> {
+  const total = nbVotants()
   const post = await lirePost(client, id)
   if (!post) return { etat: 'erreur', oui: 0, non: 0 }
   if (post.statut !== 'en_attente') return { etat: 'deja', oui: 0, non: 0 }
+  const { data: avant } = await client.from('marketing_votes').select('votant').eq('post_id', id)
+  const dejaVote = (avant ?? []).some((v) => v.votant === votant)
+  if (!dejaVote && (avant ?? []).length >= total) return { etat: 'complet', oui: 0, non: 0 }
   const { error } = await client
     .from('marketing_votes')
-    .upsert({ post_id: id, votant: telephone, vote, commentaire: commentaire?.trim().slice(0, 1000) || null, created_at: new Date().toISOString() })
+    .upsert({ post_id: id, votant, vote, commentaire: commentaire?.trim().slice(0, 1000) || null, created_at: new Date().toISOString() })
   if (error) return { etat: 'erreur', oui: 0, non: 0 }
-  const { data } = await client.from('marketing_votes').select('votant, vote, commentaire').eq('post_id', id)
-  const valides = (data ?? []).filter((v) => votants.includes(String(v.votant)))
-  const votes = valides.map((v) => v.vote as Vote)
+  const { data } = await client.from('marketing_votes').select('vote, commentaire').eq('post_id', id)
+  const votes = (data ?? []).map((v) => v.vote as Vote)
   const oui = votes.filter((v) => v === 'valide').length
   const non = votes.length - oui
-  const issue = issueVote(votes, votants.length)
+  const issue = issueVote(votes, total)
   if (issue === 'en_attente') return { etat: 'vote', oui, non }
-  const commentaires = valides.map((v) => v.commentaire).filter(Boolean).join(' | ').slice(0, 1000) || null
+  const commentaires = (data ?? []).map((v) => v.commentaire).filter(Boolean).join(' | ').slice(0, 1000) || null
   const decide = await deciderPost(client, id, issue, commentaires)
   if (!decide) return { etat: 'deja', oui, non }
   const chatId = validationChatId()
