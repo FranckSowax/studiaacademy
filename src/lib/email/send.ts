@@ -13,6 +13,12 @@ export interface EmailMessage {
   text: string
   /** Version HTML facultative ; le texte reste envoyé comme repli. */
   html?: string
+  /** Expéditeur propre à ce message (sinon EMAIL_FROM). */
+  from?: string
+  /** Adresse de réponse. */
+  replyTo?: string
+  /** En-têtes supplémentaires (ex. List-Unsubscribe). */
+  headers?: Record<string, string>
 }
 
 /** true si l'email est configuré (clé + expéditeur). */
@@ -29,7 +35,7 @@ export function isEmailConfigured(): boolean {
  */
 export async function sendEmail(message: EmailMessage): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY
-  const from = process.env.EMAIL_FROM
+  const from = message.from || process.env.EMAIL_FROM
   if (!apiKey || !from) {
     console.warn('[email] RESEND_API_KEY / EMAIL_FROM absents, envoi ignoré')
     return false
@@ -44,6 +50,8 @@ export async function sendEmail(message: EmailMessage): Promise<boolean> {
         subject: message.subject,
         text: message.text,
         ...(message.html ? { html: message.html } : {}),
+        ...(message.replyTo ? { reply_to: message.replyTo } : {}),
+        ...(message.headers ? { headers: message.headers } : {}),
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })

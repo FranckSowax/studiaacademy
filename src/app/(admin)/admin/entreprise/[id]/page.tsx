@@ -19,6 +19,8 @@ import { lireBilansEnvoyes } from '@/lib/entreprise/bilan-acces'
 import { lireResponsables } from '@/lib/studia-live/suivi'
 import { entier, noteSur, pct } from '@/lib/studia-live/suivi-regles'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { VoletProspection } from '@/components/admin/Prospection'
+import { lireDossierProspection } from '@/lib/prospection/service'
 
 function Carte({ libelle, valeur, detail }: { libelle: string; valeur: string; detail?: string }) {
   return (
@@ -37,7 +39,7 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
   if (!estUuid(id)) notFound()
 
   const admin = createAdminClient()
-  const [dossier, disponibles, responsables, propositions, formations, bilans, devis, synthese] = await Promise.all([
+  const [dossier, disponibles, responsables, propositions, formations, bilans, devis, synthese, prospection] = await Promise.all([
     lireDossier(admin, id),
     lireSessionsDisponibles(admin),
     lireResponsables(admin),
@@ -46,6 +48,7 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
     lireBilansEnvoyes(admin, id),
     lireDevisEntreprise(admin, id),
     lireDerniereAnalyse(admin, id),
+    lireDossierProspection(admin, id),
   ])
   if (!dossier) notFound()
   // Décisions de la direction et sondages des équipes, par proposition.
@@ -115,6 +118,8 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
           detail={i.priorites > 0 ? `${i.priorites} priorité${i.priorites > 1 ? 's' : ''} relevée${i.priorites > 1 ? 's' : ''}` : undefined}
         />
       </div>
+
+      {prospection && <VoletProspection companyId={id} dossier={prospection} />}
 
       <EntrepriseSessions entrepriseId={id} sessions={sessions} disponibles={disponibles} />
       <EntreprisePropositions
