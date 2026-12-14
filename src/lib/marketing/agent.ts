@@ -34,6 +34,9 @@ export function nbVotants(env: NodeJS.ProcessEnv = process.env): number {
   return Number.isFinite(n) && n >= SEUIL_VALIDATION && n <= 50 ? n : 5
 }
 
+/** Cookie qui garde l'identifiant anonyme du votant. */
+export const COOKIE_VOTANT = 'mv_votant'
+
 /** Identifiant anonyme de votant, gardé dans un cookie du navigateur (pas de saisie de numéro). */
 export const estIdVotant = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f-]{36}$/.test(v)
 

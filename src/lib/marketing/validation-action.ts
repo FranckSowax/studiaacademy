@@ -5,10 +5,8 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { cleAgent } from '@/lib/prospection/regles'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { estIdVotant, verifierSignaturePost } from './agent'
+import { COOKIE_VOTANT, estIdVotant, verifierSignaturePost } from './agent'
 import { voterPost } from './service'
-
-export const COOKIE_VOTANT = 'mv_votant'
 
 /**
  * Vote d'un membre du groupe marketing, d'un clic, depuis le lien signé reçu sur WhatsApp.
