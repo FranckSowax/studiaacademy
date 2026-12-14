@@ -16,7 +16,6 @@ import {
   Search,
   Send,
   Sparkles,
-  Star,
   Users,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -117,32 +116,6 @@ const reportPreview = [
 ]
 const REPORT_PREVIEW_MAX = Math.max(...reportPreview.map((r) => r.heures))
 
-const testimonials = [
-  {
-    name: 'Marie Nguema',
-    role: 'DRH, BGFIBank Gabon',
-    content:
-      "L'audit IA Studia Academy nous a permis de digitaliser 70% de nos processus RH en 4 mois. ROI exceptionnel et équipe très professionnelle.",
-    avatar: '👩‍💼',
-    metric: '70% processus digitalisés',
-  },
-  {
-    name: 'Claire Ndong',
-    role: 'Chef de Projet, Total Energies',
-    content:
-      "Les tests de compétences et la certification m'ont donné la crédibilité nécessaire pour décrocher une promotion. Merci Studia !",
-    avatar: '👩‍💻',
-    metric: 'Promotion obtenue',
-  },
-  {
-    name: 'Jean-Baptiste Ondo',
-    role: 'CEO, PME Libreville',
-    content:
-      'La formation présentiel sur le management a transformé mon équipe. Taux de satisfaction collaborateurs passé de 58% à 89% en 3 mois.',
-    avatar: '👨‍💼',
-    metric: '+31 pts de satisfaction',
-  },
-]
 
 // ─── Sous-composants ─────────────────────────────────────────────────
 
@@ -654,7 +627,7 @@ export default async function HomePage() {
             Ils nous font confiance
           </p>
           <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
-            {['BGFIBank', 'Total Energies', 'Université Omar Bongo', 'SEEG', 'Airtel Gabon', 'Port Autonome'].map(
+            {['SOBRAGA', 'CAISTAB'].map(
               (partner) => (
                 <span key={partner} className="select-none text-sm font-semibold text-gray-400 md:text-base">
                   {partner}
@@ -781,40 +754,6 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ─── TÉMOIGNAGES ───────────────────────────────────────────── */}
-      <section className="w-full bg-white py-20 md:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeader
-            eyebrow="Témoignages"
-            title="Ils se sont formés avec Studia"
-            description="Apprenants, managers et dirigeants racontent ce que la formation a changé pour eux."
-          />
-          <div className="grid gap-5 md:grid-cols-3">
-            {testimonials.map((t) => (
-              <figure key={t.name} className="flex flex-col rounded-2xl border border-[#ece4d8] bg-[#fbf8f3] p-6">
-                <div className="mb-4 flex items-center gap-1" role="img" aria-label="5 étoiles sur 5">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="h-4 w-4 fill-[#e97e42] text-[#e97e42]" />
-                  ))}
-                </div>
-                <blockquote className="flex-1 text-[15px] leading-relaxed text-gray-700">« {t.content} »</blockquote>
-                <figcaption className="mt-5 flex items-center gap-3 border-t border-[#ece4d8] pt-4">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white text-xl">
-                    {t.avatar}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-gray-900">{t.name}</p>
-                    <p className="text-xs text-gray-500">{t.role}</p>
-                  </div>
-                  <span className="hidden rounded-full bg-[#fff1e4] px-3 py-1 text-xs font-semibold text-[#a84d16] xl:inline-block">
-                    {t.metric}
-                  </span>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </div>
-      </section>
 
       {/* ─── FAQ ───────────────────────────────────────────────────── */}
       <FAQSection />

@@ -281,7 +281,8 @@ export default async function FormationIAPage({
         </div>
       </section>
 
-      {/* ── TÉMOIGNAGES ── */}
+      {/* ── TÉMOIGNAGES : affichés seulement quand de vrais verbatims clients existent ── */}
+      {f.temoignages.length > 0 && (
       <section className="border-y border-[#e8eaf3] bg-white">
         <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6">
           <h2 className="font-heading text-2xl font-extrabold text-[#141828] md:text-3xl">
@@ -305,6 +306,7 @@ export default async function FormationIAPage({
           </div>
         </div>
       </section>
+      )}
 
       {/* ── TARIFS ou ENTRETIEN F4 ── */}
       {isExec ? (

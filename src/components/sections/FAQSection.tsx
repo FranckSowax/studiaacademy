@@ -21,7 +21,7 @@ const faqs = [
   {
     question: 'Les certifications délivrées sont-elles reconnues par les entreprises gabonaises ?',
     answer:
-      "Nos certifications sont reconnues par un réseau croissant de partenaires employeurs au Gabon et en Afrique Centrale, dont BGFIBank et des entreprises du secteur pétrolier et télécom. Elles sont adossées à des référentiels de compétences internationaux vérifiables numériquement.",
+      "Chaque parcours terminé donne lieu à un certificat Studia Academy qui détaille les compétences travaillées, à présenter à votre employeur. Pour les certifications d'éditeurs (Microsoft, Google…), nous préparons à l'examen officiel, qui se passe dans un centre agréé.",
   },
   {
     question: 'Y a-t-il des formations disponibles en présentiel à Libreville ?',
