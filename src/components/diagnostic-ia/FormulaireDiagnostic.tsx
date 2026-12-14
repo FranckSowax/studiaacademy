@@ -7,11 +7,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { demanderDiagnostic } from '@/lib/diagnostic-ia/demande-actions'
+import { creerDiagnosticProspection } from '@/lib/diagnostic-ia/prospection-actions'
 import { FAMILLES, LICENCES_IA, SUITES } from '@/lib/diagnostic-ia/referentiels'
 
 interface Props {
   secteurs: { slug: string; label: string }[]
   contact: { nom: string; email: string; telephone: string }
+  /** Admin : l'équipe crée le diagnostic d'une entreprise prospectée, puis ouvre sa page de relecture. */
+  prospection?: boolean
 }
 
 const CHAMP = 'rounded-xl border-[#e2e8f0]'
@@ -24,7 +27,7 @@ const MAX_DEPARTEMENTS = 12
  * @example
  * <FormulaireDiagnostic secteurs={secteurs} contact={{ nom: 'Awa Ndong', email: 'awa@exemple.ga', telephone: '' }} />
  */
-export function FormulaireDiagnostic({ secteurs, contact }: Props) {
+export function FormulaireDiagnostic({ secteurs, contact, prospection = false }: Props) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [erreur, setErreur] = useState<string | null>(null)
@@ -47,10 +50,17 @@ export function FormulaireDiagnostic({ secteurs, contact }: Props) {
     setErreur(null)
     startTransition(async () => {
       try {
-        const r = await demanderDiagnostic({
+        const saisie = {
           ...f,
           departements: departements.map((d) => ({ label: d.label, famille: d.famille, effectif: Number(d.effectif) })),
-        })
+        }
+        if (prospection) {
+          const r = await creerDiagnosticProspection(saisie)
+          if (r.ok) router.push(`/admin/entreprise/diagnostics/${r.id}`)
+          else setErreur(r.error)
+          return
+        }
+        const r = await demanderDiagnostic(saisie)
         if (r.ok) router.refresh()
         else setErreur(r.error)
       } catch {
@@ -62,7 +72,7 @@ export function FormulaireDiagnostic({ secteurs, contact }: Props) {
   return (
     <form onSubmit={envoyer} className="space-y-8">
       <fieldset className="space-y-4">
-        <legend className="font-heading text-lg font-bold text-gray-900">Votre entreprise</legend>
+        <legend className="font-heading text-lg font-bold text-gray-900">{prospection ? 'Entreprise prospectée' : 'Votre entreprise'}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="diag-nom">Nom de l&apos;entreprise *</Label>
@@ -131,7 +141,7 @@ export function FormulaireDiagnostic({ secteurs, contact }: Props) {
       </fieldset>
 
       <fieldset className="space-y-4">
-        <legend className="font-heading text-lg font-bold text-gray-900">Votre contact</legend>
+        <legend className="font-heading text-lg font-bold text-gray-900">{prospection ? 'Décideur à inviter (coordonnées professionnelles)' : 'Votre contact'}</legend>
         <div className="grid gap-4 sm:grid-cols-3">
           <div className="space-y-1.5">
             <Label htmlFor="diag-contact-nom">Nom *</Label>
@@ -150,7 +160,7 @@ export function FormulaireDiagnostic({ secteurs, contact }: Props) {
 
       {erreur && <p role="alert" className="text-sm text-red-600">{erreur}</p>}
       <Button type="submit" disabled={pending || !complet} className="w-full rounded-xl bg-gradient-to-r from-[#e97e42] to-[#d56a2e] text-white sm:w-auto">
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Envoi en cours" /> : 'Demander mon diagnostic'}
+        {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-label="Envoi en cours" /> : prospection ? 'Créer l’entreprise et le diagnostic' : 'Demander mon diagnostic'}
       </Button>
     </form>
   )

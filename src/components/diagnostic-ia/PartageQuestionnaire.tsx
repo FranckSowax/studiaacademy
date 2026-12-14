@@ -19,6 +19,8 @@ interface Props {
   entreprise: string
   avancement: Avancement
   clos: boolean
+  /** Diagnostic de prospection : invitation au dirigeant, à relire puis envoyer par l'équipe. */
+  invitation?: { sujet: string; email: string; whatsapp: string }
 }
 
 /** Bouton de copie : le libellé devient « Copié » pendant deux secondes. */
@@ -53,7 +55,7 @@ const taux = (reponses: number, effectif: number) =>
  * @example
  * <PartageQuestionnaire lien={lienQuestionnaire(code)} entreprise={fiche.nom} avancement={avancement} clos={false} />
  */
-export function PartageQuestionnaire({ lien, entreprise, avancement, clos }: Props) {
+export function PartageQuestionnaire({ lien, entreprise, avancement, clos, invitation }: Props) {
   const diffusion = messageDiffusion(entreprise, lien)
   const relance = messageRelance(lien)
 
@@ -78,6 +80,21 @@ export function PartageQuestionnaire({ lien, entreprise, avancement, clos }: Pro
               <figcaption className="text-sm text-gray-600">À afficher ou à imprimer</figcaption>
             </figure>
           </section>
+
+          {invitation && (
+            <section className={`space-y-3 ${CARTE}`}>
+              <p className={TITRE}>Invitation au dirigeant (prospection)</p>
+              <p className="text-sm text-gray-600">Rien n&apos;a été envoyé : relisez, adaptez, puis envoyez après validation.</p>
+              <label htmlFor="invitation-sujet" className="block text-sm font-medium text-gray-700">Objet de l&apos;e-mail</label>
+              <input id="invitation-sujet" type="text" readOnly value={invitation.sujet} onFocus={(e) => e.target.select()} className={CHAMP} />
+              <label htmlFor="invitation-email" className="block text-sm font-medium text-gray-700">E-mail</label>
+              <textarea id="invitation-email" readOnly rows={14} value={invitation.email} className={CHAMP} />
+              <BoutonCopie texte={invitation.email} libelle="Copier l’e-mail" />
+              <label htmlFor="invitation-whatsapp" className="block text-sm font-medium text-gray-700">WhatsApp ou LinkedIn</label>
+              <textarea id="invitation-whatsapp" readOnly rows={9} value={invitation.whatsapp} className={CHAMP} />
+              <BoutonCopie texte={invitation.whatsapp} libelle="Copier le message" />
+            </section>
+          )}
 
           <section className={`space-y-3 ${CARTE}`}>
             <label htmlFor="partage-message" className={TITRE}>Message à transférer à vos équipes</label>

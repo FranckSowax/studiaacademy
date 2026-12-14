@@ -31,3 +31,34 @@ export function messageDiffusion(entreprise: string, lien: string): string {
 export function messageRelance(lien: string): string {
   return `Rappel : il vous reste quelques jours pour répondre au questionnaire « Où part votre temps ? ». 8 minutes sur votre téléphone :\n${lien}`
 }
+
+/**
+ * Invitation d'un dirigeant prospecté : ce qu'est le diagnostic, ce qu'il coûte (rien) et ce qu'il rapporte.
+ * Relue par l'équipe avant tout envoi : rien ne part automatiquement.
+ *
+ * @example
+ * const m = messageInvitationProspect('SEEG', 'Mme Ndong', lienQuestionnaire('k7m2xq9d'))
+ */
+export function messageInvitationProspect(
+  entreprise: string,
+  contact: string,
+  lien: string,
+): { sujet: string; email: string; whatsapp: string } {
+  const salutation = contact.trim() ? `Bonjour ${contact.trim()},` : 'Bonjour,'
+  const explication =
+    `Nous avons préparé pour ${entreprise} un diagnostic IA gratuit : un questionnaire de 8 minutes, ` +
+    `adapté à vos départements, que vos collaborateurs remplissent sur leur téléphone, sans créer de compte.\n\n` +
+    `Il répond à une question simple : où part le temps de vos équipes, et sur quelles tâches l'intelligence artificielle ` +
+    `peut leur en faire gagner. Chaque participant reçoit son bilan personnel ; ses réponses individuelles restent confidentielles.\n\n` +
+    `À la clôture, nous vous présentons la synthèse par département (heures passées par tâche, gains possibles) ` +
+    `lors d'une restitution de 30 minutes. C'est gratuit et sans engagement.`
+  return {
+    sujet: `${entreprise} : où part le temps de vos équipes ? (diagnostic IA gratuit)`,
+    email:
+      `${salutation}\n\n${explication}\n\nLien à transmettre à vos équipes :\n${lien}\n\n` +
+      `Souhaitez-vous que nous en parlions 15 minutes avant de le lancer ?\n\n` +
+      `Studia Academy — formations IA et numérique, Libreville\n${siteUrl()}\n\n` +
+      `Vous recevez ce message à titre professionnel. Pour ne plus recevoir de message de notre part, répondez « STOP ».`,
+    whatsapp: `${salutation} ${explication}\n\nLien du questionnaire : ${lien}\n\nStudia Academy, Libreville`,
+  }
+}
