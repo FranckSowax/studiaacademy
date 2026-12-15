@@ -24,6 +24,7 @@ import {
   Wallet,
   Gift,
   Presentation,
+  Images,
 } from 'lucide-react'
 import { InboxNavBadge } from '@/components/inbox/InboxNavBadge'
 import { OuvrirStudiaLiveButton } from '@/components/studia-live/OuvrirStudiaLiveButton'
@@ -66,6 +67,11 @@ export function AdminSidebar({ className, formateursNonLus = 0 }: AdminSidebarPr
       title: 'Diffusion',
       href: '/messagerie/diffusion',
       icon: Megaphone,
+    },
+    {
+      title: 'Médiathèque',
+      href: '/messagerie/mediatheque',
+      icon: Images,
     },
     {
       title: 'Connexion WhatsApp',

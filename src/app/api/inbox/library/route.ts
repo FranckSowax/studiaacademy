@@ -10,7 +10,7 @@ export async function GET() {
   const me = await getInboxIdentity()
   if (!me) return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
   try {
-    return NextResponse.json({ items: await listLibrary() })
+    return NextResponse.json({ items: await listLibrary(120) })
   } catch {
     return NextResponse.json({ error: 'Médiathèque indisponible (migration appliquée ?)' }, { status: 503 })
   }
