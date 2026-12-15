@@ -7,7 +7,7 @@ import { getAppConfig } from '@/lib/config/app-config'
 import { mediaKindForMime, readLibraryFile } from '@/lib/inbox/library'
 import { cleAgent } from '@/lib/prospection/regles'
 import { sendMediaToChat, sendTextToChat } from '@/lib/whatsapp'
-import { issueVote, lienValidation, messageValidation, nbVotants, validationChatId, type PostEntree, type Statut, type Vote } from './agent'
+import { issueVote, lienValidation, messageValidation, nbVotants, publicationDirecte, validationChatId, type PostEntree, type Statut, type Vote } from './agent'
 
 type Client = SupabaseClient
 
@@ -23,7 +23,11 @@ export interface EnvoiResultat {
  * les médias d'abord, puis le texte avec le lien signé. Une publication déjà enregistrée
  * (même lot, même numéro) et encore en attente est remplacée ; décidée, elle est refusée.
  */
-export async function soumettreLot(client: Client, lot: string, posts: PostEntree[]): Promise<EnvoiResultat[]> {
+export async function soumettreLot(client: Client, lot: string, posts: PostEntree[], options: { envoyer?: boolean } = {}): Promise<EnvoiResultat[]> {
+  const direct = publicationDirecte()
+  const envoyer = options.envoyer !== false
+  // WHY: en publication directe, un même design partagé par plusieurs publications ne part qu'une fois.
+  const dejaEnvoyes = new Set<string>()
   const chatId = validationChatId()
   const secret = cleAgent()
   if (!chatId || !secret) return posts.map((p) => ({ numero: p.numero, ok: false, error: 'Validation WhatsApp non configurée.' }))
@@ -35,7 +39,8 @@ export async function soumettreLot(client: Client, lot: string, posts: PostEntre
       out.push({ numero: p.numero, id: String(existant.id), ok: false, error: `Déjà ${existant.statut} : changer de numéro.` })
       continue
     }
-    const ligne = { lot, numero: p.numero, canaux: p.canaux, texte: p.texte, sondage: p.sondage, media_ids: p.media_ids, publier_le: p.publier_le, statut: 'en_attente' }
+    const decision = direct ? { statut: 'valide', decide_le: new Date().toISOString(), commentaire: 'Publication directe (sans vote).' } : { statut: 'en_attente' }
+    const ligne = { lot, numero: p.numero, canaux: p.canaux, texte: p.texte, sondage: p.sondage, media_ids: p.media_ids, publier_le: p.publier_le, ...decision }
     const { data, error } = existant
       ? await client.from('marketing_posts').update(ligne).eq('id', existant.id).select('id').single()
       : await client.from('marketing_posts').insert(ligne).select('id').single()
@@ -46,12 +51,18 @@ export async function soumettreLot(client: Client, lot: string, posts: PostEntre
     const id = String(data.id)
     // WHY: une publication renvoyée a changé ; les votes portaient sur l'ancienne version.
     if (existant) await client.from('marketing_votes').delete().eq('post_id', id)
+    if (!envoyer) {
+      out.push({ numero: p.numero, id, ok: true })
+      continue
+    }
     try {
       for (const mid of p.media_ids) {
+        if (direct && dejaEnvoyes.has(mid)) continue
+        dejaEnvoyes.add(mid)
         const f = await readLibraryFile(mid)
         if (f) await sendMediaToChat(chatId, mediaKindForMime(f.mime), { mimetype: f.mime, filename: f.filename, base64: Buffer.from(f.bytes).toString('base64') })
       }
-      await sendTextToChat(chatId, messageValidation(p, lot, lienValidation(base, secret, id)))
+      if (!direct) await sendTextToChat(chatId, messageValidation(p, lot, lienValidation(base, secret, id)))
       await client.from('marketing_posts').update({ envoye_validation_le: new Date().toISOString() }).eq('id', id)
       out.push({ numero: p.numero, id, ok: true })
     } catch (e) {

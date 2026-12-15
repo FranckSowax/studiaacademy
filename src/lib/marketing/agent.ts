@@ -25,6 +25,12 @@ export function validationChatId(env: NodeJS.ProcessEnv = process.env): string |
   return isValidPhone(phone) ? toChatId(phone) : null
 }
 
+/**
+ * Publication directe (MARKETING_PUBLICATION_DIRECTE=1, décision de Franck du 15/12) : plus de vote,
+ * chaque publication est enregistrée « valide » et seuls ses médias (design, vidéos) partent dans le groupe.
+ */
+export const publicationDirecte = (env: NodeJS.ProcessEnv = process.env) => env.MARKETING_PUBLICATION_DIRECTE?.trim() === '1'
+
 /** Nombre de validations nécessaires pour qu'une publication parte (vote du groupe). */
 export const SEUIL_VALIDATION = 3
 
