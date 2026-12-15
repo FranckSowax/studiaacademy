@@ -176,7 +176,11 @@ function record(ctx: Ctx, channel: DripChannel, r: SendResult, label?: string) {
   const rep = ctx.report[channel]
   if (r.ok) rep.sent++
   else if (r.skipped === 'not_configured') rep.skipped = 'not_configured'
-  else if (r.error) rep.errors.push(label ? `${label} : ${r.error}` : r.error)
+  else if (r.error) {
+    rep.errors.push(label ? `${label} : ${r.error}` : r.error)
+    // WHY: le journal ne garde que des compteurs ; le détail sert au diagnostic dans les logs Railway.
+    console.warn(`[diffusion] ${channel}${label ? ` (${label})` : ''} : ${r.error}`)
+  }
 }
 
 async function waStep(ctx: Ctx, channel: 'group' | 'status' | 'channel', send: () => Promise<SendResult>, label?: string) {
