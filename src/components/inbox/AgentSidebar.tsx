@@ -2,17 +2,18 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Megaphone, MessageCircle } from 'lucide-react'
+import { Images, Megaphone, MessageCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { InboxNavBadge } from './InboxNavBadge'
 
 const ITEMS = [
   { title: 'Messagerie', href: '/messagerie', icon: MessageCircle },
   { title: 'Diffusion', href: '/messagerie/diffusion', icon: Megaphone },
+  { title: 'Médiathèque', href: '/messagerie/mediatheque', icon: Images },
 ] as const
 
 /**
- * Barre latérale des agents messagerie (sans accès à /admin) : Messagerie et Diffusion.
+ * Barre latérale des agents messagerie (sans accès à /admin) : Messagerie, Diffusion et Médiathèque.
  * Icônes seules sur mobile, libellés à partir de md.
  */
 export function AgentSidebar() {
