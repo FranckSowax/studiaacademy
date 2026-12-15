@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { FileText, Loader2, Megaphone, Upload } from 'lucide-react'
+import { FileText, Loader2, Megaphone, Pencil, Trash2, Upload } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface LibraryFile {
@@ -48,7 +48,8 @@ async function api<T>(url: string, init?: { method?: string; body?: unknown }): 
 
 /**
  * Médiathèque en grille : tous les fichiers (les plus récents d'abord), filtre Maya / équipe,
- * ajout depuis l'ordinateur, et ajout ou retrait des annonces de la Diffusion (60 au plus).
+ * ajout depuis l'ordinateur, modification (nom, légende), suppression, et ajout ou retrait des annonces
+ * de la Diffusion (60 au plus).
  */
 export function MediathequeBoard() {
   const [fichiers, setFichiers] = useState<LibraryFile[] | null>(null)
@@ -56,6 +57,7 @@ export function MediathequeBoard() {
   const [filtre, setFiltre] = useState<Filtre>('tous')
   const [occupe, setOccupe] = useState<string | null>(null)
   const [erreur, setErreur] = useState<string | null>(null)
+  const [edition, setEdition] = useState<{ id: string; filename: string; caption: string } | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const [tick, setTick] = useState(0)
@@ -118,6 +120,41 @@ export function MediathequeBoard() {
       setAnnonces(d.items)
     } catch (e) {
       setErreur(e instanceof Error ? e.message : 'Action impossible')
+    } finally {
+      setOccupe(null)
+    }
+  }
+
+  const enregistrer = async () => {
+    if (!edition) return
+    setOccupe(edition.id)
+    setErreur(null)
+    try {
+      const d = await api<{ item: LibraryFile }>(`/api/inbox/library/${edition.id}`, {
+        method: 'PATCH',
+        body: { filename: edition.filename, caption: edition.caption },
+      })
+      setFichiers((list) => (list ?? []).map((f) => (f.id === d.item.id ? d.item : f)))
+      setEdition(null)
+      recharger()
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : 'Enregistrement impossible')
+    } finally {
+      setOccupe(null)
+    }
+  }
+
+  const supprimer = async (f: LibraryFile) => {
+    const nom = f.filename ?? f.caption ?? 'ce fichier'
+    if (!window.confirm(`Supprimer définitivement « ${nom} » ? Il sera aussi retiré de la Diffusion.`)) return
+    setOccupe(f.id)
+    setErreur(null)
+    try {
+      await api(`/api/inbox/library/${f.id}`, { method: 'DELETE' })
+      setFichiers((list) => (list ?? []).filter((x) => x.id !== f.id))
+      setAnnonces((list) => list.filter((a) => a.id !== f.id))
+    } catch (e) {
+      setErreur(e instanceof Error ? e.message : 'Suppression impossible')
     } finally {
       setOccupe(null)
     }
@@ -196,6 +233,56 @@ export function MediathequeBoard() {
                   <p className="text-slate-500">
                     {quand(f.createdAt)} · {f.createdByName ?? 'Équipe'}
                   </p>
+                  {edition?.id === f.id ? (
+                    <div className="space-y-1">
+                      <input
+                        aria-label="Nom du fichier"
+                        value={edition.filename}
+                        onChange={(e) => setEdition({ ...edition, filename: e.target.value })}
+                        className="w-full rounded border px-2 py-1"
+                        placeholder="Nom"
+                      />
+                      <textarea
+                        aria-label="Légende"
+                        value={edition.caption}
+                        onChange={(e) => setEdition({ ...edition, caption: e.target.value })}
+                        className="w-full rounded border px-2 py-1"
+                        rows={3}
+                        placeholder="Légende"
+                      />
+                      <div className="flex gap-1">
+                        <button
+                          type="button"
+                          onClick={() => void enregistrer()}
+                          disabled={occupe === f.id}
+                          className="flex-1 rounded bg-emerald-600 px-2 py-1 text-white disabled:opacity-60"
+                        >
+                          Enregistrer
+                        </button>
+                        <button type="button" onClick={() => setEdition(null)} className="flex-1 rounded border px-2 py-1">
+                          Annuler
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setEdition({ id: f.id, filename: f.filename ?? '', caption: f.caption ?? '' })}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded border px-2 py-1 text-slate-600 hover:bg-slate-50"
+                      >
+                        <Pencil className="size-3" /> Modifier
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void supprimer(f)}
+                        disabled={occupe === f.id}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded border border-red-200 px-2 py-1 text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="size-3" /> Supprimer
+                      </button>
+                    </div>
+                  )}
                   {diffusable && (
                     <button
                       type="button"
