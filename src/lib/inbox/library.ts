@@ -135,3 +135,33 @@ export async function readLibraryFile(id: string): Promise<LibraryFile | null> {
     caption: (row.caption as string | null) ?? null,
   }
 }
+
+/** Renomme un fichier ou change sa légende ; null si introuvable. */
+export async function updateLibraryItem(
+  id: string,
+  patch: { filename?: string | null; caption?: string | null },
+): Promise<LibraryItem | null> {
+  const champs: Record<string, string | null> = {}
+  if (patch.filename !== undefined) champs.filename = patch.filename?.replace(/[^\w.\- À-ÿ]+/g, '_').trim().slice(0, 120) || null
+  if (patch.caption !== undefined) champs.caption = patch.caption?.trim().slice(0, MAX_CAPTION) || null
+  const admin = createAdminClient()
+  if (!Object.keys(champs).length) {
+    const { data } = await admin.from('wa_media_library').select('*').eq('id', id).maybeSingle()
+    return data ? toItem(data) : null
+  }
+  const { data, error } = await admin.from('wa_media_library').update(champs).eq('id', id).select('*').maybeSingle()
+  if (error) throw new Error(`médiathèque: ${error.code ?? ''}`)
+  return data ? toItem(data) : null
+}
+
+/** Supprime le fichier du stockage puis sa ligne ; false si introuvable. */
+export async function deleteLibraryItem(id: string): Promise<boolean> {
+  const admin = createAdminClient()
+  const { data: row } = await admin.from('wa_media_library').select('storage_path').eq('id', id).maybeSingle()
+  if (!row) return false
+  const { error } = await admin.from('wa_media_library').delete().eq('id', id)
+  if (error) throw new Error(`médiathèque: ${error.code ?? ''}`)
+  // WHY: la ligne d'abord ; un objet orphelin dans le bucket privé est sans danger, l'inverse casserait la liste.
+  await admin.storage.from(LIBRARY_BUCKET).remove([String(row.storage_path)])
+  return true
+}
