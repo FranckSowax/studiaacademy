@@ -22,14 +22,16 @@ export async function GET(request: Request) {
 }
 
 /**
- * POST /api/agent/marketing/posts — { lot: "AAAA-MM-JJ", posts: [{ numero, canaux, texte, sondage?, media_ids?, publier_le? }] }.
+ * POST /api/agent/marketing/posts — { lot: "AAAA-MM-JJ", posts: [{ numero, canaux, texte, sondage?, media_ids?, publier_le? }], envoyer?: false }.
+ * Avec MARKETING_PUBLICATION_DIRECTE=1 : publications enregistrées « valide », seuls les médias partent dans le groupe.
+ * envoyer: false n'envoie rien sur WhatsApp.
  * Enregistre chaque publication « en attente » et l'envoie seule sur WhatsApp au numéro de validation,
  * avec son lien Valider / Refuser. Rien n'est publié ici.
  */
 export async function POST(request: Request) {
   const refus = refusAgent(request)
   if (refus) return refus
-  const corps = (await corpsJson(request)) as { lot?: unknown; posts?: unknown } | undefined
+  const corps = (await corpsJson(request)) as { lot?: unknown; posts?: unknown; envoyer?: unknown } | undefined
   const lot = typeof corps?.lot === 'string' && DATE_RE.test(corps.lot) ? corps.lot : null
   if (!lot) return json({ error: '« lot » (AAAA-MM-JJ) attendu.' }, 400)
   if (!Array.isArray(corps?.posts) || !corps.posts.length || corps.posts.length > 30) return json({ error: '« posts » : 1 à 30 publications.' }, 400)
@@ -40,6 +42,6 @@ export async function POST(request: Request) {
     posts.push(r.post)
   }
   if (new Set(posts.map((p) => p.numero)).size !== posts.length) return json({ error: 'Numéros en double dans le lot.' }, 400)
-  const resultats = await soumettreLot(createAdminClient(), lot, posts)
+  const resultats = await soumettreLot(createAdminClient(), lot, posts, { envoyer: corps?.envoyer !== false })
   return json({ resultats }, resultats.some((r) => r.ok) ? 201 : 502)
 }

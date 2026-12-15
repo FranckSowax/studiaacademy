@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estIdVotant, issueVote, nbVotants, lienValidation, lirePost, messageValidation, signaturePost, validationChatId, verifierSignaturePost } from './agent'
+import { estIdVotant, publicationDirecte, issueVote, nbVotants, lienValidation, lirePost, messageValidation, signaturePost, validationChatId, verifierSignaturePost } from './agent'
 
 const SECRET = 's'.repeat(40)
 const ID = '3f1c2b7a-6d5e-4f80-9a1b-2c3d4e5f6071'
@@ -65,5 +65,9 @@ describe('import de média par URL', () => {
     expect(estIdVotant(ID)).toBe(true)
     expect(estIdVotant('33624576620')).toBe(false)
   })
-})
 
+  it('publication directe seulement si la variable vaut 1', () => {
+    expect(publicationDirecte({} as NodeJS.ProcessEnv)).toBe(false)
+    expect(publicationDirecte({ MARKETING_PUBLICATION_DIRECTE: '1' } as unknown as NodeJS.ProcessEnv)).toBe(true)
+  })
+})
