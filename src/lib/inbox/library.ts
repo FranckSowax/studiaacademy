@@ -10,7 +10,11 @@ import type { OutgoingMediaKind } from '@/lib/whatsapp'
 import type { InboxIdentity } from './identity'
 
 export const LIBRARY_BUCKET = 'inbox-media'
-export const LIBRARY_MAX_BYTES = 16 * 1024 * 1024
+/** Médiathèque : vidéos jusqu'à 50 Mo (Facebook et Instagram les acceptent). */
+export const LIBRARY_MAX_BYTES = 50 * 1024 * 1024
+/** Limite d'envoi de WhatsApp : au-delà, un fichier ne part que sur Facebook et Instagram. */
+export const WHATSAPP_MAX_BYTES = 16 * 1024 * 1024
+export const LIBRARY_MAX_LABEL = '50 Mo'
 const MAX_CAPTION = 500
 
 const EXTENSIONS: Record<string, string> = {
@@ -82,7 +86,7 @@ export class LibraryUploadError extends Error {}
 /** Ajoute un fichier à la médiathèque après vérification du type réel et de la taille. */
 export async function addToLibrary(file: File, caption: string | null, me: InboxIdentity): Promise<LibraryItem> {
   if (file.size <= 0) throw new LibraryUploadError('Fichier vide')
-  if (file.size > LIBRARY_MAX_BYTES) throw new LibraryUploadError('Fichier trop volumineux (16 Mo max)')
+  if (file.size > LIBRARY_MAX_BYTES) throw new LibraryUploadError(`Fichier trop volumineux (${LIBRARY_MAX_LABEL} max)`)
 
   const bytes = new Uint8Array(await file.arrayBuffer())
   const mime = sniffMime(bytes)

@@ -20,7 +20,13 @@ interface LibraryFile {
   createdByName: string | null;
   createdAt: string;
   fileUrl: string;
+  sizeBytes?: number | null;
 }
+
+/** Au-delà, WhatsApp refuse le fichier : la Diffusion ne l'envoie qu'à Facebook et Instagram. */
+const WHATSAPP_MAX_BYTES = 16 * 1024 * 1024;
+const tropGrosPourWhatsApp = (f: { kind: string; sizeBytes?: number | null }) =>
+  f.kind === "video" && (f.sizeBytes ?? 0) > WHATSAPP_MAX_BYTES;
 
 interface Annonce {
   id: string;
@@ -329,6 +335,12 @@ export function MediathequeBoard() {
                     <p className="text-slate-500">
                       {quand(f.createdAt)} · {f.createdByName ?? "Équipe"}
                     </p>
+                    {tropGrosPourWhatsApp(f) && (
+                      <p className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">
+                        Plus de 16 Mo : Facebook et Instagram seulement (pas
+                        WhatsApp)
+                      </p>
+                    )}
                     {edition?.id === f.id ? (
                       <div className="space-y-1">
                         <input

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getInboxIdentity } from '@/lib/inbox/identity'
-import { addToLibrary, LIBRARY_MAX_BYTES, LibraryUploadError, listLibrary } from '@/lib/inbox/library'
+import { addToLibrary, LIBRARY_MAX_BYTES, LIBRARY_MAX_LABEL, LibraryUploadError, listLibrary } from '@/lib/inbox/library'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
 
   const declared = Number(request.headers.get('content-length') ?? 0)
   if (declared > LIBRARY_MAX_BYTES + 64 * 1024) {
-    return NextResponse.json({ error: 'Fichier trop volumineux (16 Mo max)' }, { status: 413 })
+    return NextResponse.json({ error: `Fichier trop volumineux (${LIBRARY_MAX_LABEL} max)` }, { status: 413 })
   }
 
   const form = await request.formData().catch(() => null)
