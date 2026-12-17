@@ -1,0 +1,42 @@
+export const dynamic = 'force-dynamic'
+
+import type { Metadata } from 'next'
+import { RessourcesView } from '@/components/entreprise/RessourcesView'
+import { lireEspacePartage } from '@/lib/entreprise/ressources-acces'
+import { consumeRateLimit, currentClientIp, type RateLimitRule } from '@/lib/security/rate-limit'
+import { createAdminClient } from '@/lib/supabase/admin'
+
+// Page réservée aux participants, par lien : jamais indexée.
+export const metadata: Metadata = {
+  title: 'Vos ressources de formation — Studia Academy',
+  robots: { index: false, follow: false, nocache: true },
+  referrer: 'no-referrer',
+}
+
+// Les participants d'une même entreprise partagent souvent une adresse IP.
+const LECTURES_PAR_IP: RateLimitRule = { limit: 600, windowSeconds: 3600 }
+
+function Indisponible({ titre, detail }: { titre: string; detail: string }) {
+  return (
+    <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6">
+      <div className="max-w-md rounded-2xl border bg-white p-8 text-center">
+        <p className="text-sm font-semibold text-[#a84d16]">Studia Academy</p>
+        <h1 className="mt-3 text-xl font-bold text-gray-900">{titre}</h1>
+        <p className="mt-2 text-sm text-gray-600">{detail}</p>
+      </div>
+    </main>
+  )
+}
+
+/** Espace de ressources d'une formation, ouvert par son lien de partage. */
+export default async function RessourcesPage({ params }: { params: Promise<{ jeton: string }> }) {
+  const { jeton } = await params
+  if (!(await consumeRateLimit(`ressources:${await currentClientIp()}`, LECTURES_PAR_IP))) {
+    return <Indisponible titre="Trop de demandes" detail="Réessayez dans quelques minutes." />
+  }
+  const espace = await lireEspacePartage(createAdminClient(), jeton)
+  if (!espace) {
+    return <Indisponible titre="Ce lien n’est plus valable" detail="Demandez le lien à jour à la personne qui vous l’a transmis." />
+  }
+  return <RessourcesView espace={espace} baseFichier={`/ressources/${jeton}/fichier`} />
+}

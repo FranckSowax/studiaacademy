@@ -282,6 +282,7 @@ export function EntrepriseSessions({
             <DialogDescription>
               « {aDetacher?.titre} » ne fera plus partie du dossier. Ses participants perdront l’étiquette de l’entreprise s’ils ne
               viennent d’aucune autre session. La session elle-même n’est pas supprimée.
+              {' '}Si un espace de ressources existe pour cette session, il sera supprimé avec ses fichiers.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

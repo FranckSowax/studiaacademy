@@ -28,3 +28,28 @@ export function originePublique(request: Request): string {
 export function cheminInterne(brut: string | null | undefined, defaut = '/'): string {
   return brut && brut.startsWith('/') && !brut.startsWith('//') ? brut : defaut
 }
+
+/**
+ * Contrôle d'origine d'une écriture (formulaire, fetch) : un autre site ne
+ * doit pas pouvoir poster ici avec la session de l'admin.
+ *
+ * L'hôte de l'en-tête `Origin` doit être celui de la requête (`Host`) ou
+ * celui de l'adresse publique du site : derrière le proxy de Railway, `Host`
+ * peut être l'hôte interne du conteneur. Un `Origin` illisible (`null`) est
+ * refusé ; une requête sans `Origin` passe, comme avant.
+ */
+export function origineAutorisee(request: Request): boolean {
+  const origine = request.headers.get('origin')
+  if (!origine) return true
+  const hote = hoteDe(origine)
+  if (!hote) return false
+  return hote === request.headers.get('host') || hote === hoteDe(originePublique(request))
+}
+
+function hoteDe(adresse: string): string | null {
+  try {
+    return new URL(adresse).host || null
+  } catch {
+    return null
+  }
+}
