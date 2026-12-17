@@ -68,47 +68,88 @@ export interface ContexteEnvoi {
   destinataires: DestinataireAdmin[]
 }
 
-/** Adresses appartenant à l'équipe Studia : jamais relancées. */
-async function adressesEquipe(admin: Admin, emails: string[]): Promise<Set<string>> {
-  if (emails.length === 0) return new Set()
-  const [profils, fiches] = await Promise.all([
-    admin.from('profiles').select('email, role').in('email', emails),
-    admin.from('collaborators').select('email').in('email', emails),
-  ])
-  const equipe = new Set<string>()
-  for (const p of (profils.data ?? []) as { email: string | null; role: string | null }[]) {
-    if (p.email && p.role && p.role !== 'user') equipe.add(p.email.toLowerCase())
+/** Message affiché quand une lecture échoue : rien n'est envoyé sur une base incomplète. */
+export const LECTURE_IMPOSSIBLE = 'Lecture impossible, aucun e-mail envoyé. Réessayez dans un instant.'
+
+/**
+ * Une lecture Supabase a échoué. WHY: une erreur prise pour une liste vide
+ * ferait écrire à un désinscrit ou à l'équipe, ou autoriserait un 3e envoi.
+ */
+export class LectureRelanceImpossible extends Error {
+  constructor(quoi: string, code: string | undefined) {
+    super(`[relances] lecture impossible : ${quoi} (${code ?? 'inconnu'})`)
+    this.name = 'LectureRelanceImpossible'
   }
-  for (const f of (fiches.data ?? []) as { email: string | null }[]) if (f.email) equipe.add(f.email.toLowerCase())
-  return equipe
 }
 
-/** Tout ce qu'il faut pour décider d'un envoi : destinataires possibles, envois passés, réponses. */
+function verifier<T extends { error: { code?: string } | null }>(r: T, quoi: string): T {
+  if (r.error) throw new LectureRelanceImpossible(quoi, r.error.code)
+  return r
+}
+
+/**
+ * Comptes et adresses de l'équipe Studia (collaborateurs et profils autres que
+ * `user`) : jamais relancés. Adresses en minuscules ; les deux listes sont courtes.
+ */
+async function lireEquipe(admin: Admin): Promise<{ adresses: Set<string>; comptes: Set<string> }> {
+  const [profils, fiches] = await Promise.all([
+    admin.from('profiles').select('id, email, role').neq('role', 'user').limit(5000),
+    admin.from('collaborators').select('user_id, email').limit(5000),
+  ])
+  verifier(profils, 'profils')
+  verifier(fiches, 'collaborateurs')
+  const adresses = new Set<string>()
+  const comptes = new Set<string>()
+  for (const p of (profils.data ?? []) as { id: string | null; email: string | null; role: string | null }[]) {
+    if (!p.role || p.role === 'user') continue
+    if (p.email) adresses.add(p.email.trim().toLowerCase())
+    if (p.id) comptes.add(p.id)
+  }
+  for (const f of (fiches.data ?? []) as { user_id: string | null; email: string | null }[]) {
+    if (f.email) adresses.add(f.email.trim().toLowerCase())
+    if (f.user_id) comptes.add(f.user_id)
+  }
+  return { adresses, comptes }
+}
+
+/**
+ * Tout ce qu'il faut pour décider d'un envoi : destinataires possibles, envois passés, réponses.
+ * Lève `LectureRelanceImpossible` si une lecture échoue.
+ */
 export async function lireContexteEnvoi(admin: Admin, espace: Espace): Promise<ContexteEnvoi> {
-  const lien = await admin.from('company_sessions').select('live_session_id').eq('id', espace.company_session_id).maybeSingle()
+  const lien = verifier(
+    await admin.from('company_sessions').select('live_session_id').eq('id', espace.company_session_id).maybeSingle(),
+    'session entreprise',
+  )
   const liveId = (lien.data as { live_session_id: string | null } | null)?.live_session_id
   const session = liveId
-    ? await admin.from('live_sessions_suivi').select('titre, date_formation, donnees').eq('live_session_id', liveId).maybeSingle()
+    ? verifier(await admin.from('live_sessions_suivi').select('titre, date_formation, donnees').eq('live_session_id', liveId).maybeSingle(), 'session')
     : { data: null }
   const s = session.data as { titre: string; date_formation: string | null; donnees: DonneesSessionLive | null } | null
   const participants = s ? participantsEntreprise([{ titre: s.titre, date: s.date_formation, donnees: s.donnees }]) : []
-  const emails = [...new Set(participants.map((p) => p.email?.toLowerCase()).filter((e): e is string => !!e))]
+  const emails = [...new Set(participants.map((p) => p.email?.trim().toLowerCase()).filter((e): e is string => !!e))]
 
-  const relances = await admin.from('formation_relances').select('id, objet, created_at').eq('espace_id', espace.id)
+  const relances = verifier(await admin.from('formation_relances').select('id, objet, created_at').eq('espace_id', espace.id), 'relances')
   const envois = ((relances.data ?? []) as EnvoiRelance[]).sort((a, b) => a.created_at.localeCompare(b.created_at))
   const lignes =
     envois.length > 0
-      ? await admin.from('formation_relance_destinataires').select(COLONNES_DESTINATAIRE).in('relance_id', envois.map((e) => e.id)).limit(5000)
+      ? verifier(
+          await admin.from('formation_relance_destinataires').select(COLONNES_DESTINATAIRE).in('relance_id', envois.map((e) => e.id)).limit(5000),
+          'destinataires',
+        )
       : { data: [] }
   const destinataires = ((lignes.data ?? []) as Ligne[]).map(versDestinataire)
 
   const [desinscrits, equipe] = await Promise.all([
-    emails.length > 0 ? admin.from('formation_desinscriptions').select('email').in('email', emails) : Promise.resolve({ data: [] }),
-    adressesEquipe(admin, emails),
+    emails.length > 0
+      ? admin.from('formation_desinscriptions').select('email').in('email', emails).then((r) => verifier(r, 'désinscriptions'))
+      : Promise.resolve({ data: [] }),
+    lireEquipe(admin),
   ])
   const decompte = calculerDestinataires(participants, {
-    desinscrits: new Set(((desinscrits.data ?? []) as { email: string }[]).map((d) => d.email)),
-    equipe,
+    desinscrits: new Set(((desinscrits.data ?? []) as { email: string }[]).map((d) => d.email.toLowerCase())),
+    equipe: equipe.adresses,
+    comptesEquipe: equipe.comptes,
     ontRepondu: new Set(destinataires.filter((d) => d.reponse !== null).map((d) => d.email.toLowerCase())),
   })
   return { decompte, datesEnvois: envois.map((e) => e.created_at), envois, destinataires }
@@ -127,12 +168,11 @@ export interface SuiviRelance {
   blocage: string | null
 }
 
-export async function lireSuiviRelances(admin: Admin, espaces: Espace[], maintenant: number): Promise<Record<string, SuiviRelance>> {
-  const suivis: Record<string, SuiviRelance> = {}
-  for (const espace of espaces) {
+async function lireSuivi(admin: Admin, espace: Espace, maintenant: number): Promise<SuiviRelance> {
+  try {
     const c = await lireContexteEnvoi(admin, espace)
     const permis = peutEnvoyer(c.datesEnvois, maintenant)
-    suivis[espace.id] = {
+    return {
       envois: c.envois,
       destinataires: c.destinataires,
       resume: resumerReponses(c.destinataires),
@@ -144,8 +184,19 @@ export async function lireSuiviRelances(admin: Admin, espaces: Espace[], mainten
         ? 'L’envoi d’e-mails n’est pas configuré (RESEND_API_KEY, EMAIL_FROM).'
         : permis.ok ? null : permis.error,
     }
+  } catch (e) {
+    if (!(e instanceof LectureRelanceImpossible)) throw e
+    console.error(e.message)
+    return {
+      envois: [], destinataires: [], resume: resumerReponses([]), a_envoyer: 0, sans_email: 0, desinscrits: 0, deja_repondu: 0,
+      blocage: LECTURE_IMPOSSIBLE,
+    }
   }
-  return suivis
+}
+
+export async function lireSuiviRelances(admin: Admin, espaces: Espace[], maintenant: number): Promise<Record<string, SuiviRelance>> {
+  const suivis = await Promise.all(espaces.map((espace) => lireSuivi(admin, espace, maintenant)))
+  return Object.fromEntries(espaces.map((espace, i) => [espace.id, suivis[i]]))
 }
 
 /** Ce que voit le participant de sa propre réponse. */

@@ -5,7 +5,7 @@ import { requireAdmin } from '@/lib/auth/require-admin'
 import { isEmailConfigured, sendEmail } from '@/lib/email/send'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { empreinteJeton, genererJeton } from './bilan-jeton'
-import { lireContexteEnvoi } from './relance-acces'
+import { LECTURE_IMPOSSIBLE, LectureRelanceImpossible, lireContexteEnvoi, type ContexteEnvoi } from './relance-acces'
 import { composerEmailRelance } from './relance-email'
 import { DESTINATAIRES_MAX, lireRelanceInput, peutEnvoyer } from './relance-regles'
 import { espaceDeLEntreprise } from './ressources-acces'
@@ -37,7 +37,14 @@ export async function envoyerRelance(
   if (!espace) return { ok: false, error: 'Espace introuvable pour cette entreprise.' }
   if (!espace.publie) return { ok: false, error: 'Publiez l’espace de ressources avant de relancer.' }
 
-  const contexte = await lireContexteEnvoi(admin, espace)
+  let contexte: ContexteEnvoi
+  try {
+    contexte = await lireContexteEnvoi(admin, espace)
+  } catch (e) {
+    if (!(e instanceof LectureRelanceImpossible)) throw e
+    console.error(e.message)
+    return { ok: false, error: LECTURE_IMPOSSIBLE }
+  }
   const permis = peutEnvoyer(contexte.datesEnvois, Date.now())
   if (!permis.ok) return permis
   const destinataires = contexte.decompte.destinataires
@@ -46,9 +53,13 @@ export async function envoyerRelance(
 
   const relance = await admin
     .from('formation_relances')
-    .insert({ espace_id: espaceId, ...lu.valeurs, par: userId, created_at: new Date().toISOString() })
+    // rang unique par espace : de deux envois simultanés, un seul passe.
+    .insert({ espace_id: espaceId, rang: contexte.envois.length + 1, ...lu.valeurs, par: userId, created_at: new Date().toISOString() })
     .select('id')
     .single()
+  if (relance.error?.code === '23505') {
+    return { ok: false, error: 'Une relance vient d’être envoyée pour cette formation. Rechargez la page.' }
+  }
   if (relance.error || !relance.data) {
     console.error(`[relances] relance non créée (${relance.error?.code})`)
     return { ok: false, error: 'Enregistrement impossible. Vérifiez que la migration 20261226120000_formation_relances.sql est appliquée.' }

@@ -41,12 +41,13 @@ export interface Decompte {
 
 /**
  * Destinataires d'une relance parmi les participants (déjà dédoublonnés) :
- * une adresse valide, non désinscrite, hors comptes d'équipe, et qui n'a
+ * une adresse valide, non désinscrite, hors équipe (adresse ou compte
+ * Academy, sans tenir compte de la casse), et qui n'a
  * pas déjà répondu à une relance de cette formation.
  */
 export function calculerDestinataires(
   participants: ParticipantEntreprise[],
-  exclus: { desinscrits: Set<string>; equipe: Set<string>; ontRepondu: Set<string> },
+  exclus: { desinscrits: Set<string>; equipe: Set<string>; ontRepondu: Set<string>; comptesEquipe?: Set<string> },
 ): Decompte {
   const r: Decompte = { destinataires: [], sans_email: 0, desinscrits: 0, equipe: 0, deja_repondu: 0 }
   const vus = new Set<string>()
@@ -55,7 +56,7 @@ export function calculerDestinataires(
     if (!email) r.sans_email++
     else if (vus.has(email)) continue
     else if (exclus.desinscrits.has(email)) r.desinscrits++
-    else if (exclus.equipe.has(email)) r.equipe++
+    else if (exclus.equipe.has(email) || (p.academy_user_id && exclus.comptesEquipe?.has(p.academy_user_id))) r.equipe++
     else if (exclus.ontRepondu.has(email)) r.deja_repondu++
     else r.destinataires.push({ cle: p.cle, prenom: p.prenom, email })
     if (email) vus.add(email)

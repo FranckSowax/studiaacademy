@@ -15,10 +15,14 @@ exception when duplicate_object then null; end $$;
 create table if not exists public.formation_relances (
   id         uuid primary key default gen_random_uuid(),
   espace_id  uuid not null references public.formation_espaces (id) on delete cascade,
+  -- 1er ou 2e envoi : la contrainte unique empêche deux envois simultanés
+  -- (deux onglets, deux admins) de passer tous les deux.
+  rang       smallint not null check (rang in (1, 2)),
   objet      text not null,
   message    text not null,
   par        uuid references public.profiles (id) on delete set null,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint formation_relances_espace_rang_key unique (espace_id, rang)
 );
 
 create index if not exists formation_relances_espace_idx

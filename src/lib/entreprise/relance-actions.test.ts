@@ -35,7 +35,8 @@ vi.mock('@/lib/email/send', () => ({
 
 const { envoyerRelance } = await import('./relance-actions')
 
-const participants = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, prenom: `P${i}`, email: `p${i}@x.ga`, academy_user_id: null }))
+const participants = (n: number) =>
+  Array.from({ length: n }, (_, i) => ({ id: `p${i}`, prenom: `P${i}`, email: `p${i}@x.ga`, academy_user_id: null as string | null }))
 
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -92,6 +93,42 @@ describe('envoyerRelance', () => {
     base.tables.live_sessions_suivi[0].donnees = { participants: participants(101) }
     expect((await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).ok).toBe(false)
     expect(envois).toEqual([])
+  })
+  it('numérote les envois (rang 1 puis 2)', async () => {
+    await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)
+    base.tables.formation_relances[0].created_at = new Date(Date.now() - 8 * 86_400_000).toISOString()
+    base.tables.formation_relance_destinataires.forEach((l) => (l.reponse = null))
+    base.tables.live_sessions_suivi[0].donnees = { participants: participants(4) }
+    await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)
+    expect(base.tables.formation_relances.map((r) => r.rang)).toEqual([1, 2])
+  })
+  it('refuse proprement un envoi concurrent (23505), sans aucun e-mail', async () => {
+    base.erreurs.formation_relances = { insert: { code: '23505' } }
+    expect(await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).toEqual({
+      ok: false, error: 'Une relance vient d’être envoyée pour cette formation. Rechargez la page.',
+    })
+    expect(envois).toEqual([])
+    expect(base.tables.formation_relance_destinataires).toEqual([])
+  })
+  it.each(['formation_desinscriptions', 'formation_relances', 'collaborators', 'profiles', 'live_sessions_suivi'])(
+    'n’envoie rien si la lecture de %s échoue',
+    async (table) => {
+      base.erreurs[table] = { select: { code: 'XX000' } }
+      expect(await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).toEqual({
+        ok: false, error: 'Lecture impossible, aucun e-mail envoyé. Réessayez dans un instant.',
+      })
+      expect(envois).toEqual([])
+      expect(base.tables.formation_relances).toEqual([])
+    },
+  )
+  it('écarte l’équipe sans tenir compte de la casse, et par compte Academy', async () => {
+    const liste = participants(3)
+    liste[2].academy_user_id = 'f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0'
+    base.tables.live_sessions_suivi[0].donnees = { participants: liste }
+    base.tables.collaborators = [{ user_id: null, email: 'P0@X.GA' }]
+    base.tables.profiles = [{ id: 'f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0', email: 'autre@studia.ga', role: 'admin' }]
+    expect(await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).toMatchObject({ ok: true, envoyes: 1 })
+    expect(envois.map((m) => m.to)).toEqual(['p1@x.ga'])
   })
   it('refuse un second envoi le même jour, et tout envoi sans destinataire', async () => {
     await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)

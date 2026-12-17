@@ -52,11 +52,25 @@ describe('lireContexteEnvoi', () => {
     expect(c.decompte).toMatchObject({ sans_email: 1, desinscrits: 1, equipe: 1, deja_repondu: 0 })
     expect(c.datesEnvois).toHaveLength(1)
   })
+  it('échoue au lieu de prendre une erreur de lecture pour une liste vide', async () => {
+    base.erreurs.formation_desinscriptions = { select: { code: 'XX000' } }
+    await expect(acces.lireContexteEnvoi(admin(), espace)).rejects.toThrow()
+  })
   it('n’écrit plus à quelqu’un qui a déjà répondu', async () => {
     base.tables.formation_relance_destinataires[0].reponse = 'fait'
     const c = await acces.lireContexteEnvoi(admin(), espace)
     expect(c.decompte.destinataires).toEqual([])
     expect(c.decompte.deja_repondu).toBe(1)
+  })
+})
+
+describe('lireSuiviRelances', () => {
+  it('lit chaque espace et signale un blocage lisible si une lecture échoue', async () => {
+    const ok = await acces.lireSuiviRelances(admin(), [espace], T0)
+    expect(ok[ESPACE]).toMatchObject({ a_envoyer: 1, envois: [{ id: RELANCE }] })
+    base.erreurs.formation_relance_destinataires = { select: { code: 'XX000' } }
+    const ko = await acces.lireSuiviRelances(admin(), [espace], T0)
+    expect(ko[ESPACE]).toMatchObject({ a_envoyer: 0, blocage: 'Lecture impossible, aucun e-mail envoyé. Réessayez dans un instant.' })
   })
 })
 
