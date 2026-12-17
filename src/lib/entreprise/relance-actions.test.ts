@@ -10,7 +10,8 @@ const SAISIE = { objet: 'Vos ressources', message: 'Bonjour, voici vos ressource
 
 const etat = { user: null as { id: string } | null, role: null as string | null }
 const envois: { to: string; text: string; headers?: Record<string, string> }[] = []
-const email = { configure: true, refuses: new Set<string>() }
+const email = { configure: true, lot: 'ok' as 'ok' | 'refuse' | 'incertain' }
+const lots: { taille: number; idempotencyKey?: string }[] = []
 
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
@@ -27,9 +28,12 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: fauxClientService }))
 vi.mock('@/lib/email/send', () => ({
   isEmailConfigured: () => email.configure,
-  sendEmail: async (m: { to: string; text: string; headers?: Record<string, string> }) => {
-    envois.push(m)
-    return !email.refuses.has(m.to)
+  sendEmailBatch: async (messages: { to: string; text: string; headers?: Record<string, string> }[], options?: { idempotencyKey?: string }) => {
+    lots.push({ taille: messages.length, idempotencyKey: options?.idempotencyKey })
+    if (email.lot === 'refuse') return { ok: false, incertain: false }
+    if (email.lot === 'incertain') return { ok: false, incertain: true }
+    envois.push(...messages)
+    return { ok: true, acceptes: messages.length }
   },
 }))
 
@@ -41,8 +45,9 @@ const participants = (n: number) =>
 beforeEach(() => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   envois.length = 0
+  lots.length = 0
   email.configure = true
-  email.refuses = new Set()
+  email.lot = 'ok'
   reinitialiser({
     company_sessions: [{ id: LIEN, company_id: ENTREPRISE, live_session_id: LIVE }],
     live_sessions_suivi: [{ live_session_id: LIVE, titre: 'Atelier IA', date_formation: '2026-11-20', donnees: { participants: participants(3) } }],
@@ -76,12 +81,13 @@ describe('envoyerRelance', () => {
     expect((await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).ok).toBe(false)
     expect(envois).toEqual([])
   })
-  it('envoie un lien personnel à chacun et ne conserve que les empreintes', async () => {
-    email.refuses = new Set(['p2@x.ga'])
-    expect(await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).toEqual({ ok: true, envoyes: 2, refuses: 1 })
+  it('envoie un lien personnel à chacun, en un seul lot, et ne conserve que les empreintes', async () => {
+    expect(await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).toEqual({ ok: true, envoyes: 3, refuses: 0 })
     expect(envois.map((m) => m.to)).toEqual(['p0@x.ga', 'p1@x.ga', 'p2@x.ga'])
+    // Un seul appel, avec l'identifiant de la relance pour clé d'idempotence.
+    expect(lots).toEqual([{ taille: 3, idempotencyKey: base.tables.formation_relances[0].id }])
     const lignes = base.tables.formation_relance_destinataires
-    expect(lignes.map((l) => l.envoye)).toEqual([true, true, false])
+    expect(lignes.map((l) => l.envoye)).toEqual([true, true, true])
     const jeton = envois[0].text.match(/\/ressources\/([A-Za-z0-9_-]{43})/)?.[1]
     expect(jeton).toBeTruthy()
     expect(JSON.stringify(base.tables)).not.toContain(jeton as string)
@@ -129,6 +135,23 @@ describe('envoyerRelance', () => {
     base.tables.profiles = [{ id: 'f0f0f0f0-f0f0-4f0f-8f0f-f0f0f0f0f0f0', email: 'autre@studia.ga', role: 'admin' }]
     expect(await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).toMatchObject({ ok: true, envoyes: 1 })
     expect(envois.map((m) => m.to)).toEqual(['p1@x.ga'])
+  })
+  it('un lot refusé ne consomme pas d’envoi : la relance est supprimée', async () => {
+    email.lot = 'refuse'
+    expect(await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).toEqual({
+      ok: false, error: 'Aucun e-mail n’a été accepté par le service d’envoi. Rien n’est compté : réessayez dans un instant.',
+    })
+    expect(base.tables.formation_relances).toEqual([])
+    email.lot = 'ok'
+    expect(await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).toMatchObject({ ok: true, envoyes: 3 })
+    expect(base.tables.formation_relances.map((r) => r.rang)).toEqual([1])
+  })
+  it('un lot au résultat incertain reste compté, pour ne jamais écrire deux fois', async () => {
+    email.lot = 'incertain'
+    const r = await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)
+    expect(r.ok).toBe(false)
+    expect(base.tables.formation_relances).toHaveLength(1)
+    expect(base.tables.formation_relance_destinataires.map((l) => l.envoye)).toEqual([false, false, false])
   })
   it('refuse un second envoi le même jour, et tout envoi sans destinataire', async () => {
     await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)

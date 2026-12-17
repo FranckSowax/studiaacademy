@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require-admin'
-import { isEmailConfigured, sendEmail } from '@/lib/email/send'
+import { isEmailConfigured, sendEmailBatch } from '@/lib/email/send'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { empreinteJeton, genererJeton } from './bilan-jeton'
 import { LECTURE_IMPOSSIBLE, LectureRelanceImpossible, lireContexteEnvoi, type ContexteEnvoi } from './relance-acces'
@@ -81,14 +81,32 @@ export async function envoyerRelance(
     return { ok: false, error: 'Enregistrement impossible. Aucun e-mail n’a été envoyé.' }
   }
 
-  let envoyes = 0
-  for (const d of prepares) {
+  // Un seul appel Resend pour tout le lot (100 au plus) : pas de refus 429 en
+  // cours de route. La clé d'idempotence (id de la relance) protège le nouvel essai.
+  const messages = prepares.map((d) => {
     const mail = composerEmailRelance({ prenom: d.prenom, objet: lu.valeurs.objet, message: lu.valeurs.message, lien: `${site()}/ressources/${d.jeton}` })
-    if (await sendEmail({ to: d.email, subject: mail.sujet, text: mail.texte, html: mail.html, headers: mail.entetes })) {
-      envoyes++
-      await admin.from('formation_relance_destinataires').update({ envoye: true }).eq('jeton_empreinte', empreinteJeton(d.jeton))
-    }
+    return { to: d.email, subject: mail.sujet, text: mail.texte, html: mail.html, headers: mail.entetes }
+  })
+  const lot = await sendEmailBatch(messages, { idempotencyKey: relanceId })
+  if (!lot.ok && lot.incertain) {
+    // WHY: une partie du lot a pu partir. On garde la relance (et ses liens) pour
+    // qu'un nouveau clic ne réécrive pas aux mêmes personnes.
+    return { ok: false, error: 'Envoi incertain : le service d’e-mail n’a pas répondu. Vérifiez dans Resend avant toute nouvelle relance.' }
   }
+  if (!lot.ok || lot.acceptes === 0) {
+    // Rien n'est parti : la relance est supprimée (ses destinataires suivent par
+    // cascade) et ne compte pas parmi les deux envois permis.
+    const retrait = await admin.from('formation_relances').delete().eq('id', relanceId)
+    if (retrait.error) console.error(`[relances] relance non envoyée non supprimée (${retrait.error.code})`)
+    return { ok: false, error: 'Aucun e-mail n’a été accepté par le service d’envoi. Rien n’est compté : réessayez dans un instant.' }
+  }
+  // Resend renvoie un identifiant par message accepté, dans l'ordre du lot.
+  const acceptes = prepares.slice(0, Math.min(lot.acceptes, prepares.length))
+  const marquage = await admin
+    .from('formation_relance_destinataires')
+    .update({ envoye: true })
+    .in('jeton_empreinte', acceptes.map((d) => empreinteJeton(d.jeton)))
+  if (marquage.error) console.error(`[relances] envois non marqués (${marquage.error.code})`)
   revalidatePath(`/admin/entreprise/${entrepriseId}`)
-  return { ok: true, envoyes, refuses: prepares.length - envoyes }
+  return { ok: true, envoyes: acceptes.length, refuses: prepares.length - acceptes.length }
 }
