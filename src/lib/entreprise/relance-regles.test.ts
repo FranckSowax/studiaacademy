@@ -84,14 +84,31 @@ describe('mediane et résumé', () => {
     expect(mediane([5, 1, 3])).toBe(3)
     expect(mediane([4, 2])).toBe(3)
   })
+  const l = (email: string, envoye: boolean, reponse: 'fait' | 'pas_encore' | 'aide' | null, avant: number | null = null, apres: number | null = null, le: string | null = null) => ({
+    email, envoye, reponse, repondu_le: le, temps_avant_min: avant, temps_apres_min: apres,
+  })
   it('résume les réponses', () => {
     const r = resumerReponses([
-      { envoye: true, reponse: 'fait', temps_avant_min: 40, temps_apres_min: 5 },
-      { envoye: true, reponse: 'fait', temps_avant_min: 60, temps_apres_min: 7 },
-      { envoye: true, reponse: 'aide', temps_avant_min: null, temps_apres_min: null },
-      { envoye: true, reponse: null, temps_avant_min: null, temps_apres_min: null },
-      { envoye: false, reponse: null, temps_avant_min: null, temps_apres_min: null },
+      l('a@x.ga', true, 'fait', 40, 5, '2026-12-01'),
+      l('b@x.ga', true, 'fait', 60, 7, '2026-12-01'),
+      l('c@x.ga', true, 'aide', null, null, '2026-12-01'),
+      l('d@x.ga', true, null),
+      l('e@x.ga', false, null),
     ])
     expect(r).toEqual({ envoyes: 4, repondus: 3, fait: 2, pas_encore: 0, aide: 1, mediane_avant: 50, mediane_apres: 6 })
+  })
+  it('compte chaque personne une fois, même relancée deux fois', () => {
+    const r = resumerReponses([
+      // Relancée deux fois, a répondu à la première relance.
+      l('a@x.ga', true, 'pas_encore', null, null, '2026-12-01'),
+      l('A@x.ga', true, null),
+      // A répondu deux fois : la réponse la plus récente compte.
+      l('b@x.ga', true, 'aide', null, null, '2026-12-01'),
+      l('b@x.ga', true, 'fait', 30, 10, '2026-12-09'),
+      // Premier envoi refusé, second accepté : envoyée.
+      l('c@x.ga', false, null),
+      l('c@x.ga', true, null),
+    ])
+    expect(r).toEqual({ envoyes: 3, repondus: 2, fait: 1, pas_encore: 1, aide: 0, mediane_avant: 30, mediane_apres: 10 })
   })
 })

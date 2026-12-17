@@ -267,9 +267,13 @@ export async function lireDestinatairePourDesinscription(
   return { id: String(l.id), email, desinscrit: !!desinscription.data }
 }
 
-/** Efface les lignes de destinataires de plus de 12 mois ; renvoie leur nombre. */
+/**
+ * Efface les lignes de destinataires de plus de 12 mois ; renvoie leur nombre.
+ * Lève une erreur si Supabase en renvoie une (la tâche nocturne la journalise).
+ */
 export async function purgerReponsesAnciennes(admin: Admin, maintenant: number): Promise<number> {
   const limite = new Date(maintenant - DOUZE_MOIS_MS).toISOString()
-  const { data } = await admin.from('formation_relance_destinataires').delete().lt('created_at', limite).select('id')
+  const { data, error } = await admin.from('formation_relance_destinataires').delete().lt('created_at', limite).select('id')
+  if (error) throw new Error(`[relances] purge impossible (${error.code})`)
   return ((data ?? []) as Ligne[]).length
 }

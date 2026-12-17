@@ -128,7 +128,9 @@ export function mediane(valeurs: number[]): number | null {
 }
 
 export interface LigneReponse {
+  email: string
   envoye: boolean
+  repondu_le: string | null
   reponse: ReponseRelance | null
   temps_avant_min: number | null
   temps_apres_min: number | null
@@ -144,7 +146,30 @@ export interface ResumeReponses {
   mediane_apres: number | null
 }
 
-export function resumerReponses(lignes: LigneReponse[]): ResumeReponses {
+/**
+ * Une ligne par personne (adresse, sans casse) : celle qui porte une réponse,
+ * la plus récente s'il y en a plusieurs. Une personne est « envoyée » si au
+ * moins une de ses lignes l'est. WHY: une personne relancée deux fois ne doit
+ * pas compter deux fois.
+ */
+function parPersonne(lignes: LigneReponse[]): LigneReponse[] {
+  const personnes = new Map<string, LigneReponse>()
+  for (const l of lignes) {
+    const cle = l.email.trim().toLowerCase()
+    const avant = personnes.get(cle)
+    if (!avant) {
+      personnes.set(cle, l)
+      continue
+    }
+    const envoye = avant.envoye || l.envoye
+    const plusRecente = l.reponse !== null && (avant.reponse === null || (l.repondu_le ?? '') > (avant.repondu_le ?? ''))
+    personnes.set(cle, { ...(plusRecente ? l : avant), envoye })
+  }
+  return [...personnes.values()]
+}
+
+export function resumerReponses(toutesLignes: LigneReponse[]): ResumeReponses {
+  const lignes = parPersonne(toutesLignes)
   const nombres = (cle: 'temps_avant_min' | 'temps_apres_min') => lignes.map((l) => l[cle]).filter((n): n is number => typeof n === 'number')
   const compte = (r: ReponseRelance) => lignes.filter((l) => l.reponse === r).length
   return {

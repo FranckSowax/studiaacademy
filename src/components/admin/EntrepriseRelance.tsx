@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { SuiviRelance } from '@/lib/entreprise/relance-acces'
 import { envoyerRelance } from '@/lib/entreprise/relance-actions'
-import { LIBELLE_REPONSE } from '@/lib/entreprise/relance-regles'
+import { DESTINATAIRES_MAX, LIBELLE_REPONSE } from '@/lib/entreprise/relance-regles'
 
 const MESSAGE_DEFAUT =
   'Vous retrouvez ici la fiche, les demandes prêtes à l’emploi, les exercices et les documents de la formation. ' +
@@ -31,7 +31,10 @@ export function EntrepriseRelance({
   const [confirme, setConfirme] = useState(false)
   const [info, setInfo] = useState<{ ok: boolean; texte: string } | null>(null)
 
-  const blocage = !publie ? 'Publiez l’espace de ressources avant de relancer.' : suivi.blocage
+  const tropNombreux = suivi.a_envoyer > DESTINATAIRES_MAX
+    ? `Une relance porte sur ${DESTINATAIRES_MAX} participants au plus (${suivi.a_envoyer} ici).`
+    : null
+  const blocage = !publie ? 'Publiez l’espace de ressources avant de relancer.' : (suivi.blocage ?? tropNombreux)
   const reponses = suivi.destinataires.filter((d) => d.reponse !== null)
   const questions = reponses.filter((d) => d.question_clinique).map((d) => `- ${d.question_clinique}`)
   const r = suivi.resume
@@ -119,7 +122,7 @@ export function EntrepriseRelance({
             <input type="checkbox" checked={confirme} onChange={(e) => setConfirme(e.target.checked)} className="mt-1 h-4 w-4" />
             Je confirme l’envoi à {suivi.a_envoyer} participant{suivi.a_envoyer > 1 ? 's' : ''}.
           </label>
-          <Button size="sm" disabled={enCours || !confirme || suivi.a_envoyer === 0} onClick={envoyer}>
+          <Button size="sm" disabled={enCours || !confirme || suivi.a_envoyer === 0 || tropNombreux !== null} onClick={envoyer}>
             {enCours ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
             {suivi.envois.length > 0 ? 'Relancer ceux qui n’ont pas répondu' : 'Relancer les participants'}
           </Button>

@@ -109,4 +109,8 @@ describe('purgerReponsesAnciennes', () => {
     expect(await acces.purgerReponsesAnciennes(admin(), T0)).toBe(1)
     expect(base.tables.formation_relance_destinataires.map((d) => d.id)).toEqual(['d1'])
   })
+  it('lève une erreur si la suppression échoue, pour que la tâche nocturne la journalise', async () => {
+    base.erreurs.formation_relance_destinataires = { delete: { code: 'XX000' } }
+    await expect(acces.purgerReponsesAnciennes(admin(), T0)).rejects.toThrow()
+  })
 })
