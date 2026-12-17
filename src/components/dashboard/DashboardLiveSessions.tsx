@@ -1,12 +1,15 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { Presentation, PlayCircle } from 'lucide-react'
+import { FolderOpen, Presentation, PlayCircle } from 'lucide-react'
+import { lireMesEspaces } from '@/lib/entreprise/ressources-participant-actions'
 
 interface LiveParticipation {
   id: string
   session_titre: string
+  session_code: string
   formation_label: string | null
   date_formation: string | null
   score: number
@@ -23,6 +26,7 @@ function rangTexte(r: number) {
  * compte (table live_participations, alimentée par Studia Live). */
 export function DashboardLiveSessions() {
   const [items, setItems] = useState<LiveParticipation[] | null>(null)
+  const [espaces, setEspaces] = useState<Record<string, string>>({})
 
   useEffect(() => {
     let actif = true
@@ -34,11 +38,14 @@ export function DashboardLiveSessions() {
       if (!user) return
       const { data } = await supabase
         .from('live_participations')
-        .select('id, session_titre, formation_label, date_formation, score, rang, nb_participants, lien_finale')
+        .select('id, session_titre, session_code, formation_label, date_formation, score, rang, nb_participants, lien_finale')
         .eq('user_id', user.id)
         .order('date_formation', { ascending: false })
         .limit(6)
       if (actif) setItems((data as LiveParticipation[] | null) ?? [])
+      // Les espaces ne sont lisibles que côté serveur (tables sans politique RLS).
+      const mesEspaces = await lireMesEspaces().catch(() => ({}))
+      if (actif) setEspaces(mesEspaces)
     })()
     return () => {
       actif = false
@@ -77,6 +84,14 @@ export function DashboardLiveSessions() {
               </p>
             </div>
             <span className="font-bold text-gray-900">{p.score.toLocaleString('fr-FR')} pts</span>
+            {espaces[p.session_code] && (
+              <Link
+                href={`/dashboard/ressources/${espaces[p.session_code]}`}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#e97e42] px-3 py-1.5 text-sm font-semibold text-[#a84d16] hover:bg-[#fff7ed]"
+              >
+                <FolderOpen className="h-4 w-4" /> Mes ressources
+              </Link>
+            )}
             {p.lien_finale && (
               <a
                 href={p.lien_finale}
