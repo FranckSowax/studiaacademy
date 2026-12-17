@@ -191,7 +191,10 @@ describe('prix', () => {
 
 describe('lecteurVideo', () => {
   it('reconnaît YouTube, Vimeo et un fichier mp4', () => {
-    expect(lecteurVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toEqual({ type: 'youtube', src: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ' })
+    expect(lecteurVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toEqual({
+      type: 'youtube',
+      src: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
+    })
     expect(lecteurVideo('https://youtu.be/dQw4w9WgXcQ')?.type).toBe('youtube')
     expect(lecteurVideo('https://vimeo.com/123456789')).toEqual({ type: 'vimeo', src: 'https://player.vimeo.com/video/123456789' })
     expect(lecteurVideo('https://x.supabase.co/storage/v1/object/public/v/prepa.mp4')?.type).toBe('fichier')
@@ -212,7 +215,7 @@ describe('catégories', () => {
   })
   it('facture la préparation à l’entretien au prix unique, quel que soit le temps restant', () => {
     expect(prixDemande(50_000, 'commando', 'preparation', 'recrutement')).toBe(PRIX_PREPA_ENTRETIEN)
-    expect(prixDemande(50_000, 'standard', 'les_deux', 'recrutement')).toBe(25_000)
+    expect(prixDemande(50_000, 'standard', 'les_deux', 'recrutement')).toBe(30_000)
     expect(prixDemande(50_000, 'standard', 'inscription', 'recrutement')).toBe(10_000)
     expect(prixDemande(50_000, 'commando', 'preparation')).toBe(100_000)
   })

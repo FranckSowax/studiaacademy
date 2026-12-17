@@ -51,36 +51,34 @@ export function categorieDe(famille: Famille): Categorie {
 }
 
 /** Ce que le candidat doit comprendre de chaque catégorie, et ce que Studia lui propose. */
-export const INFOS_CATEGORIES: Record<
-  Categorie,
-  { libelle: string; pluriel: string; definition: string; offre: string; couleur: string }
-> = {
-  concours: {
-    libelle: 'Concours',
-    pluriel: 'Concours',
-    definition:
-      'Une sélection à date fixe, avec des épreuves écrites puis un oral, et un nombre de places limité : banques centrales, écoles, fonction publique. Les meilleurs sont classés et retenus.',
-    offre: 'Préparation en ligne calée sur le temps qu’il vous reste : Standard, Intensif ou Commando.',
-    couleur: 'bg-[#e97e42] text-white',
-  },
-  certification: {
-    libelle: 'Certification',
-    pluriel: 'Certifications',
-    definition:
-      'Un examen que vous passez quand vous voulez, souvent en ligne, pour prouver une compétence reconnue : Microsoft, Google, AWS, gestion de projet, tests de langue. Pas de classement : il suffit d’atteindre le score demandé.',
-    offre: 'Préparation à l’examen en ligne, au rythme de la date que vous choisissez.',
-    couleur: 'bg-sky-600 text-white',
-  },
-  recrutement: {
-    libelle: 'Recrutement',
-    pluriel: 'Recrutements',
-    definition:
-      'Une offre d’emploi ou un programme de recrutement : pas d’épreuve écrite commune. La sélection se fait sur dossier, puis en un ou plusieurs entretiens devant des recruteurs.',
-    offre:
-      'Préparation à l’entretien : vous passez plusieurs entretiens simulés face à des profils de recruteurs différents, avec des questions qui changent à chaque fois.',
-    couleur: 'bg-emerald-600 text-white',
-  },
-}
+export const INFOS_CATEGORIES: Record<Categorie, { libelle: string; pluriel: string; definition: string; offre: string; couleur: string }> =
+  {
+    concours: {
+      libelle: 'Concours',
+      pluriel: 'Concours',
+      definition:
+        'Une sélection à date fixe, avec des épreuves écrites puis un oral, et un nombre de places limité : banques centrales, écoles, fonction publique. Les meilleurs sont classés et retenus.',
+      offre: 'Préparation en ligne calée sur le temps qu’il vous reste : Standard, Intensif ou Commando.',
+      couleur: 'bg-[#e97e42] text-white',
+    },
+    certification: {
+      libelle: 'Certification',
+      pluriel: 'Certifications',
+      definition:
+        'Un examen que vous passez quand vous voulez, souvent en ligne, pour prouver une compétence reconnue : Microsoft, Google, AWS, gestion de projet, tests de langue. Pas de classement : il suffit d’atteindre le score demandé.',
+      offre: 'Préparation à l’examen en ligne, au rythme de la date que vous choisissez.',
+      couleur: 'bg-sky-600 text-white',
+    },
+    recrutement: {
+      libelle: 'Recrutement',
+      pluriel: 'Recrutements',
+      definition:
+        'Une offre d’emploi ou un programme de recrutement : pas d’épreuve écrite commune. La sélection se fait sur dossier, puis en un ou plusieurs entretiens devant des recruteurs.',
+      offre:
+        'Préparation à l’entretien : vous passez plusieurs entretiens simulés face à des profils de recruteurs différents, avec des questions qui changent à chaque fois, et des tests techniques du métier visé. Prix unique, sans formule intensive.',
+      couleur: 'bg-emerald-600 text-white',
+    },
+  }
 
 export const ZONES = ['afrique_centrale', 'afrique_ouest', 'europe', 'etats_unis', 'monde'] as const
 export type Zone = (typeof ZONES)[number]
@@ -419,7 +417,7 @@ export function prixParcours(prixStandard: number | null, parcours: Parcours): n
 }
 
 /** Préparation à l'entretien d'un recrutement (prix unique, quel que soit le temps restant). */
-export const PRIX_PREPA_ENTRETIEN = 25_000
+export const PRIX_PREPA_ENTRETIEN = 30_000
 
 /** Ce que paie le candidat pour sa demande : inscription seule, ou préparation (inscription offerte). */
 export function prixDemande(
@@ -450,6 +448,7 @@ export const EXERCICES_ENTRETIEN = [
   'Plusieurs entretiens simulés, comme si vous passiez devant plusieurs recruteurs',
   'Des profils de recruteurs différents : RH, futur manager, jury technique',
   'Des questions qui changent à chaque entretien : parcours, motivation, mises en situation, questions pièges',
+  'Des tests techniques du métier visé, corrigés comme ceux des recruteurs',
   'Un retour après chaque entretien, pour corriger vos réponses avant le vrai',
 ]
 

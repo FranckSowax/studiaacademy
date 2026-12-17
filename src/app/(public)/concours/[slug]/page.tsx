@@ -256,7 +256,7 @@ export default async function ConcoursFichePage({ params }: Params) {
             </p>
             {categorie === 'recrutement' ? (
               <>
-                <h2 className="mt-4 font-heading text-xl font-extrabold text-gray-900">Réussir vos entretiens</h2>
+                <h2 className="mt-4 font-heading text-xl font-extrabold text-gray-900">Réussir vos entretiens et tests techniques</h2>
                 <p className="mt-2 text-sm text-gray-600">{info.offre}</p>
                 <ul className="mt-3 space-y-2 text-sm text-gray-700">
                   {EXERCICES_ENTRETIEN.map((x) => (
@@ -268,7 +268,7 @@ export default async function ConcoursFichePage({ params }: Params) {
                 </ul>
                 <ul className="mt-4 divide-y divide-[#f1ebe2] rounded-2xl border border-[#ece4d8] text-sm">
                   <li className="flex items-center justify-between gap-3 bg-orange-50/70 px-4 py-3">
-                    <span className="font-semibold text-[#a84d16]">Préparation à l’entretien</span>
+                    <span className="font-semibold text-[#a84d16]">Préparation entretiens + tests techniques</span>
                     <strong className="text-lg text-gray-900">{formatNumber(PRIX_PREPA_ENTRETIEN)} FCFA</strong>
                   </li>
                   <li className="flex items-center justify-between gap-3 px-4 py-3 text-gray-600">

@@ -78,7 +78,7 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
     title: concours.intitule,
     details: [
       `Besoin : ${libelleBesoin(d.besoin, categorie)}`,
-      d.besoin === 'inscription' ? null : categorie === 'recrutement' ? 'Préparation à l’entretien' : PARCOURS[parcours].titre,
+      d.besoin === 'inscription' ? null : categorie === 'recrutement' ? 'Préparation entretiens + tests techniques' : PARCOURS[parcours].titre,
       prix !== null ? `${formatNumber(prix)} FCFA TTC` : null,
       d.niveau,
       d.pays,
