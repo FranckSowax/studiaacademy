@@ -74,8 +74,24 @@ export function InboxComposer({
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  /**
+   * Identifiant de l'envoi en cours : gardé jusqu'au succès, réutilisé par un
+   * nouvel essai, pour que le serveur ne fasse jamais partir deux fois la
+   * même demande (double-clic, réseau qui hésite).
+   */
+  const requestIds = useRef(new Map<string, string>())
+  /** Un identifiant par sorte d'envoi (texte, fichier, cover) : un échec n'en mélange pas deux. */
+  const requestId = (kind: string) => {
+    const known = requestIds.current.get(kind)
+    if (known) return known
+    const id = crypto.randomUUID()
+    requestIds.current.set(kind, id)
+    return id
+  }
+  const requestDone = (kind: string) => requestIds.current.delete(kind)
 
   useEffect(() => {
+    requestIds.current.clear()
     setText(drafts.get(conversationId) ?? '')
     setPanel(null)
     setError(null)
@@ -125,10 +141,11 @@ export function InboxComposer({
       const res = await fetch(`/api/inbox/conversations/${conversationId}/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, requestId: requestId(String(body.kind)) }),
       })
       const data = await res.json()
       if (!res.ok || !data.ok) throw new Error(data.error ?? "L'envoi a échoué")
+      requestDone(String(body.kind))
       onSent(data.message ?? null)
       return true
     } catch (e) {
@@ -147,10 +164,11 @@ export function InboxComposer({
       const res = await fetch(`/api/inbox/conversations/${conversationId}/offers`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'cover', key: offer.key, caption: value, textFallback: true }),
+        body: JSON.stringify({ kind: 'cover', key: offer.key, caption: value, textFallback: true, requestId: requestId('proposal') }),
       })
       const data = await res.json()
       if (!res.ok || !data.ok) throw new Error(data.error ?? "L'envoi a échoué")
+      requestDone('proposal')
       onSent(data.message ?? null)
       return true
     } catch (e) {
@@ -279,10 +297,11 @@ export function InboxComposer({
                   const res = await fetch(`/api/inbox/conversations/${conversationId}/offers`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ kind: 'cover', key, caption }),
+                    body: JSON.stringify({ kind: 'cover', key, caption, requestId: requestId(`cover:${key}`) }),
                   })
                   const d = await res.json()
                   if (!res.ok || !d.ok) throw new Error(d.error ?? "L'envoi a échoué")
+                  requestDone(`cover:${key}`)
                   onSent(d.message ?? null)
                   setPanel(null)
                 } catch (e) {

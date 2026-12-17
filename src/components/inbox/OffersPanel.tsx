@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Check, FilePlus2, Loader2, Plus, Send } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -66,6 +66,8 @@ export function OffersPanel({ conversationId, contact, onPropose, onSent }: Offe
   const [intro, setIntro] = useState('')
   const [covers, setCovers] = useState(true)
   const [sending, setSending] = useState(false)
+  /** Identifiant de l'envoi en cours : gardé jusqu'au succès (rien ne part deux fois). */
+  const requestIdRef = useRef<string | null>(null)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
 
   // Changement de conversation : on repart d'une sélection vide.
@@ -96,10 +98,18 @@ export function OffersPanel({ conversationId, contact, onPropose, onSent }: Offe
       const res = await fetch(`/api/inbox/conversations/${conversationId}/offers`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'selection', keys: selected, intro: intro.trim() || undefined, covers, firstName: firstName ?? undefined }),
+        body: JSON.stringify({
+          kind: 'selection',
+          keys: selected,
+          intro: intro.trim() || undefined,
+          covers,
+          firstName: firstName ?? undefined,
+          requestId: (requestIdRef.current ??= crypto.randomUUID()),
+        }),
       })
       const d = await res.json()
       if (!res.ok || !d.ok) throw new Error(d.error ?? "L'envoi a échoué")
+      requestIdRef.current = null
       setNotice({ ok: true, text: `${d.sent} message${d.sent > 1 ? 's' : ''} envoyé${d.sent > 1 ? 's' : ''} au client.` })
       setSelected([])
       setIntro('')
