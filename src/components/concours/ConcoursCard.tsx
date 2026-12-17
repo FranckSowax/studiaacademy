@@ -90,6 +90,30 @@ export function VignetteConcours({
   )
 }
 
+/** Couverture de carte : l'affiche en plein cadre, sinon le logo centré, sinon le sigle de l'organisme. */
+function CouvertureConcours({ c, sombre }: { c: Concours; sombre: boolean }) {
+  const affiche = c.image_url && c.image_type === 'affiche'
+  return (
+    <span
+      className={`relative -mx-5 -mt-5 mb-4 flex h-36 items-center justify-center overflow-hidden rounded-t-2xl border-b ${
+        affiche ? 'bg-[#faf7f2]' : 'bg-white'
+      } ${sombre ? 'border-white/10' : 'border-[#f1ebe2]'}`}
+    >
+      {c.image_url ? (
+        <Image
+          src={c.image_url}
+          alt={`${affiche ? 'Affiche' : 'Logo'} : ${c.intitule}`}
+          fill
+          sizes="(min-width: 1024px) 25vw, 90vw"
+          className={affiche ? 'object-cover' : 'object-contain p-6'}
+        />
+      ) : (
+        <span className="font-heading text-3xl font-extrabold tracking-wide text-[#a84d16]">{initiales(c.organisme)}</span>
+      )}
+    </span>
+  )
+}
+
 /** Carte d'une fiche concours (calendrier et page d'accueil). */
 export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; aujourdHui: string; sombre?: boolean }) {
   const e = prochaineEcheance(c, aujourdHui)
@@ -101,19 +125,12 @@ export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; a
         sombre ? 'border-white/10 bg-white/[0.04] text-white hover:border-[#e97e42]/60' : 'border-[#ece4d8] bg-white hover:border-[#e97e42]'
       }`}
     >
-      {c.image_url && c.image_type === 'affiche' && (
-        <span className="relative -mx-5 -mt-5 mb-4 block h-36 overflow-hidden rounded-t-2xl bg-[#faf7f2]">
-          <Image src={c.image_url} alt={`Affiche : ${c.intitule}`} fill sizes="(min-width: 1024px) 25vw, 90vw" className="object-cover" />
+      <CouvertureConcours c={c} sombre={sombre} />
+      <div className="flex flex-wrap items-center gap-2">
+        <BadgeZone zone={c.zone} />
+        <span className={`text-[11px] font-semibold uppercase tracking-wider ${sombre ? 'text-white/50' : 'text-gray-400'}`}>
+          {LIBELLES_FAMILLES[c.famille]}
         </span>
-      )}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <BadgeZone zone={c.zone} />
-          <span className={`text-[11px] font-semibold uppercase tracking-wider ${sombre ? 'text-white/50' : 'text-gray-400'}`}>
-            {LIBELLES_FAMILLES[c.famille]}
-          </span>
-        </div>
-        {c.image_type !== 'affiche' && <VignetteConcours c={c} taille="sm" />}
       </div>
       <h3 className="mt-3 font-heading text-lg font-extrabold leading-snug">{c.intitule}</h3>
       <p className={`mt-1 text-sm ${sombre ? 'text-white/60' : 'text-gray-500'}`}>{c.organisme}</p>

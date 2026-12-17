@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, CheckSquare, ExternalLink, ListOrdered, ShieldAlert, Timer, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, CheckSquare, ListOrdered, ShieldAlert, Timer, Users } from 'lucide-react'
 import { BadgeStatut, BadgeZone, Rebours } from '@/components/concours/ConcoursCard'
 import { DemandeForm } from '@/components/concours/DemandeForm'
 import {
@@ -222,19 +222,8 @@ export default async function ConcoursFichePage({ params }: Params) {
           )}
 
           <div className="rounded-2xl border border-dashed border-[#d9cdbb] p-5 text-sm text-gray-600">
-            {c.url_officielle && (
-              <a
-                href={c.url_officielle}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 font-semibold text-[#a84d16] hover:underline"
-              >
-                Page officielle de l’organisateur
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-              </a>
-            )}
             {c.date_verif && (
-              <p className="mt-1">Informations vérifiées le {dateLongue(c.date_verif)}. Seule la page officielle fait foi.</p>
+              <p>Informations vérifiées le {dateLongue(c.date_verif)}. Seule l’information publiée par l’organisateur fait foi.</p>
             )}
             {c.fiabilite === 'secondaire' && (
               <p className="mt-2 flex items-start gap-2 text-amber-700">
