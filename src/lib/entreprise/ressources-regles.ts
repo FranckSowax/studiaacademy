@@ -89,11 +89,19 @@ export function validerFichier(fichier: { name: string; size: number }): { ok: t
 /** Chemin dans le bucket : jamais le nom d'origine, pour éviter tout caractère piégé. */
 export const cheminFichier = (espaceId: string, ressourceId: string, extension: string) => `${espaceId}/${ressourceId}.${extension}`
 
+/**
+ * Ordre d'affichage : `ordre`, puis l'identifiant pour départager deux
+ * ressources de même ordre. Le serveur et l'écran trient ainsi tous les deux,
+ * donc la voisine échangée par « monter / descendre » est celle qu'on voit.
+ */
+export const comparerRessources = (a: Pick<Ressource, 'ordre' | 'id'>, b: Pick<Ressource, 'ordre' | 'id'>) =>
+  a.ordre - b.ordre || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+
 /** Ressources par rubrique, dans l'ordre d'affichage ; les rubriques vides sont omises. */
 export function grouperRessources(ressources: Ressource[]): { groupe: GroupeRessource; libelle: string; ressources: Ressource[] }[] {
   return GROUPES.map((groupe) => ({
     groupe,
     libelle: LIBELLE_GROUPE[groupe],
-    ressources: ressources.filter((r) => r.groupe === groupe).sort((a, b) => a.ordre - b.ordre),
+    ressources: ressources.filter((r) => r.groupe === groupe).sort(comparerRessources),
   })).filter((g) => g.ressources.length > 0)
 }

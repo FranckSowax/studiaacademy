@@ -1,7 +1,7 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { empreinteJeton } from './bilan-jeton'
 import { estUuid } from './dossier-regles'
-import { estGroupe, type Espace, type Ressource } from './ressources-regles'
+import { comparerRessources, estGroupe, type Espace, type Ressource } from './ressources-regles'
 
 /**
  * Lectures des espaces de ressources. Serveur uniquement, avec la clé de
@@ -48,14 +48,14 @@ function versRessource(l: Ligne): Ressource | null {
   }
 }
 
-/** Ressources d'un ou plusieurs espaces, triées par ordre. */
+/** Ressources d'un ou plusieurs espaces, triées par ordre puis par identifiant. */
 export async function lireRessources(admin: Admin, espaceIds: string[]): Promise<Ressource[]> {
   if (espaceIds.length === 0) return []
   const { data } = await admin.from('formation_ressources').select(COLONNES_RESSOURCE).in('espace_id', espaceIds).limit(2000)
   return ((data ?? []) as Ligne[])
     .map(versRessource)
     .filter((r): r is Ressource => r !== null)
-    .sort((a, b) => a.ordre - b.ordre)
+    .sort(comparerRessources)
 }
 
 export interface EspaceAdmin extends Espace {
@@ -85,6 +85,17 @@ export async function espaceDeLEntreprise(admin: Admin, entrepriseId: string, es
   const e = versEspace(espace.data as Ligne)
   const lien = await admin.from('company_sessions').select('id').eq('id', e.company_session_id).eq('company_id', entrepriseId).maybeSingle()
   return lien.data ? e : null
+}
+
+/**
+ * RÉSERVÉ À L'ADMIN (aperçu) : l'espace et ses ressources, PUBLIÉ OU NON.
+ * Ne jamais appeler depuis une page de participant ; l'appelant a déjà passé
+ * requireAdmin(). L'appartenance à l'entreprise est vérifiée ici.
+ */
+export async function lireEspaceAdmin(admin: Admin, entrepriseId: string, espaceId: string): Promise<(EspacePublic & { publie: boolean }) | null> {
+  const e = await espaceDeLEntreprise(admin, entrepriseId, espaceId)
+  if (!e) return null
+  return { id: e.id, titre: e.titre, introduction: e.introduction, publie: e.publie, ressources: await lireRessources(admin, [e.id]) }
 }
 
 /** Ce que voit un participant : jamais le lien de partage ni l'entreprise. */
@@ -158,15 +169,56 @@ export async function urlFichier(admin: Admin, espaceId: string, ressourceId: st
   const { data } = await admin.from('formation_ressources').select('fichier_chemin, fichier_nom').eq('id', ressourceId).eq('espace_id', espaceId).maybeSingle()
   const r = data as { fichier_chemin: string | null; fichier_nom: string | null } | null
   if (!r?.fichier_chemin) return null
-  const signe = await admin.storage.from(BUCKET_RESSOURCES).createSignedUrl(r.fichier_chemin, URL_SIGNEE_SECONDES, { download: r.fichier_nom ?? true })
-  return signe.data?.signedUrl ?? null
+  // storage-js colle l'option `download` dans l'URL sans l'échapper : « R&D #2.xlsx » serait
+  // coupé au premier & ou #. On signe donc sans elle, puis on pose le paramètre nous-mêmes.
+  const signe = await admin.storage.from(BUCKET_RESSOURCES).createSignedUrl(r.fichier_chemin, URL_SIGNEE_SECONDES)
+  if (!signe.data?.signedUrl) return null
+  const url = new URL(signe.data.signedUrl)
+  url.searchParams.set('download', r.fichier_nom ?? '')
+  return url.toString()
 }
 
-/** Supprime du stockage les fichiers de l'espace d'une session (avant de détacher la session). */
-export async function supprimerFichiersDeLaSession(admin: Admin, companySessionId: string): Promise<void> {
+/** Retire des fichiers du stockage. Un échec est journalisé (sans chemin) : il laisse des fichiers orphelins, pas de lien mort. */
+export async function retirerFichiers(admin: Admin, chemins: string[]): Promise<void> {
+  if (chemins.length === 0) return
+  const { error } = await admin.storage.from(BUCKET_RESSOURCES).remove(chemins)
+  if (error) console.error(`[ressources] ${chemins.length} fichier(s) non retiré(s) du stockage`)
+}
+
+/**
+ * Chemins des fichiers de l'espace d'une session rattachée. À relever AVANT de
+ * supprimer le rattachement (la cascade efface les lignes, pas les fichiers),
+ * puis à passer à retirerFichiers() une fois la suppression réussie.
+ */
+export async function cheminsFichiersDeLaSession(admin: Admin, companySessionId: string): Promise<string[]> {
   const espace = await admin.from('formation_espaces').select('id').eq('company_session_id', companySessionId).maybeSingle()
   const id = (espace.data as { id: string } | null)?.id
-  if (!id) return
-  const chemins = (await lireRessources(admin, [id])).map((r) => r.fichier_chemin).filter((c): c is string => !!c)
-  if (chemins.length > 0) await admin.storage.from(BUCKET_RESSOURCES).remove(chemins)
+  if (!id) return []
+  return (await lireRessources(admin, [id])).map((r) => r.fichier_chemin).filter((c): c is string => !!c)
+}
+
+export interface FichiersDuPresentiel {
+  /** Rattachement de la session à une entreprise, s'il y en a un. */
+  lienId: string | null
+  chemins: string[]
+}
+
+/** Fichiers de l'espace d'une session présentielle, à relever AVANT de supprimer la session. */
+export async function releverFichiersDuPresentiel(admin: Admin, presentielSessionId: string): Promise<FichiersDuPresentiel> {
+  if (!estUuid(presentielSessionId)) return { lienId: null, chemins: [] }
+  const lien = await admin.from('company_sessions').select('id').eq('presentiel_session_id', presentielSessionId).maybeSingle()
+  const lienId = (lien.data as { id: string } | null)?.id ?? null
+  return { lienId, chemins: lienId ? await cheminsFichiersDeLaSession(admin, lienId) : [] }
+}
+
+/**
+ * Après la suppression d'une session présentielle : retire les fichiers relevés,
+ * mais seulement si le rattachement a bien disparu (une suppression sans effet
+ * — session introuvable, droits — ne doit pas laisser un espace aux liens morts).
+ */
+export async function retirerFichiersDuPresentielSupprime(admin: Admin, releve: FichiersDuPresentiel): Promise<void> {
+  if (!releve.lienId || releve.chemins.length === 0) return
+  const lien = await admin.from('company_sessions').select('id').eq('id', releve.lienId).maybeSingle()
+  if (lien.error || lien.data) return
+  await retirerFichiers(admin, releve.chemins)
 }

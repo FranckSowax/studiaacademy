@@ -6,7 +6,7 @@ import { lireResponsables } from '@/lib/studia-live/suivi'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { messageBase, recalculerEtiquettes } from './dossier'
 import { estUuid, lireEntrepriseInput, type EntrepriseInput } from './dossier-regles'
-import { supprimerFichiersDeLaSession } from './ressources-acces'
+import { cheminsFichiersDeLaSession, retirerFichiers } from './ressources-acces'
 
 /**
  * Actions de l'admin sur les dossiers entreprise : créer et modifier une
@@ -127,14 +127,16 @@ export async function detacherSession(id: string, lienId: string): Promise<{ ok:
   if (!estUuid(id) || !estUuid(lienId)) return INTROUVABLE
   const admin = createAdminClient()
   const lien = await admin.from('company_sessions').select('id').eq('id', lienId).eq('company_id', id).maybeSingle()
-  // La cascade efface l'espace et ses ressources, pas leurs fichiers : on les retire d'abord.
-  if (lien.data) await supprimerFichiersDeLaSession(admin, lienId)
+  // La cascade efface l'espace et ses ressources, pas leurs fichiers. On relève leurs chemins
+  // maintenant, et on ne les retire qu'une fois le détachement réussi (sinon : liens morts).
+  const chemins = lien.data ? await cheminsFichiersDeLaSession(admin, lienId) : []
   const { data, error } = await admin.from('company_sessions').delete().eq('id', lienId).eq('company_id', id).select('id')
   if (error) {
     console.error(`[entreprises] détachement impossible (${error.code})`)
     return { ok: false, error: messageBase(error.code) }
   }
   if (!data || data.length === 0) return { ok: false, error: 'Cette session n’est plus rattachée à l’entreprise.' }
+  await retirerFichiers(admin, chemins)
   const etiquettes = await recalculerEtiquettes(admin, id)
   if (!etiquettes.ok) console.error(`[entreprises] étiquettes non recalculées (${etiquettes.code})`)
   revalider(id)

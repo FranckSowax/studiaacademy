@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { base, fauxClientService, reinitialiser } from './test-faux-client'
 
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: fauxClientService }))
@@ -15,6 +15,8 @@ beforeEach(() => {
   })
 })
 
+afterEach(() => vi.restoreAllMocks())
+
 describe('enregistrerRessource', () => {
   it('range la ressource à la fin de sa rubrique et envoie le fichier sous un nom neutre', async () => {
     const r = await enregistrerRessource(admin(), ESPACE, { groupe: 'documents', titre: 'Stock' }, fichier('État du stock.csv'))
@@ -22,6 +24,15 @@ describe('enregistrerRessource', () => {
     const creee = base.tables.formation_ressources.find((l) => l.id === r.id)
     expect(creee).toMatchObject({ titre: 'Stock', ordre: 5, fichier_nom: 'État du stock.csv', fichier_chemin: `${ESPACE}/${r.id}.csv` })
     expect(base.fichiers).toEqual([`${ESPACE}/${r.id}.csv`])
+  })
+  it('retire le fichier et la ligne si le chemin ne peut pas être enregistré', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    base.erreurs.formation_ressources = { update: { code: 'XX000' } }
+    const r = await enregistrerRessource(admin(), ESPACE, { groupe: 'documents', titre: 'Stock' }, fichier('stock.csv'))
+    expect(r).toEqual({ ok: false, error: 'Le fichier n’a pas pu être enregistré. Réessayez.' })
+    expect(base.tables.formation_ressources.map((l) => l.id)).toEqual(['r0'])
+    expect(base.supprimes).toEqual(base.fichiers)
+    expect(base.fichiers).toHaveLength(1)
   })
   it('refuse un fichier d’un type non prévu sans rien créer', async () => {
     const r = await enregistrerRessource(admin(), ESPACE, { groupe: 'documents', titre: 'Macro' }, fichier('macro.exe'))

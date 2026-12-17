@@ -5,7 +5,7 @@ import { requireAdmin } from '@/lib/auth/require-admin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { empreinteJeton, genererJeton } from './bilan-jeton'
 import { estUuid } from './dossier-regles'
-import { BUCKET_RESSOURCES, espaceDeLEntreprise, lireRessources, MIGRATION_RESSOURCES } from './ressources-acces'
+import { espaceDeLEntreprise, lireRessources, MIGRATION_RESSOURCES, retirerFichiers } from './ressources-acces'
 import { lireEspaceInput } from './ressources-regles'
 
 /**
@@ -99,7 +99,7 @@ export async function supprimerRessource(entrepriseId: string, espaceId: string,
   if (!cible) return { ok: false, error: 'Cette ressource n’existe plus.' }
   const { error } = await admin.from('formation_ressources').delete().eq('id', ressourceId).eq('espace_id', espaceId)
   if (error) return echecBase(error.code)
-  if (cible.fichier_chemin) await admin.storage.from(BUCKET_RESSOURCES).remove([cible.fichier_chemin])
+  if (cible.fichier_chemin) await retirerFichiers(admin, [cible.fichier_chemin])
   revalider(entrepriseId)
   return { ok: true }
 }

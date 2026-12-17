@@ -110,6 +110,12 @@ describe('ressources', () => {
     const ordre = Object.fromEntries(base.tables.formation_ressources.map((r) => [r.id, r.ordre]))
     expect(ordre).toEqual({ [R1]: 2, [R2]: 1 })
   })
+  it('journalise un fichier qui n’a pas pu être retiré, sans bloquer la suppression', async () => {
+    base.erreurs.storage = { remove: { code: 'panne' } }
+    expect((await actions.supprimerRessource(ENTREPRISE, ESPACE, R1)).ok).toBe(true)
+    expect(console.error).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(R1)
+  })
   it('ne fait rien pour la première ressource que l’on monte', async () => {
     expect((await actions.deplacerRessource(ENTREPRISE, ESPACE, R1, 'haut')).ok).toBe(true)
     expect(base.tables.formation_ressources.find((r) => r.id === R1)?.ordre).toBe(1)
@@ -117,7 +123,7 @@ describe('ressources', () => {
 })
 
 describe('détachement de la session', () => {
-  it('supprime les fichiers de l’espace avant de détacher', async () => {
+  it('supprime les fichiers de l’espace en détachant', async () => {
     const dossier = await import('./dossier-actions')
     base.tables.live_sessions_suivi = []
     base.tables.company_members = []
@@ -125,5 +131,13 @@ describe('détachement de la session', () => {
     expect(r.ok).toBe(true)
     expect(base.supprimes).toEqual([`${ESPACE}/${R1}.csv`])
     expect(base.tables.company_sessions).toEqual([])
+  })
+  it('garde les fichiers si le détachement échoue', async () => {
+    const dossier = await import('./dossier-actions')
+    base.erreurs.company_sessions = { delete: { code: 'XX000' } }
+    const r = await dossier.detacherSession(ENTREPRISE, LIEN)
+    expect(r.ok).toBe(false)
+    expect(base.supprimes).toEqual([])
+    expect(base.tables.company_sessions).toHaveLength(1)
   })
 })

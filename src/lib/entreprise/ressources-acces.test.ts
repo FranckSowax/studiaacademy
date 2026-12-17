@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { empreinteJeton, genererJeton } from './bilan-jeton'
 import { base, fauxClientService, reinitialiser } from './test-faux-client'
 
@@ -63,8 +63,15 @@ describe('lireEspacesDuCompte', () => {
 })
 
 describe('urlFichier', () => {
-  it('signe l’URL d’un fichier de l’espace', async () => {
-    expect(await acces.urlFichier(admin(), ESPACE, RESSOURCE)).toBe(`https://stockage.test/${ESPACE}/${RESSOURCE}.csv`)
+  it('signe l’URL d’un fichier de l’espace, avec son nom de téléchargement', async () => {
+    expect(await acces.urlFichier(admin(), ESPACE, RESSOURCE)).toBe(`https://stockage.test/${ESPACE}/${RESSOURCE}.csv?token=t&download=stock.csv`)
+  })
+  it('échappe un nom de fichier qui contient & et #', async () => {
+    base.tables.formation_ressources[0].fichier_nom = 'Budget R&D #2 2026.xlsx'
+    const url = new URL((await acces.urlFichier(admin(), ESPACE, RESSOURCE)) ?? '')
+    expect(url.searchParams.get('download')).toBe('Budget R&D #2 2026.xlsx')
+    expect(url.searchParams.get('token')).toBe('t')
+    expect(url.hash).toBe('')
   })
   it('refuse une ressource d’un autre espace', async () => {
     expect(await acces.urlFichier(admin(), '99999999-9999-4999-8999-999999999999', RESSOURCE)).toBeNull()
@@ -75,5 +82,59 @@ describe('espaceDeLEntreprise', () => {
   it('ne renvoie l’espace que pour l’entreprise de sa session', async () => {
     expect(await acces.espaceDeLEntreprise(admin(), ENTREPRISE, ESPACE)).toMatchObject({ id: ESPACE })
     expect(await acces.espaceDeLEntreprise(admin(), AUTRE, ESPACE)).toBeNull()
+  })
+})
+
+describe('lireRessources', () => {
+  it('départage deux ressources de même ordre par leur identifiant', async () => {
+    const autre = (id: string) => ({ ...base.tables.formation_ressources[0], id, ordre: 1 })
+    base.tables.formation_ressources = [autre('dddddddd-dddd-4ddd-8ddd-ddddddddddd9'), autre('dddddddd-dddd-4ddd-8ddd-ddddddddddd2'), autre('dddddddd-dddd-4ddd-8ddd-ddddddddddd5')]
+    expect((await acces.lireRessources(admin(), [ESPACE])).map((r) => r.id.at(-1))).toEqual(['2', '5', '9'])
+  })
+})
+
+describe('lireEspaceAdmin', () => {
+  it('renvoie l’espace de l’entreprise même non publié', async () => {
+    base.tables.formation_espaces[0].publie = false
+    const espace = await acces.lireEspaceAdmin(admin(), ENTREPRISE, ESPACE)
+    expect(espace).toMatchObject({ id: ESPACE, titre: 'Atelier IA', publie: false })
+    expect(espace?.ressources.map((r) => r.id)).toEqual([RESSOURCE])
+  })
+  it('ne renvoie rien pour une autre entreprise', async () => {
+    expect(await acces.lireEspaceAdmin(admin(), AUTRE, ESPACE)).toBeNull()
+  })
+})
+
+describe('fichiers d’une session', () => {
+  const PRESENTIEL = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+  const CHEMIN = `${ESPACE}/${RESSOURCE}.csv`
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    base.tables.company_sessions[0] = { id: LIEN, company_id: ENTREPRISE, live_session_id: null, presentiel_session_id: PRESENTIEL }
+  })
+  afterEach(() => vi.restoreAllMocks())
+
+  it('relève les chemins de l’espace d’une session rattachée', async () => {
+    expect(await acces.cheminsFichiersDeLaSession(admin(), LIEN)).toEqual([CHEMIN])
+  })
+  it('relève ceux d’une session présentielle par son identifiant', async () => {
+    expect(await acces.releverFichiersDuPresentiel(admin(), PRESENTIEL)).toEqual({ lienId: LIEN, chemins: [CHEMIN] })
+    expect(await acces.releverFichiersDuPresentiel(admin(), AUTRE)).toEqual({ lienId: null, chemins: [] })
+  })
+  it('ne retire rien tant que le rattachement existe encore (suppression sans effet)', async () => {
+    await acces.retirerFichiersDuPresentielSupprime(admin(), { lienId: LIEN, chemins: [CHEMIN] })
+    expect(base.supprimes).toEqual([])
+  })
+  it('retire les fichiers une fois le rattachement disparu', async () => {
+    const releve = await acces.releverFichiersDuPresentiel(admin(), PRESENTIEL)
+    base.tables.company_sessions = []
+    await acces.retirerFichiersDuPresentielSupprime(admin(), releve)
+    expect(base.supprimes).toEqual([CHEMIN])
+  })
+  it('journalise un retrait impossible, sans le chemin du fichier', async () => {
+    base.erreurs.storage = { remove: { code: 'panne' } }
+    await acces.retirerFichiers(admin(), [CHEMIN])
+    expect(console.error).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain(RESSOURCE)
   })
 })

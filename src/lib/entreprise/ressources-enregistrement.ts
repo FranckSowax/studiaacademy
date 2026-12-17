@@ -1,5 +1,5 @@
 import type { createAdminClient } from '@/lib/supabase/admin'
-import { BUCKET_RESSOURCES, lireRessources } from './ressources-acces'
+import { BUCKET_RESSOURCES, lireRessources, retirerFichiers } from './ressources-acces'
 import { cheminFichier, lireRessourceInput, validerFichier } from './ressources-regles'
 
 /**
@@ -45,6 +45,13 @@ export async function enregistrerRessource(
     console.error('[ressources] envoi du fichier impossible')
     return { ok: false, error: 'Le fichier n’a pas pu être enregistré. Réessayez.' }
   }
-  await admin.from('formation_ressources').update({ fichier_chemin: chemin, fichier_nom: fichier.name.slice(0, 160) }).eq('id', id)
+  const pose = await admin.from('formation_ressources').update({ fichier_chemin: chemin, fichier_nom: fichier.name.slice(0, 160) }).eq('id', id)
+  if (pose.error) {
+    // La ligne ne connaît pas son fichier : on retire les deux plutôt que de laisser un orphelin.
+    console.error(`[ressources] chemin du fichier non enregistré (${pose.error.code})`)
+    await retirerFichiers(admin, [chemin])
+    await admin.from('formation_ressources').delete().eq('id', id)
+    return { ok: false, error: 'Le fichier n’a pas pu être enregistré. Réessayez.' }
+  }
   return { ok: true, id }
 }

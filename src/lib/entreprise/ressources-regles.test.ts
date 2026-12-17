@@ -71,4 +71,8 @@ describe('grouperRessources', () => {
     expect(groupes.map((g) => g.groupe)).toEqual(['fiche', 'documents'])
     expect(groupes[1].ressources.map((r) => r.id)).toEqual(['a', 'b'])
   })
+  it('départage deux ressources de même ordre par leur identifiant', () => {
+    const groupes = grouperRessources([ressource({ id: 'c', ordre: 1 }), ressource({ id: 'a', ordre: 1 }), ressource({ id: 'b', ordre: 0 })])
+    expect(groupes[0].ressources.map((r) => r.id)).toEqual(['b', 'a', 'c'])
+  })
 })

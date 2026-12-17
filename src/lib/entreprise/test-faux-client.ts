@@ -1,9 +1,15 @@
 /**
  * Faux client Supabase « service » pour les tests : tables en mémoire,
  * filtres eq/in, stockage simulé. Aucun réseau.
+ *
+ * `base.erreurs` simule une panne : `base.erreurs.formation_ressources = { update: { code: 'XX000' } }`
+ * fait échouer les `update` de cette table sans rien écrire ; la clé `storage`
+ * vise le stockage (`upload`, `remove`, `createSignedUrl`).
  */
 
 type Ligne = Record<string, unknown>
+type Operation = 'select' | 'insert' | 'update' | 'delete' | 'upload' | 'remove' | 'createSignedUrl'
+type Erreur = { code: string }
 
 export const base = {
   tables: {} as Record<string, Ligne[]>,
@@ -13,6 +19,8 @@ export const base = {
   supprimes: [] as string[],
   /** Nombre de clients service créés : 0 prouve qu'aucune donnée n'a été lue. */
   clients: 0,
+  /** Pannes simulées, par table (ou `storage`) et par type d'opération. */
+  erreurs: {} as Record<string, Partial<Record<Operation, Erreur>>>,
 }
 
 let compteur = 0
@@ -23,6 +31,7 @@ export function reinitialiser(tables: Record<string, Ligne[]>) {
   base.fichiers = []
   base.supprimes = []
   base.clients = 0
+  base.erreurs = {}
   compteur = 0
 }
 
@@ -32,14 +41,20 @@ export function fauxClientService() {
     storage: {
       from: () => ({
         upload: async (chemin: string) => {
-          base.fichiers.push(chemin)
-          return { error: null }
+          const error = base.erreurs.storage?.upload ?? null
+          if (!error) base.fichiers.push(chemin)
+          return { error }
         },
         remove: async (chemins: string[]) => {
-          base.supprimes.push(...chemins)
-          return { error: null }
+          const error = base.erreurs.storage?.remove ?? null
+          if (!error) base.supprimes.push(...chemins)
+          return { error }
         },
-        createSignedUrl: async (chemin: string) => ({ data: { signedUrl: `https://stockage.test/${chemin}` }, error: null }),
+        // Comme storage-js : une URL absolue qui porte déjà un paramètre `token`.
+        createSignedUrl: async (chemin: string) => {
+          const error = base.erreurs.storage?.createSignedUrl ?? null
+          return error ? { data: null, error } : { data: { signedUrl: `https://stockage.test/${chemin}?token=t` }, error: null }
+        },
       }),
     },
     from(table: string) {
@@ -48,7 +63,9 @@ export function fauxClientService() {
       let type: 'select' | 'insert' | 'update' | 'delete' = 'select'
       let valeurs: Ligne | Ligne[] | null = null
       const correspond = (l: Ligne) => filtres.every((test) => test(l))
-      const executer = (): { data: Ligne[]; error: null } => {
+      const executer = (): { data: Ligne[]; error: Erreur | null } => {
+        const panne = base.erreurs[table]?.[type]
+        if (panne) return { data: [], error: panne }
         const lignes = (base.tables[table] ??= [])
         if (type === 'insert') {
           const ajoutees = (Array.isArray(valeurs) ? valeurs : [valeurs as Ligne]).map((v) => ({ id: idSuivant(), ...v }))
@@ -60,6 +77,7 @@ export function fauxClientService() {
         if (type === 'delete') base.tables[table] = lignes.filter((l) => !correspond(l))
         return { data: visees, error: null }
       }
+      const premiere = (r: { data: Ligne[]; error: Erreur | null }) => ({ data: r.data[0] ?? null, error: r.error })
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- chaîne fluide d'un faux client de test
       const requete: any = {
         select: () => requete,
@@ -74,9 +92,9 @@ export function fauxClientService() {
         upsert: (v: Ligne | Ligne[]) => ((type = 'insert'), (valeurs = v), requete),
         update: (v: Ligne) => ((type = 'update'), (valeurs = v), requete),
         delete: () => ((type = 'delete'), requete),
-        single: async () => ({ data: executer().data[0] ?? null, error: null }),
-        maybeSingle: async () => ({ data: executer().data[0] ?? null, error: null }),
-        then: (suite: (r: { data: Ligne[]; error: null }) => unknown) => suite(executer()),
+        single: async () => premiere(executer()),
+        maybeSingle: async () => premiere(executer()),
+        then: (suite: (r: { data: Ligne[]; error: Erreur | null }) => unknown) => suite(executer()),
       }
       return requete
     },
