@@ -8,6 +8,7 @@ import { resoudreVideoIntro } from '@/lib/formations/intro-video'
 import { estSecteurValide } from '@/lib/formations/secteur-link'
 import { canDecide, cleanMessage } from '@/lib/formations/enrollment-payment'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { releverFichiersDuPresentiel, retirerFichiersDuPresentielSupprime } from '@/lib/entreprise/ressources-acces'
 import { getStaffContext } from '@/lib/auth/staff'
 import { canAccessAdmin } from '@/lib/collaborators/roles'
 import {
@@ -621,7 +622,12 @@ export async function saveSession(input: {
 export async function deleteSession(id: string) {
   const { ok, supabase } = await assertAdmin()
   if (!ok) return { success: false }
-  await supabase.from('presentiel_sessions').delete().eq('id', id)
+  // La cascade efface le rattachement à l'entreprise, l'espace de ressources et ses lignes,
+  // pas les fichiers du bucket : on relève leurs chemins avant, on les retire après.
+  const service = createAdminClient()
+  const fichiers = await releverFichiersDuPresentiel(service, id)
+  const { error } = await supabase.from('presentiel_sessions').delete().eq('id', id)
+  if (!error) await retirerFichiersDuPresentielSupprime(service, fichiers)
   revalidatePath('/admin/presentiel')
   return { success: true }
 }

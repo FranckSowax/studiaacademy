@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { releverFichiersDuPresentiel, retirerFichiersDuPresentielSupprime } from '@/lib/entreprise/ressources-acces'
 import { EVENEMENTS_MAX_MAX, EVENEMENTS_MAX_MIN } from '@/lib/home/event-settings'
 import { saveHomeSlide } from '@/lib/home/slide-actions'
 import { cleanMessage } from '@/lib/formations/enrollment-payment'
@@ -306,8 +307,13 @@ export async function setEvenementAccueil(id: string, affiche: boolean): Promise
 export async function deleteEvenement(id: string): Promise<Resultat> {
   const supabase = await clientAdmin()
   if (!supabase) return { success: false, error: 'Accès admin requis' }
+  // La cascade efface le rattachement à l'entreprise, l'espace de ressources et ses lignes,
+  // pas les fichiers du bucket : on relève leurs chemins avant, on les retire après.
+  const service = createAdminClient()
+  const fichiers = await releverFichiersDuPresentiel(service, id)
   const { error } = await supabase.from('presentiel_sessions').delete().eq('id', id)
   if (error) return { success: false, error: error.message }
+  await retirerFichiersDuPresentielSupprime(service, fichiers)
   revalider()
   return { success: true }
 }
