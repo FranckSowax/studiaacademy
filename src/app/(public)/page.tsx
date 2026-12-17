@@ -27,6 +27,7 @@ import { CourseCatalog, type CatalogFormation } from '@/components/home/CourseCa
 import { TYPES_ACCUEIL } from '@/lib/formations/type-formation'
 import { getPlacesFormations } from '@/lib/formations/places-data'
 import { HomeHeroSlider } from '@/components/home/HomeHeroSlider'
+import { ConcoursProchesSection } from '@/components/home/ConcoursProchesSection'
 import { PourquoiStudiaSection, StudiaLiveSection } from '@/components/home/StudiaLiveSection'
 import { createClient } from '@/lib/supabase/server'
 import { formationsIA, WHATSAPP_NUMBER } from '@/lib/formations-ia'
@@ -616,6 +617,9 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* ─── CONCOURS & CERTIFICATIONS LES PLUS PROCHES ─────────────── */}
+      <ConcoursProchesSection />
 
       {/* ─── POURQUOI STUDIA ACADEMY (sous les événements) ─────────── */}
       <PourquoiStudiaSection />
