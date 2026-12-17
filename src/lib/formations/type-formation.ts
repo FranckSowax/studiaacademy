@@ -6,7 +6,7 @@
  * (secteur, sujet) et sert aux filtres du catalogue.
  */
 
-/** Les six catégories, dans l'ordre d'affichage. Mêmes valeurs que l'enum Postgres. */
+/** Les sept catégories, dans l'ordre d'affichage. Mêmes valeurs que l'enum Postgres. */
 export const TYPES_FORMATION = [
   'atelier_masterclass',
   'formation_courte',
@@ -14,6 +14,7 @@ export const TYPES_FORMATION = [
   'formation_partenaire',
   'formation_metier',
   'formation_entreprise',
+  'preparation_concours',
 ] as const
 
 export type TypeFormation = (typeof TYPES_FORMATION)[number]
@@ -35,6 +36,7 @@ export const LIBELLES_TYPE_FORMATION: Record<TypeFormation, string> = {
   formation_partenaire: 'Formations partenaires',
   formation_metier: 'Formations métier',
   formation_entreprise: 'Formations entreprise',
+  preparation_concours: 'Préparations concours & recrutements',
 }
 
 /** Couleur de fond du badge (texte blanc, contraste ≥ 4.5:1). */
@@ -45,12 +47,13 @@ export const COULEURS_TYPE_FORMATION: Record<TypeFormation, string> = {
   formation_partenaire: '#0f5f59',
   formation_metier: '#8a3d12',
   formation_entreprise: '#374151',
+  preparation_concours: '#1f5f3a',
 }
 
 const ENSEMBLE = new Set<string>(TYPES_FORMATION)
 
 /**
- * Vrai si `valeur` est l'une des six catégories.
+ * Vrai si `valeur` est l'une des sept catégories.
  *
  * @example
  * estTypeFormation('formation_courte') // true

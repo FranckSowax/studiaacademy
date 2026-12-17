@@ -18,6 +18,7 @@ describe('TYPES_FORMATION', () => {
       'Formations partenaires',
       'Formations métier',
       'Formations entreprise',
+      'Préparations concours & recrutements',
     ])
   })
 
@@ -31,7 +32,7 @@ describe('TYPES_FORMATION', () => {
 })
 
 describe('estTypeFormation', () => {
-  it('reconnaît les six valeurs', () => {
+  it('reconnaît les sept valeurs', () => {
     for (const t of TYPES_FORMATION) expect(estTypeFormation(t)).toBe(true)
   })
 
