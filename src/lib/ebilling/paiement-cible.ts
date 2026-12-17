@@ -24,12 +24,13 @@ import {
   type ReconcileReport,
 } from './flux'
 
-export type CibleType = 'formation_enrollment' | 'presentiel_reservation' | 'cadeau'
+export type CibleType = 'formation_enrollment' | 'presentiel_reservation' | 'cadeau' | 'concours_inscription'
 
 // WHY: un cadeau n'a pas de table d'inscription — son montant vient de `cadeaux`.
 const TABLES: Record<Exclude<CibleType, 'cadeau'>, string> = {
   formation_enrollment: 'formation_enrollments',
   presentiel_reservation: 'presentiel_reservations',
+  concours_inscription: 'concours_inscriptions',
 }
 
 const RECONCILE_BUDGET_MS = 120_000
@@ -40,13 +41,25 @@ interface CibleLigne extends LignePaiement {
 }
 
 async function formationDe(admin: Admin, ligne: CibleLigne) {
-  const { data } = await admin
-    .from('formation_enrollments')
-    .select('phone, formations(titre, slug)')
-    .eq('id', ligne.cible_id)
-    .maybeSingle()
+  const { data } = await admin.from('formation_enrollments').select('phone, formations(titre, slug)').eq('id', ligne.cible_id).maybeSingle()
   const formation = (data?.formations ?? null) as unknown as { titre: string; slug: string } | null
   return { phone: (data?.phone as string | null) ?? null, formation }
+}
+
+async function concoursDe(admin: Admin, ligne: CibleLigne) {
+  const { data } = await admin
+    .from('concours_inscriptions')
+    .select('nom, telephone, concours(intitule, slug)')
+    .eq('id', ligne.cible_id)
+    .maybeSingle()
+  if (!data) return null
+  const concours = data.concours as unknown as { intitule: string; slug: string } | null
+  return {
+    nom: data.nom as string,
+    telephone: (data.telephone as string | null) ?? null,
+    intitule: concours?.intitule ?? 'votre concours',
+    slug: concours?.slug ?? null,
+  }
 }
 
 /** Message WhatsApp de confirmation, identique à celui d'une validation par l'équipe. */
@@ -54,6 +67,17 @@ async function notifier(admin: Admin, ligne: CibleLigne): Promise<void> {
   // WHY: les messages d'un cadeau partent de `envoyerCadeau`, jamais d'ici.
   if (ligne.cible_type === 'cadeau') return
   try {
+    if (ligne.cible_type === 'concours_inscription') {
+      const c = await concoursDe(admin, ligne)
+      if (c?.telephone) {
+        await sendWhatsApp(
+          c.telephone,
+          `✅ Paiement reçu, merci ${c.nom} !\nVotre préparation *${c.intitule}* est confirmée. Nous vous écrivons ici pour la démarrer et vous envoyer la liste des pièces à réunir.\n— Studia Academy`,
+        )
+      }
+      revalidatePath('/admin/concours')
+      return
+    }
     if (ligne.cible_type === 'formation_enrollment') {
       const { phone, formation } = await formationDe(admin, ligne)
       if (phone && formation) {
@@ -105,11 +129,7 @@ export const depotInscriptions: Depot<CibleLigne> = {
       const { data } = await admin.from('cadeaux').select('montant').eq('id', ligne.cible_id).maybeSingle()
       return typeof data?.montant === 'number' ? data.montant : null
     }
-    const { data } = await admin
-      .from(TABLES[ligne.cible_type])
-      .select('payment_amount_fcfa')
-      .eq('id', ligne.cible_id)
-      .maybeSingle()
+    const { data } = await admin.from(TABLES[ligne.cible_type]).select('payment_amount_fcfa').eq('id', ligne.cible_id).maybeSingle()
     return typeof data?.payment_amount_fcfa === 'number' ? data.payment_amount_fcfa : null
   },
   async apresConfirmation(admin, ligne) {
@@ -129,17 +149,17 @@ export const depotInscriptions: Depot<CibleLigne> = {
   },
   async retour(admin, ligne) {
     if (ligne.cible_type === 'cadeau') {
-      const { data } = await admin
-        .from('cadeaux')
-        .select('cible_type, formation_id, session_id')
-        .eq('id', ligne.cible_id)
-        .maybeSingle()
+      const { data } = await admin.from('cadeaux').select('cible_type, formation_id, session_id').eq('id', ligne.cible_id).maybeSingle()
       const cible = data
         ? await lireCible(admin, data as { cible_type: 'formation' | 'evenement'; formation_id: string | null; session_id: string | null })
         : null
       return cible?.chemin ?? '/formations'
     }
     if (ligne.cible_type === 'presentiel_reservation') return '/formations/presentiel'
+    if (ligne.cible_type === 'concours_inscription') {
+      const c = await concoursDe(admin, ligne)
+      return c?.slug ? `/concours/${c.slug}` : '/concours'
+    }
     const { formation } = await formationDe(admin, ligne)
     return formation ? `/formations/en-ligne/${formation.slug}` : '/formations'
   },

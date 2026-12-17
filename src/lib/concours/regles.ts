@@ -459,6 +459,13 @@ export const FORMULES_AFFICHEES: Array<{ parcours: Parcours; delai: string }> = 
   { parcours: 'commando', delai: 'moins de 6 semaines' },
 ]
 
+export type Formule = 'standard' | 'intensif' | 'commando'
+
+/** Formule retenue : celle choisie si elle existe, sinon celle de la grille pour le parcours conseillé. */
+export function formuleRetenue(choisie: Formule | undefined, conseille: Parcours): Formule {
+  return choisie ?? (formuleDeGrille(conseille) as Formule)
+}
+
 /** Formule de la grille qui correspond au parcours (dernière ligne droite = tarif commando, etc.). */
 export function formuleDeGrille(p: Parcours): Parcours {
   if (p === 'derniere_ligne_droite') return 'commando'
@@ -528,5 +535,7 @@ export const DemandeSchema = z.object({
   pays: z.string().trim().max(60).optional(),
   niveau: z.string().trim().max(120).optional(),
   besoin: z.enum(BESOINS),
+  /** Formule choisie par le candidat (concours et certifications) ; à défaut, celle conseillée. */
+  formule: z.enum(['standard', 'intensif', 'commando']).optional(),
   message: z.string().trim().max(1000).optional(),
 })

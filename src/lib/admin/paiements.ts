@@ -30,7 +30,7 @@ interface LigneBrute {
   reponse_psp: Record<string, unknown> | null
   date_confirmation: string | null
   created_at: string
-  cible_type?: 'formation_enrollment' | 'presentiel_reservation' | 'cadeau'
+  cible_type?: 'formation_enrollment' | 'presentiel_reservation' | 'cadeau' | 'concours_inscription'
   cible_id?: string
   inscription_id?: string
 }
@@ -118,7 +118,10 @@ async function ciblesCadeaux(admin: Admin, ids: string[]): Promise<Map<string, C
     .in('id', ids)
   const titres = new Map<string, string>()
   for (const r of data ?? []) {
-    const cadeau = r as unknown as Pick<CadeauComplet, 'id' | 'acheteur_nom' | 'acheteur_phone' | 'cible_type' | 'formation_id' | 'session_id' | 'nb_beneficiaires'>
+    const cadeau = r as unknown as Pick<
+      CadeauComplet,
+      'id' | 'acheteur_nom' | 'acheteur_phone' | 'cible_type' | 'formation_id' | 'session_id' | 'nb_beneficiaires'
+    >
     const cleCible = `${cadeau.cible_type}:${cadeau.formation_id ?? cadeau.session_id}`
     if (!titres.has(cleCible)) titres.set(cleCible, (await lireCible(admin, cadeau))?.titre ?? 'Formation supprimée')
     const nb = cadeau.nb_beneficiaires
@@ -129,6 +132,24 @@ async function ciblesCadeaux(admin: Admin, ids: string[]): Promise<Map<string, C
       userId: null,
       telephone: cadeau.acheteur_phone,
       objet: `« ${titres.get(cleCible)} » offert à ${nb} personne${nb > 1 ? 's' : ''}`,
+    })
+  }
+  return cibles
+}
+
+async function ciblesConcours(admin: Admin, ids: string[]): Promise<Map<string, Cible>> {
+  const cibles = new Map<string, Cible>()
+  if (ids.length === 0) return cibles
+  const { data } = await admin.from('concours_inscriptions').select('id, nom, email, telephone, concours(intitule)').in('id', ids)
+  for (const r of data ?? []) {
+    const concours = r.concours as unknown as { intitule?: string } | null
+    cibles.set(r.id as string, {
+      personne: (r.nom as string) || '—',
+      email: (r.email as string | null) ?? null,
+      // Une demande de préparation se fait sans compte Studia Academy.
+      userId: null,
+      telephone: (r.telephone as string | null) ?? null,
+      objet: `Préparation : ${concours?.intitule ?? 'concours supprimé'}`,
     })
   }
   return cibles
@@ -164,9 +185,11 @@ function versLigne(origine: OriginePaiement, brute: LigneBrute, cible: Cible): L
         ? 'fia'
         : brute.cible_type === 'cadeau'
           ? 'cadeau'
-          : brute.cible_type === 'presentiel_reservation'
-            ? 'evenement'
-            : 'formation',
+          : brute.cible_type === 'concours_inscription'
+            ? 'concours'
+            : brute.cible_type === 'presentiel_reservation'
+              ? 'evenement'
+              : 'formation',
     personne: cible.personne,
     email: cible.email,
     userId: cible.userId,
@@ -193,9 +216,7 @@ function versLigne(origine: OriginePaiement, brute: LigneBrute, cible: Cible): L
  * @example
  * const { lignes, depuis } = await lirePaiements(30)
  */
-export async function lirePaiements(
-  jours: number = PERIODE_PAR_DEFAUT_JOURS,
-): Promise<{ lignes: LignePaiementAdmin[]; depuis: string }> {
+export async function lirePaiements(jours: number = PERIODE_PAR_DEFAUT_JOURS): Promise<{ lignes: LignePaiementAdmin[]; depuis: string }> {
   const admin = createAdminClient()
   const depuis = new Date(Date.now() - jours * 24 * 3600 * 1000).toISOString()
   const [inscriptions, fia] = await Promise.all([
@@ -203,18 +224,25 @@ export async function lirePaiements(
     lireRegistre(admin, 'fia_paiements', `${COLONNES}, inscription_id`, depuis),
   ])
 
-  const idsDe = (type: LigneBrute['cible_type']) =>
-    [...new Set(inscriptions.filter((l) => l.cible_type === type).map((l) => l.cible_id as string))]
-  const [formations, evenements, cadeaux, dossiersFia] = await Promise.all([
+  const idsDe = (type: LigneBrute['cible_type']) => [
+    ...new Set(inscriptions.filter((l) => l.cible_type === type).map((l) => l.cible_id as string)),
+  ]
+  const [formations, evenements, cadeaux, concours, dossiersFia] = await Promise.all([
     ciblesFormations(admin, idsDe('formation_enrollment')),
     ciblesEvenements(admin, idsDe('presentiel_reservation')),
     ciblesCadeaux(admin, idsDe('cadeau')),
+    ciblesConcours(admin, idsDe('concours_inscription')),
     ciblesFia(admin, [...new Set(fia.map((l) => l.inscription_id as string))]),
   ])
   const cibleDe = (l: LigneBrute) =>
-    (l.cible_type === 'cadeau' ? cadeaux : l.cible_type === 'presentiel_reservation' ? evenements : formations).get(
-      l.cible_id as string,
-    ) ?? INCONNUE
+    (l.cible_type === 'cadeau'
+      ? cadeaux
+      : l.cible_type === 'concours_inscription'
+        ? concours
+        : l.cible_type === 'presentiel_reservation'
+          ? evenements
+          : formations
+    ).get(l.cible_id as string) ?? INCONNUE
 
   const lignes = trierPaiements([
     ...inscriptions.map((l) => versLigne('inscription', l, cibleDe(l))),

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formuleRetenue,
   categorieDe,
   libelleBesoin,
   PRIX_PREPA_ENTRETIEN,
@@ -222,5 +223,13 @@ describe('catégories', () => {
   it('adapte le libellé du besoin', () => {
     expect(libelleBesoin('preparation', 'recrutement')).toBe('La préparation à l’entretien')
     expect(libelleBesoin('inscription', 'certification')).toBe('L’aide à l’inscription à l’examen')
+  })
+})
+
+describe('formule choisie', () => {
+  it('garde la formule choisie, sinon prend celle de la grille', () => {
+    expect(formuleRetenue('intensif', 'standard')).toBe('intensif')
+    expect(formuleRetenue(undefined, 'derniere_ligne_droite')).toBe('commando')
+    expect(formuleRetenue(undefined, 'a_la_carte')).toBe('standard')
   })
 })
