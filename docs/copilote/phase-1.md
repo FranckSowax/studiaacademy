@@ -19,7 +19,7 @@ Aucun écran. Elle pose ce que les phases suivantes lisent :
 | `src/lib/copilot/audit-rules.ts` | actions journalisables, nettoyage des détails |
 | `src/lib/copilot/service.ts` | serveur : réglages, journal, verrou (client de base injectable) |
 | `src/app/api/inbox/copilot/settings/route.ts` | lecture des réglages (équipe), modification (admins, journalisée) |
-| `supabase/migrations/20261225120000_copilot_foundation.sql` | colonnes `copilot_*`, tables `wa_copilot_analyses`, `wa_copilot_fields`, `wa_copilot_audit` |
+| `supabase/migrations/20261228120000_copilot_foundation.sql` | colonnes `copilot_*`, tables `wa_copilot_analyses`, `wa_copilot_fields`, `wa_copilot_audit` |
 
 **Interrupteur** : réglage `enabled` (clé `copilot_settings` de `wa_settings`), et arrêt d'urgence `INBOX_COPILOT_DISABLED=true` qui l'emporte sur la base.
 
@@ -44,8 +44,8 @@ Aucun écran. Elle pose ce que les phases suivantes lisent :
 ## Mise en production (accord requis avant chaque étape)
 
 1. Appliquer la migration sur le projet STUDIA ACADEMY, comme pour les migrations `wa_*` :
-   `npx supabase db query --linked -f supabase/migrations/20261225120000_copilot_foundation.sql`
-   puis `npx supabase migration repair --status applied 20261225120000 --linked`.
+   `npx supabase db query --linked -f supabase/migrations/20261228120000_copilot_foundation.sql`
+   puis `npx supabase migration repair --status applied 20261228120000 --linked`.
 2. Déployer l'application. Rien ne change pour l'équipe tant que la phase 2 n'est pas livrée.
 
 ## Retour arrière
