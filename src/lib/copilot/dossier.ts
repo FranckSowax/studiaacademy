@@ -49,11 +49,13 @@ async function load(conversationId: string, db: Db): Promise<{ dto: DossierDto; 
   const panel = await getCopilotPanel(conversationId, { db })
   if (!panel.enabled) return null
 
-  const { data: convData } = await db
+  const { data: convData, error: convError } = await db
     .from('wa_conversations')
     .select('id, phone, copilot_pipeline, copilot_stage, copilot_stage_at, copilot_lost_reason, copilot_company_id')
     .eq('id', conversationId)
     .maybeSingle()
+  // WHY: colonne absente (migration de la phase 6 pas encore appliquée) ≠ conversation inconnue.
+  if (convError) throw new DossierError(500, 'Dossier indisponible')
   const conv = convData as Row | null
   if (!conv) throw new DossierError(404, 'Conversation introuvable')
 
