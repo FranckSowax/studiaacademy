@@ -12,8 +12,13 @@ import {
   dateLongue,
   LIBELLES_ECHEANCE,
   LIBELLES_FAMILLES,
+  FORMULES_AFFICHEES,
+  formuleDeGrille,
+  lecteurVideo,
   PARCOURS,
   parcoursConseille,
+  PRIX_INSCRIPTION_SEULE,
+  prixParcours,
   prochaineEcheance,
   statutAffiche,
 } from '@/lib/concours/regles'
@@ -53,7 +58,10 @@ export default async function ConcoursFichePage({ params }: Params) {
   const aujourdHui = aujourdhuiLibreville()
   const e = prochaineEcheance(c, aujourdHui)
   const statut = statutAffiche(c, aujourdHui)
-  const parcours = PARCOURS[parcoursConseille(c, aujourdHui)]
+  const cleParcours = parcoursConseille(c, aujourdHui)
+  const parcours = PARCOURS[cleParcours]
+  const formuleConseillee = formuleDeGrille(cleParcours)
+  const video = lecteurVideo(c.prepa_video_url)
   const dates: Array<[string, string | null]> = [
     ['Ouverture des inscriptions', c.date_ouverture],
     ['Clôture des inscriptions', c.date_limite],
@@ -101,6 +109,24 @@ export default async function ConcoursFichePage({ params }: Params) {
 
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_420px] lg:px-8">
         <div className="space-y-5">
+          {video && (
+            <div className="overflow-hidden rounded-2xl border border-[#ece4d8] bg-black">
+              <div className="relative aspect-video w-full">
+                {video.type === 'fichier' ? (
+                  <video src={video.src} controls preload="metadata" playsInline className="absolute inset-0 h-full w-full" />
+                ) : (
+                  <iframe
+                    src={video.src}
+                    title={`Présentation : ${c.prepa_titre ?? c.intitule}`}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                    allowFullScreen
+                    loading="lazy"
+                    className="absolute inset-0 h-full w-full"
+                  />
+                )}
+              </div>
+            </div>
+          )}
           {c.image_url && c.image_type === 'affiche' && (
             <figure className="overflow-hidden rounded-2xl border border-[#ece4d8] bg-white">
               <div className="relative aspect-[4/3] w-full bg-[#faf7f2]">
@@ -228,17 +254,38 @@ export default async function ConcoursFichePage({ params }: Params) {
               <p className="text-sm font-semibold text-gray-900">{parcours.titre} conseillé aujourd’hui</p>
               <p className="mt-1 text-sm text-gray-600">{parcours.description}</p>
             </div>
-            <p className="mt-4 text-sm text-gray-700">
-              {c.prepa_prix_fcfa !== null ? (
-                <>
-                  <strong className="text-lg text-gray-900">{formatNumber(c.prepa_prix_fcfa)} FCFA TTC</strong> la préparation
-                </>
-              ) : (
-                'Tarif communiqué sur WhatsApp selon le parcours.'
-              )}
-            </p>
+            {c.prepa_prix_fcfa !== null ? (
+              <ul className="mt-4 divide-y divide-[#f1ebe2] rounded-2xl border border-[#ece4d8] text-sm">
+                {FORMULES_AFFICHEES.map(({ parcours: p, delai }) => {
+                  const actif = p === formuleConseillee
+                  return (
+                    <li key={p} className={`flex items-center justify-between gap-3 px-4 py-3 ${actif ? 'bg-orange-50/70' : ''}`}>
+                      <span>
+                        <span className={`font-semibold ${actif ? 'text-[#a84d16]' : 'text-gray-900'}`}>{PARCOURS[p].titre.replace('Parcours ', '')}</span>
+                        <span className="block text-xs text-gray-500">
+                          {delai} avant l’épreuve{actif ? ' · conseillé pour vous' : ''}
+                        </span>
+                      </span>
+                      <strong className={actif ? 'text-lg text-gray-900' : 'text-gray-700'}>
+                        {formatNumber(prixParcours(c.prepa_prix_fcfa, p) ?? 0)} FCFA
+                      </strong>
+                    </li>
+                  )
+                })}
+                <li className="flex items-center justify-between gap-3 px-4 py-3 text-gray-600">
+                  <span>
+                    Aide à l’inscription seule
+                    <span className="block text-xs text-gray-500">offerte avec une préparation</span>
+                  </span>
+                  <strong className="text-gray-700">{formatNumber(PRIX_INSCRIPTION_SEULE)} FCFA</strong>
+                </li>
+              </ul>
+            ) : (
+              <p className="mt-4 text-sm text-gray-700">Tarif communiqué sur WhatsApp selon le parcours.</p>
+            )}
+            <p className="mt-2 text-xs text-gray-500">Prix TTC.</p>
             <div className="mt-5 border-t border-[#f1ebe2] pt-5">
-              <DemandeForm concoursId={c.id} intitule={c.intitule} sansDate={!e.date} />
+              <DemandeForm concoursId={c.id} intitule={c.intitule} sansDate={!e.date} prixStandard={c.prepa_prix_fcfa} parcours={cleParcours} />
             </div>
           </div>
           <p className="mt-3 px-2 text-xs text-gray-500">

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  lecteurVideo,
+  prixDemande,
+  prixParcours,
   aujourdhuiLibreville,
   cleMois,
   type Concours,
@@ -48,6 +51,7 @@ const base = (over: Partial<Concours> = {}): Concours => ({
   mis_en_avant: false,
   image_url: null,
   image_type: null,
+  prepa_video_url: null,
   ...over,
 })
 
@@ -163,5 +167,35 @@ describe('slugifier et DemandeSchema', () => {
     })
     expect(ok.success).toBe(true)
     expect(DemandeSchema.safeParse({ concours_id: 'x', nom: 'M', besoin: 'tout' }).success).toBe(false)
+  })
+})
+
+describe('prix', () => {
+  it('applique la grille de Franck sur un prix standard de 50 000', () => {
+    expect(prixParcours(50_000, 'standard')).toBe(50_000)
+    expect(prixParcours(50_000, 'intensif')).toBe(75_000)
+    expect(prixParcours(50_000, 'commando')).toBe(100_000)
+    expect(prixParcours(50_000, 'derniere_ligne_droite')).toBe(100_000)
+    expect(prixParcours(50_000, 'a_la_carte')).toBe(50_000)
+    expect(prixParcours(null, 'commando')).toBeNull()
+  })
+  it('facture 10 000 l’inscription seule et l’offre avec la préparation', () => {
+    expect(prixDemande(50_000, 'commando', 'inscription')).toBe(10_000)
+    expect(prixDemande(50_000, 'commando', 'les_deux')).toBe(100_000)
+    expect(prixDemande(50_000, 'standard', 'preparation')).toBe(50_000)
+  })
+})
+
+describe('lecteurVideo', () => {
+  it('reconnaît YouTube, Vimeo et un fichier mp4', () => {
+    expect(lecteurVideo('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toEqual({ type: 'youtube', src: 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ' })
+    expect(lecteurVideo('https://youtu.be/dQw4w9WgXcQ')?.type).toBe('youtube')
+    expect(lecteurVideo('https://vimeo.com/123456789')).toEqual({ type: 'vimeo', src: 'https://player.vimeo.com/video/123456789' })
+    expect(lecteurVideo('https://x.supabase.co/storage/v1/object/public/v/prepa.mp4')?.type).toBe('fichier')
+  })
+  it('refuse le http et les autres liens', () => {
+    expect(lecteurVideo('http://youtu.be/dQw4w9WgXcQ')).toBeNull()
+    expect(lecteurVideo('https://exemple.org/page')).toBeNull()
+    expect(lecteurVideo('javascript:alert(1)')).toBeNull()
   })
 })

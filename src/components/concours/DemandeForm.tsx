@@ -7,12 +7,25 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { demanderPreparation } from '@/lib/concours/actions'
-import { type Besoin, LIBELLES_BESOINS } from '@/lib/concours/regles'
+import { type Besoin, LIBELLES_BESOINS, type Parcours, prixDemande } from '@/lib/concours/regles'
+import { formatNumber } from '@/lib/utils'
 
 const BESOINS_FORM: Besoin[] = ['les_deux', 'preparation', 'inscription']
 
 /** Formulaire de la fiche concours : préparation en ligne et/ou aide à l'inscription. */
-export function DemandeForm({ concoursId, intitule, sansDate }: { concoursId: string; intitule: string; sansDate: boolean }) {
+export function DemandeForm({
+  concoursId,
+  intitule,
+  sansDate,
+  prixStandard,
+  parcours,
+}: {
+  concoursId: string
+  intitule: string
+  sansDate: boolean
+  prixStandard: number | null
+  parcours: Parcours
+}) {
   const [form, setForm] = useState({ nom: '', telephone: '', email: '', pays: 'Gabon', niveau: '', message: '' })
   const [besoin, setBesoin] = useState<Besoin>('les_deux')
   const [etat, setEtat] = useState<'saisie' | 'envoi' | 'ok'>('saisie')
@@ -62,7 +75,10 @@ export function DemandeForm({ concoursId, intitule, sansDate }: { concoursId: st
               }`}
             >
               <input type="radio" name="besoin" value={b} checked={besoin === b} onChange={() => setBesoin(b)} className="accent-[#e97e42]" />
-              {LIBELLES_BESOINS[b]}
+              <span className="flex-1">{LIBELLES_BESOINS[b]}</span>
+              {prixDemande(prixStandard, parcours, b) !== null && (
+                <span className="text-xs font-semibold text-gray-700">{formatNumber(prixDemande(prixStandard, parcours, b)!)} FCFA</span>
+              )}
             </label>
           ))}
         </div>

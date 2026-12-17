@@ -206,6 +206,7 @@ export interface Concours {
   mis_en_avant: boolean
   image_url: string | null
   image_type: ImageType | null
+  prepa_video_url: string | null
 }
 
 const JOUR = 86_400_000
@@ -343,6 +344,75 @@ export function parcoursConseille(c: Pick<Concours, 'statut' | 'date_limite' | '
   if (semaines >= 6) return 'intensif'
   if (semaines >= 2) return 'commando'
   return 'derniere_ligne_droite'
+}
+
+// ─── Prix (grille de Franck, 17/12/2026, FCFA TTC) ───────────────────
+
+/** Aide à l'inscription seule ; offerte avec une préparation. */
+export const PRIX_INSCRIPTION_SEULE = 10_000
+/** Prix plancher des formules courtes : moins on a de temps, plus l'accompagnement est serré. */
+export const PRIX_PLANCHER: Partial<Record<Parcours, number>> = {
+  intensif: 75_000,
+  commando: 100_000,
+  derniere_ligne_droite: 100_000,
+}
+
+/** Prix de la préparation pour un parcours, à partir du prix standard de la fiche (null = non affiché). */
+export function prixParcours(prixStandard: number | null, parcours: Parcours): number | null {
+  if (prixStandard === null) return null
+  return Math.max(prixStandard, PRIX_PLANCHER[parcours] ?? 0)
+}
+
+/** Ce que paie le candidat pour sa demande : inscription seule, ou préparation (inscription offerte). */
+export function prixDemande(prixStandard: number | null, parcours: Parcours, besoin: Besoin): number | null {
+  if (besoin === 'inscription') return PRIX_INSCRIPTION_SEULE
+  return prixParcours(prixStandard, parcours)
+}
+
+/** Grille affichée sur la fiche : une ligne par formule, la formule conseillée en premier plan. */
+export const FORMULES_AFFICHEES: Array<{ parcours: Parcours; delai: string }> = [
+  { parcours: 'standard', delai: '12 semaines ou plus' },
+  { parcours: 'intensif', delai: '6 à 11 semaines' },
+  { parcours: 'commando', delai: 'moins de 6 semaines' },
+]
+
+/** Formule de la grille qui correspond au parcours (dernière ligne droite = tarif commando, etc.). */
+export function formuleDeGrille(p: Parcours): Parcours {
+  if (p === 'derniere_ligne_droite') return 'commando'
+  if (p === 'session_suivante' || p === 'a_la_carte') return 'standard'
+  return p
+}
+
+// ─── Vidéo de présentation (16:9) ───────────────────────────────────
+
+export type Video = { type: 'youtube' | 'vimeo'; src: string } | { type: 'fichier'; src: string }
+
+/** Lecteur à utiliser pour une URL de vidéo : YouTube, Vimeo ou fichier MP4/WebM ; null si refusée. */
+export function lecteurVideo(brute: string | null | undefined): Video | null {
+  if (!brute) return null
+  let u: URL
+  try {
+    u = new URL(brute.trim())
+  } catch {
+    return null
+  }
+  if (u.protocol !== 'https:') return null
+  const hote = u.hostname.replace(/^www\./, '').replace(/^m\./, '')
+  const idYt = /^[\w-]{11}$/
+  if (hote === 'youtu.be') {
+    const id = u.pathname.slice(1)
+    return idYt.test(id) ? { type: 'youtube', src: `https://www.youtube-nocookie.com/embed/${id}` } : null
+  }
+  if (hote === 'youtube.com' || hote === 'youtube-nocookie.com') {
+    const id = u.searchParams.get('v') ?? u.pathname.match(/^\/(?:embed|shorts|live)\/([\w-]{11})/)?.[1] ?? ''
+    return idYt.test(id) ? { type: 'youtube', src: `https://www.youtube-nocookie.com/embed/${id}` } : null
+  }
+  if (hote === 'vimeo.com' || hote === 'player.vimeo.com') {
+    const id = u.pathname.match(/(\d{6,12})/)?.[1]
+    return id ? { type: 'vimeo', src: `https://player.vimeo.com/video/${id}` } : null
+  }
+  if (/\.(mp4|webm)$/i.test(u.pathname)) return { type: 'fichier', src: u.toString() }
+  return null
 }
 
 /** Date au format « 15 janvier 2027 ». */

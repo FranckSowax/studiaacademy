@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ImageConcoursError, importerImageConcours, retirerImageConcours } from './images'
-import { IMAGE_TYPES, STATUTS, STATUTS_INSCRIPTION, type Statut, type StatutInscription } from './regles'
+import { IMAGE_TYPES, lecteurVideo, STATUTS, STATUTS_INSCRIPTION, type Statut, type StatutInscription } from './regles'
 
 /** Gestes de l'équipe sur le calendrier des concours (/admin/concours). Chaque action commence par requireAdmin(). */
 
@@ -52,6 +52,7 @@ export interface ChampsModifiables {
   dates_note: string | null
   prepa_titre: string | null
   prepa_prix_fcfa: number | null
+  prepa_video_url: string | null
   notes_internes: string | null
 }
 
@@ -64,6 +65,8 @@ export async function modifierConcours(id: string, c: ChampsModifiables): Promis
   if (![c.date_ouverture, c.date_limite, c.date_epreuve].every(dateOk)) return INVALIDE
   const prix = c.prepa_prix_fcfa
   if (prix !== null && (!Number.isInteger(prix) || prix < 0 || prix > 50_000_000)) return INVALIDE
+  const video = txt(c.prepa_video_url, 500)
+  if (video && !lecteurVideo(video)) return { ok: false, error: 'Vidéo : lien YouTube, Vimeo ou fichier .mp4/.webm en https attendu.' }
   return majConcours(id, {
     statut: c.statut,
     date_ouverture: c.date_ouverture,
@@ -72,6 +75,7 @@ export async function modifierConcours(id: string, c: ChampsModifiables): Promis
     dates_note: txt(c.dates_note, 300),
     prepa_titre: txt(c.prepa_titre, 160),
     prepa_prix_fcfa: prix,
+    prepa_video_url: video,
     notes_internes: txt(c.notes_internes, 1000),
   })
 }
@@ -121,6 +125,20 @@ export async function retirerImage(id: string): Promise<Resultat> {
   await requireAdmin()
   if (!UUID.test(id)) return INVALIDE
   if (!(await retirerImageConcours(createAdminClient(), id))) return IMPOSSIBLE
+  revalider()
+  return { ok: true }
+}
+
+/** Met la même vidéo de présentation sur toutes les fiches qui ont une préparation. */
+export async function videoPourToutes(url: string): Promise<Resultat> {
+  await requireAdmin()
+  const video = txt(url, 500)
+  if (!video || !lecteurVideo(video)) return { ok: false, error: 'Vidéo : lien YouTube, Vimeo ou fichier .mp4/.webm en https attendu.' }
+  const { error } = await createAdminClient()
+    .from('concours')
+    .update({ prepa_video_url: video, updated_at: new Date().toISOString() })
+    .not('prepa_titre', 'is', null)
+  if (error) return IMPOSSIBLE
   revalider()
   return { ok: true }
 }
