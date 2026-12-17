@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choisirFormationPrepa, estFormule, fusionnerPrepa, type PrepaLiee } from './preparation'
+import { choisirFormationPrepa, dureeFormule, estFormule, fusionnerPrepa, type PrepaLiee } from './preparation'
 
 const prepa = (p: Partial<PrepaLiee>): PrepaLiee => ({
   id: 'id',
@@ -76,5 +76,17 @@ describe('choisirFormationPrepa', () => {
   it('prend la seule formation publiée faute de Standard, null sans formation', () => {
     expect(choisirFormationPrepa([intensif], 'commando')?.id).toBe('i')
     expect(choisirFormationPrepa([], 'standard')).toBeNull()
+  })
+})
+
+describe('dureeFormule', () => {
+  it('reprend la durée de la formation sans le nom de la formule', () => {
+    expect(dureeFormule('standard', { duree_estimee: 'Standard : 12 semaines' })).toBe('12 semaines')
+    expect(dureeFormule('intensif', { duree_estimee: '8 semaines' })).toBe('8 semaines')
+  })
+
+  it('donne la durée par défaut d’une formule sans formation', () => {
+    expect(dureeFormule('commando')).toBe('4 semaines')
+    expect(dureeFormule('intensif', { duree_estimee: null })).toBe('6 semaines')
   })
 })

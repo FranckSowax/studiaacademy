@@ -133,3 +133,23 @@ export function choisirFormationPrepa(prepas: readonly PrepaLiee[], formule: For
   const de = (f: Formule) => prepas.find((p) => (p.formule_concours ?? 'standard') === f)
   return de(formule) ?? de('standard') ?? prepas[0] ?? null
 }
+
+/** Durée par défaut de chaque formule, quand elle n'a pas sa propre formation (rythme des prépas Studia). */
+export const DUREES_FORMULES: Record<Formule, string> = {
+  standard: '12 semaines',
+  intensif: '6 semaines',
+  commando: '4 semaines',
+}
+
+/**
+ * Durée affichée d'une formule : celle de sa formation (sans le nom de la formule
+ * en préfixe), sinon la durée par défaut.
+ *
+ * @example
+ * dureeFormule('standard', { duree_estimee: 'Standard : 12 semaines' }) // '12 semaines'
+ */
+export function dureeFormule(formule: Formule, prepa?: Pick<PrepaLiee, 'duree_estimee'> | null): string {
+  const brute = prepa?.duree_estimee?.trim()
+  if (!brute) return DUREES_FORMULES[formule]
+  return brute.replace(new RegExp(`^${LIBELLES_FORMULES[formule]}\\s*:\\s*`, 'i'), '') || DUREES_FORMULES[formule]
+}
