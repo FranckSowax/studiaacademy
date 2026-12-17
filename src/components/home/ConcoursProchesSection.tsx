@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ArrowRight, Trophy } from 'lucide-react'
 import { ConcoursCard } from '@/components/concours/ConcoursCard'
-import { aujourdhuiLibreville, LIBELLES_ZONES, plusProches, ZONES } from '@/lib/concours/regles'
+import { aujourdhuiLibreville, CATEGORIES, INFOS_CATEGORIES, plusProches } from '@/lib/concours/regles'
 import { lireConcoursPublies } from '@/lib/concours/service'
 import { createAdminClient } from '@/lib/supabase/admin'
 
@@ -29,14 +29,14 @@ export async function ConcoursProchesSection() {
           <div className="max-w-2xl">
             <p className="flex items-center gap-2 text-sm font-semibold uppercase tracking-[0.2em] text-[#f3a268]">
               <Trophy className="h-4 w-4" aria-hidden />
-              Concours & certifications
+              Concours · Certifications · Recrutements
             </p>
             <h2 className="mt-3 font-heading text-3xl font-extrabold leading-tight md:text-5xl">
-              Les prochains concours, <span className="text-[#e97e42]">préparés en ligne</span>
+              Votre prochain objectif, <span className="text-[#e97e42]">préparé en ligne</span>
             </h2>
             <p className="mt-4 text-white/70">
-              Une préparation calée sur le temps qu’il vous reste, et un accompagnement pour réunir vos pièces et vous inscrire sans
-              erreur.
+              Un concours, une certification et un recrutement ne se préparent pas de la même façon. Choisissez votre objectif : nous
+              adaptons la préparation et vous aidons à constituer votre dossier.
             </p>
           </div>
           <Link
@@ -48,16 +48,21 @@ export async function ConcoursProchesSection() {
           </Link>
         </div>
 
-        <div className="mt-6 flex flex-wrap gap-2">
-          {ZONES.map((z) => (
-            <Link
-              key={z}
-              href={`/concours?zone=${z}`}
-              className="rounded-full border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:border-[#e97e42] hover:text-white"
-            >
-              {LIBELLES_ZONES[z]}
-            </Link>
-          ))}
+        <div className="mt-8 grid gap-3 md:grid-cols-3">
+          {CATEGORIES.map((k) => {
+            const info = INFOS_CATEGORIES[k]
+            return (
+              <Link
+                key={k}
+                href={`/concours?type=${k}`}
+                className="group rounded-2xl border border-white/10 bg-white/[0.04] p-5 transition-colors hover:border-[#e97e42]/60"
+              >
+                <span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${info.couleur}`}>{info.pluriel}</span>
+                <span className="mt-3 block text-sm text-white/70">{info.definition}</span>
+                <span className="mt-3 flex items-center gap-1.5 text-sm font-semibold text-[#f3a268]">{info.offre}</span>
+              </Link>
+            )
+          })}
         </div>
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

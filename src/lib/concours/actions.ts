@@ -6,7 +6,16 @@ import { consumeRateLimit, currentClientIp, RATE_LIMITS } from '@/lib/security/r
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isValidPhone, normalizePhone } from '@/lib/whatsapp'
 import { formatNumber } from '@/lib/utils'
-import { aujourdhuiLibreville, DemandeSchema, LIBELLES_BESOINS, PARCOURS, parcoursConseille, prixDemande, type Concours } from './regles'
+import {
+  aujourdhuiLibreville,
+  categorieDe,
+  DemandeSchema,
+  libelleBesoin,
+  PARCOURS,
+  parcoursConseille,
+  prixDemande,
+  type Concours,
+} from './regles'
 
 /**
  * Demande publique d'une fiche concours : préparation en ligne et/ou aide à l'inscription.
@@ -20,7 +29,10 @@ export interface ResultatDemande {
 }
 
 const Schema = DemandeSchema.extend({
-  telephone: z.string().transform((v) => normalizePhone(v)).refine(isValidPhone, 'Numéro WhatsApp invalide'),
+  telephone: z
+    .string()
+    .transform((v) => normalizePhone(v))
+    .refine(isValidPhone, 'Numéro WhatsApp invalide'),
 })
 
 export async function demanderPreparation(input: z.input<typeof Schema>): Promise<ResultatDemande> {
@@ -33,14 +45,18 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
   const admin = createAdminClient()
   const { data: c } = await admin
     .from('concours')
-    .select('id, slug, intitule, statut, date_limite, date_epreuve, prepa_prix_fcfa')
+    .select('id, slug, intitule, famille, statut, date_limite, date_epreuve, prepa_prix_fcfa')
     .eq('id', d.concours_id)
     .eq('publie', true)
     .maybeSingle()
   if (!c) return { success: false, error: 'Concours introuvable.' }
-  const concours = c as Pick<Concours, 'id' | 'slug' | 'intitule' | 'statut' | 'date_limite' | 'date_epreuve' | 'prepa_prix_fcfa'>
+  const concours = c as Pick<
+    Concours,
+    'id' | 'slug' | 'intitule' | 'famille' | 'statut' | 'date_limite' | 'date_epreuve' | 'prepa_prix_fcfa'
+  >
   const parcours = parcoursConseille(concours, aujourdhuiLibreville())
-  const prix = prixDemande(concours.prepa_prix_fcfa, parcours, d.besoin)
+  const categorie = categorieDe(concours.famille)
+  const prix = prixDemande(concours.prepa_prix_fcfa, parcours, d.besoin, categorie)
 
   const { error } = await admin.from('concours_inscriptions').insert({
     concours_id: concours.id,
@@ -61,8 +77,8 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
     name: d.nom,
     title: concours.intitule,
     details: [
-      `Besoin : ${LIBELLES_BESOINS[d.besoin]}`,
-      d.besoin === 'inscription' ? null : PARCOURS[parcours].titre,
+      `Besoin : ${libelleBesoin(d.besoin, categorie)}`,
+      d.besoin === 'inscription' ? null : categorie === 'recrutement' ? 'Préparation à l’entretien' : PARCOURS[parcours].titre,
       prix !== null ? `${formatNumber(prix)} FCFA TTC` : null,
       d.niveau,
       d.pays,

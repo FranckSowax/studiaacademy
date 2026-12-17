@@ -2,7 +2,9 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowUpRight, CalendarClock, Globe2 } from 'lucide-react'
 import {
+  categorieDe,
   COULEURS_ZONES,
+  INFOS_CATEGORIES,
   type Concours,
   dateLongue,
   LIBELLES_ECHEANCE,
@@ -32,6 +34,12 @@ export function BadgeZone({ zone, className = '' }: { zone: Zone; className?: st
       {LIBELLES_ZONES[zone]}
     </span>
   )
+}
+
+/** Concours, certification ou recrutement : la première chose à lire sur une carte. */
+export function BadgeCategorie({ c }: { c: Pick<Concours, 'famille'> }) {
+  const info = INFOS_CATEGORIES[categorieDe(c.famille)]
+  return <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${info.couleur}`}>{info.libelle}</span>
 }
 
 export function BadgeStatut({ statut }: { statut: Statut }) {
@@ -127,6 +135,7 @@ export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; a
     >
       <CouvertureConcours c={c} sombre={sombre} />
       <div className="flex flex-wrap items-center gap-2">
+        <BadgeCategorie c={c} />
         <BadgeZone zone={c.zone} />
         <span className={`text-[11px] font-semibold uppercase tracking-wider ${sombre ? 'text-white/50' : 'text-gray-400'}`}>
           {LIBELLES_FAMILLES[c.famille]}

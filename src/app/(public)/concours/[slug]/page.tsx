@@ -5,11 +5,14 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { AlertTriangle, ArrowLeft, CheckSquare, ListOrdered, ShieldAlert, Timer, Users } from 'lucide-react'
-import { BadgeStatut, BadgeZone, Rebours } from '@/components/concours/ConcoursCard'
+import { BadgeCategorie, BadgeStatut, BadgeZone, Rebours } from '@/components/concours/ConcoursCard'
 import { DemandeForm } from '@/components/concours/DemandeForm'
 import {
   aujourdhuiLibreville,
+  categorieDe,
   dateLongue,
+  EXERCICES_ENTRETIEN,
+  INFOS_CATEGORIES,
   LIBELLES_ECHEANCE,
   LIBELLES_FAMILLES,
   FORMULES_AFFICHEES,
@@ -18,6 +21,7 @@ import {
   PARCOURS,
   parcoursConseille,
   PRIX_INSCRIPTION_SEULE,
+  PRIX_PREPA_ENTRETIEN,
   prixParcours,
   prochaineEcheance,
   statutAffiche,
@@ -62,6 +66,8 @@ export default async function ConcoursFichePage({ params }: Params) {
   const parcours = PARCOURS[cleParcours]
   const formuleConseillee = formuleDeGrille(cleParcours)
   const video = lecteurVideo(c.prepa_video_url)
+  const categorie = categorieDe(c.famille)
+  const info = INFOS_CATEGORIES[categorie]
   const dates: Array<[string, string | null]> = [
     ['Ouverture des inscriptions', c.date_ouverture],
     ['Clôture des inscriptions', c.date_limite],
@@ -74,9 +80,10 @@ export default async function ConcoursFichePage({ params }: Params) {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Link href="/concours" className="inline-flex items-center gap-2 text-sm text-white/60 hover:text-[#f3a268]">
             <ArrowLeft className="h-4 w-4" aria-hidden />
-            Tous les concours
+            Concours, certifications et recrutements
           </Link>
           <div className="mt-6 flex flex-wrap items-center gap-2">
+            <BadgeCategorie c={c} />
             <BadgeZone zone={c.zone} />
             <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold">{LIBELLES_FAMILLES[c.famille]}</span>
             <BadgeStatut statut={statut} />
@@ -236,49 +243,99 @@ export default async function ConcoursFichePage({ params }: Params) {
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-3xl border border-[#ece4d8] bg-white p-6 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#e97e42]">Préparation en ligne</p>
-            <h2 className="mt-2 font-heading text-xl font-extrabold text-gray-900">{c.prepa_titre ?? `Préparer : ${c.intitule}`}</h2>
-            {c.prepa_description && <p className="mt-2 text-sm text-gray-600">{c.prepa_description}</p>}
-            <div className="mt-4 rounded-2xl bg-[#faf7f2] p-4">
-              <p className="text-sm font-semibold text-gray-900">{parcours.titre} conseillé aujourd’hui</p>
-              <p className="mt-1 text-sm text-gray-600">{parcours.description}</p>
-            </div>
-            {c.prepa_prix_fcfa !== null ? (
-              <ul className="mt-4 divide-y divide-[#f1ebe2] rounded-2xl border border-[#ece4d8] text-sm">
-                {FORMULES_AFFICHEES.map(({ parcours: p, delai }) => {
-                  const actif = p === formuleConseillee
-                  return (
-                    <li key={p} className={`flex items-center justify-between gap-3 px-4 py-3 ${actif ? 'bg-orange-50/70' : ''}`}>
-                      <span>
-                        <span className={`font-semibold ${actif ? 'text-[#a84d16]' : 'text-gray-900'}`}>{PARCOURS[p].titre.replace('Parcours ', '')}</span>
-                        <span className="block text-xs text-gray-500">
-                          {delai} avant l’épreuve{actif ? ' · conseillé pour vous' : ''}
-                        </span>
-                      </span>
-                      <strong className={actif ? 'text-lg text-gray-900' : 'text-gray-700'}>
-                        {formatNumber(prixParcours(c.prepa_prix_fcfa, p) ?? 0)} FCFA
-                      </strong>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#e97e42]">
+              {categorie === 'recrutement'
+                ? 'Préparation à l’entretien'
+                : categorie === 'certification'
+                  ? 'Préparation à l’examen'
+                  : 'Préparation au concours'}
+            </p>
+            <p className="mt-3 rounded-2xl bg-[#faf7f2] p-4 text-sm text-gray-700">
+              <span className={`mr-2 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${info.couleur}`}>{info.libelle}</span>
+              {info.definition}
+            </p>
+            {categorie === 'recrutement' ? (
+              <>
+                <h2 className="mt-4 font-heading text-xl font-extrabold text-gray-900">Réussir vos entretiens</h2>
+                <p className="mt-2 text-sm text-gray-600">{info.offre}</p>
+                <ul className="mt-3 space-y-2 text-sm text-gray-700">
+                  {EXERCICES_ENTRETIEN.map((x) => (
+                    <li key={x} className="flex gap-2">
+                      <CheckSquare className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#e97e42]" aria-hidden />
+                      {x}
                     </li>
-                  )
-                })}
-                <li className="flex items-center justify-between gap-3 px-4 py-3 text-gray-600">
-                  <span>
-                    Aide à l’inscription seule
-                    <span className="block text-xs text-gray-500">offerte avec une préparation</span>
-                  </span>
-                  <strong className="text-gray-700">{formatNumber(PRIX_INSCRIPTION_SEULE)} FCFA</strong>
-                </li>
-              </ul>
+                  ))}
+                </ul>
+                <ul className="mt-4 divide-y divide-[#f1ebe2] rounded-2xl border border-[#ece4d8] text-sm">
+                  <li className="flex items-center justify-between gap-3 bg-orange-50/70 px-4 py-3">
+                    <span className="font-semibold text-[#a84d16]">Préparation à l’entretien</span>
+                    <strong className="text-lg text-gray-900">{formatNumber(PRIX_PREPA_ENTRETIEN)} FCFA</strong>
+                  </li>
+                  <li className="flex items-center justify-between gap-3 px-4 py-3 text-gray-600">
+                    <span>
+                      Aide à la candidature seule
+                      <span className="block text-xs text-gray-500">offerte avec la préparation</span>
+                    </span>
+                    <strong className="text-gray-700">{formatNumber(PRIX_INSCRIPTION_SEULE)} FCFA</strong>
+                  </li>
+                </ul>
+              </>
             ) : (
-              <p className="mt-4 text-sm text-gray-700">Tarif communiqué sur WhatsApp selon le parcours.</p>
+              <>
+                <h2 className="mt-4 font-heading text-xl font-extrabold text-gray-900">{c.prepa_titre ?? `Préparer : ${c.intitule}`}</h2>
+                {c.prepa_description && <p className="mt-2 text-sm text-gray-600">{c.prepa_description}</p>}
+                <div className="mt-4 rounded-2xl bg-[#faf7f2] p-4">
+                  <p className="text-sm font-semibold text-gray-900">{parcours.titre} conseillé aujourd’hui</p>
+                  <p className="mt-1 text-sm text-gray-600">{parcours.description}</p>
+                </div>
+                {c.prepa_prix_fcfa !== null ? (
+                  <ul className="mt-4 divide-y divide-[#f1ebe2] rounded-2xl border border-[#ece4d8] text-sm">
+                    {FORMULES_AFFICHEES.map(({ parcours: p, delai }) => {
+                      const actif = p === formuleConseillee
+                      return (
+                        <li key={p} className={`flex items-center justify-between gap-3 px-4 py-3 ${actif ? 'bg-orange-50/70' : ''}`}>
+                          <span>
+                            <span className={`font-semibold ${actif ? 'text-[#a84d16]' : 'text-gray-900'}`}>
+                              {PARCOURS[p].titre.replace('Parcours ', '')}
+                            </span>
+                            <span className="block text-xs text-gray-500">
+                              {delai} avant l’épreuve{actif ? ' · conseillé pour vous' : ''}
+                            </span>
+                          </span>
+                          <strong className={actif ? 'text-lg text-gray-900' : 'text-gray-700'}>
+                            {formatNumber(prixParcours(c.prepa_prix_fcfa, p) ?? 0)} FCFA
+                          </strong>
+                        </li>
+                      )
+                    })}
+                    <li className="flex items-center justify-between gap-3 px-4 py-3 text-gray-600">
+                      <span>
+                        Aide à l’inscription seule
+                        <span className="block text-xs text-gray-500">offerte avec une préparation</span>
+                      </span>
+                      <strong className="text-gray-700">{formatNumber(PRIX_INSCRIPTION_SEULE)} FCFA</strong>
+                    </li>
+                  </ul>
+                ) : (
+                  <p className="mt-4 text-sm text-gray-700">Tarif communiqué sur WhatsApp selon le parcours.</p>
+                )}
+              </>
             )}
             <p className="mt-2 text-xs text-gray-500">Prix TTC.</p>
             <div className="mt-5 border-t border-[#f1ebe2] pt-5">
-              <DemandeForm concoursId={c.id} intitule={c.intitule} sansDate={!e.date} prixStandard={c.prepa_prix_fcfa} parcours={cleParcours} />
+              <DemandeForm
+                concoursId={c.id}
+                intitule={c.intitule}
+                sansDate={!e.date}
+                prixStandard={c.prepa_prix_fcfa}
+                parcours={cleParcours}
+                categorie={categorie}
+              />
             </div>
           </div>
           <p className="mt-3 px-2 text-xs text-gray-500">
-            Préparation indépendante : Studia Academy n’est pas l’organisateur et ne délivre pas le diplôme ou la certification.
+            Préparation indépendante : Studia Academy n’est pas l’organisateur, ne recrute pas et ne délivre pas le diplôme ou la
+            certification.
           </p>
         </aside>
       </div>

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  categorieDe,
+  libelleBesoin,
+  PRIX_PREPA_ENTRETIEN,
   lecteurVideo,
   prixDemande,
   prixParcours,
@@ -197,5 +200,24 @@ describe('lecteurVideo', () => {
     expect(lecteurVideo('http://youtu.be/dQw4w9WgXcQ')).toBeNull()
     expect(lecteurVideo('https://exemple.org/page')).toBeNull()
     expect(lecteurVideo('javascript:alert(1)')).toBeNull()
+  })
+})
+
+describe('catégories', () => {
+  it('range chaque famille dans concours, certification ou recrutement', () => {
+    expect(categorieDe('concours_emploi')).toBe('concours')
+    expect(categorieDe('test_langue')).toBe('certification')
+    expect(categorieDe('recrutement')).toBe('recrutement')
+    expect(categorieDe('programme_jeunes_pro')).toBe('recrutement')
+  })
+  it('facture la préparation à l’entretien au prix unique, quel que soit le temps restant', () => {
+    expect(prixDemande(50_000, 'commando', 'preparation', 'recrutement')).toBe(PRIX_PREPA_ENTRETIEN)
+    expect(prixDemande(50_000, 'standard', 'les_deux', 'recrutement')).toBe(25_000)
+    expect(prixDemande(50_000, 'standard', 'inscription', 'recrutement')).toBe(10_000)
+    expect(prixDemande(50_000, 'commando', 'preparation')).toBe(100_000)
+  })
+  it('adapte le libellé du besoin', () => {
+    expect(libelleBesoin('preparation', 'recrutement')).toBe('La préparation à l’entretien')
+    expect(libelleBesoin('inscription', 'certification')).toBe('L’aide à l’inscription à l’examen')
   })
 })
