@@ -1,6 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
+import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { AlertTriangle, ArrowLeft, CheckSquare, ExternalLink, ListOrdered, ShieldAlert, Timer, Users } from 'lucide-react'
@@ -73,10 +74,17 @@ export default async function ConcoursFichePage({ params }: Params) {
             <BadgeStatut statut={statut} />
           </div>
           <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
-            <div>
-              <h1 className="max-w-3xl font-heading text-3xl font-extrabold leading-tight md:text-5xl">{c.intitule}</h1>
-              <p className="mt-3 text-white/60">{c.organisme}</p>
-              {c.resume && <p className="mt-4 max-w-2xl text-white/80">{c.resume}</p>}
+            <div className="flex items-start gap-5">
+              {c.image_url && c.image_type === 'logo' && (
+                <span className="relative hidden h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-white sm:block">
+                  <Image src={c.image_url} alt={`Logo : ${c.organisme}`} fill sizes="80px" className="object-contain p-2" />
+                </span>
+              )}
+              <div>
+                <h1 className="max-w-3xl font-heading text-3xl font-extrabold leading-tight md:text-5xl">{c.intitule}</h1>
+                <p className="mt-3 text-white/60">{c.organisme}</p>
+                {c.resume && <p className="mt-4 max-w-2xl text-white/80">{c.resume}</p>}
+              </div>
             </div>
             {e.date && e.quoi && e.jours !== null && (
               <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-6 py-5">
@@ -93,6 +101,20 @@ export default async function ConcoursFichePage({ params }: Params) {
 
       <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_420px] lg:px-8">
         <div className="space-y-5">
+          {c.image_url && c.image_type === 'affiche' && (
+            <figure className="overflow-hidden rounded-2xl border border-[#ece4d8] bg-white">
+              <div className="relative aspect-[4/3] w-full bg-[#faf7f2]">
+                <Image
+                  src={c.image_url}
+                  alt={`Affiche : ${c.intitule}`}
+                  fill
+                  sizes="(min-width: 1024px) 60vw, 100vw"
+                  className="object-contain"
+                />
+              </div>
+              <figcaption className="px-4 py-2 text-xs text-gray-500">Affiche officielle publiée par {c.organisme}.</figcaption>
+            </figure>
+          )}
           <Bloc icon={Timer} titre="Calendrier">
             <ul className="grid gap-2 sm:grid-cols-3">
               {dates.map(([label, d]) => (
@@ -175,12 +197,19 @@ export default async function ConcoursFichePage({ params }: Params) {
 
           <div className="rounded-2xl border border-dashed border-[#d9cdbb] p-5 text-sm text-gray-600">
             {c.url_officielle && (
-              <a href={c.url_officielle} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-semibold text-[#a84d16] hover:underline">
+              <a
+                href={c.url_officielle}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-semibold text-[#a84d16] hover:underline"
+              >
                 Page officielle de l’organisateur
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden />
               </a>
             )}
-            {c.date_verif && <p className="mt-1">Informations vérifiées le {dateLongue(c.date_verif)}. Seule la page officielle fait foi.</p>}
+            {c.date_verif && (
+              <p className="mt-1">Informations vérifiées le {dateLongue(c.date_verif)}. Seule la page officielle fait foi.</p>
+            )}
             {c.fiabilite === 'secondaire' && (
               <p className="mt-2 flex items-start gap-2 text-amber-700">
                 <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden />
@@ -200,9 +229,13 @@ export default async function ConcoursFichePage({ params }: Params) {
               <p className="mt-1 text-sm text-gray-600">{parcours.description}</p>
             </div>
             <p className="mt-4 text-sm text-gray-700">
-              {c.prepa_prix_fcfa !== null
-                ? <><strong className="text-lg text-gray-900">{formatNumber(c.prepa_prix_fcfa)} FCFA TTC</strong> la préparation</>
-                : 'Tarif communiqué sur WhatsApp selon le parcours.'}
+              {c.prepa_prix_fcfa !== null ? (
+                <>
+                  <strong className="text-lg text-gray-900">{formatNumber(c.prepa_prix_fcfa)} FCFA TTC</strong> la préparation
+                </>
+              ) : (
+                'Tarif communiqué sur WhatsApp selon le parcours.'
+              )}
             </p>
             <div className="mt-5 border-t border-[#f1ebe2] pt-5">
               <DemandeForm concoursId={c.id} intitule={c.intitule} sansDate={!e.date} />

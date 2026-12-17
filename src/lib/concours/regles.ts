@@ -67,14 +67,7 @@ export const LIBELLES_BESOINS: Record<Besoin, string> = {
   les_deux: 'Les deux',
 }
 
-export const STATUTS_INSCRIPTION = [
-  'nouvelle',
-  'contactee',
-  'inscrite_prepa',
-  'dossier_en_cours',
-  'inscrite_concours',
-  'abandon',
-] as const
+export const STATUTS_INSCRIPTION = ['nouvelle', 'contactee', 'inscrite_prepa', 'dossier_en_cours', 'inscrite_concours', 'abandon'] as const
 export type StatutInscription = (typeof STATUTS_INSCRIPTION)[number]
 
 export const LIBELLES_STATUTS_INSCRIPTION: Record<StatutInscription, string> = {
@@ -106,6 +99,9 @@ const url = z
   .url()
   .max(500)
   .refine((v) => /^https?:\/\//i.test(v), 'URL http(s) attendue')
+export const IMAGE_TYPES = ['affiche', 'logo'] as const
+export type ImageType = (typeof IMAGE_TYPES)[number]
+
 const liste = z.array(z.string().trim().min(1).max(300)).max(20).optional().default([])
 
 /** Transforme un intitulé en slug d'URL (minuscules, sans accents). */
@@ -122,7 +118,10 @@ export function slugifier(texte: string): string {
 
 export const FicheAgentSchema = z
   .object({
-    ref_agent: z.string().trim().regex(/^CC-\d{3,5}$/, 'ref_agent du type CC-001'),
+    ref_agent: z
+      .string()
+      .trim()
+      .regex(/^CC-\d{3,5}$/, 'ref_agent du type CC-001'),
     slug: z
       .string()
       .trim()
@@ -156,12 +155,23 @@ export const FicheAgentSchema = z
     prepa_description: texte(600),
     priorite: z.enum(['P0', 'P1', 'P2', 'P3']).default('P2'),
     notes_internes: texte(1000),
+    // Affiche officielle du concours, sinon logo de l'institution : copiée chez nous à la réception.
+    image: z
+      .object({
+        url: url.refine((v) => v.startsWith('https://'), 'URL https attendue'),
+        type: z.enum(IMAGE_TYPES),
+        page: url.optional().nullable(),
+      })
+      .optional()
+      .nullable(),
   })
   .transform((f) => ({ ...f, slug: f.slug ?? slugifier(f.intitule) }))
 
 export type FicheAgent = z.output<typeof FicheAgentSchema>
 
-export const LotAgentSchema = z.object({ fiches: z.array(z.unknown()).min(1).max(100) })
+export const LotAgentSchema = z.object({
+  fiches: z.array(z.unknown()).min(1).max(100),
+})
 
 // ─── Fiches et échéances ────────────────────────────────────────────
 
@@ -194,6 +204,8 @@ export interface Concours {
   prepa_prix_fcfa: number | null
   priorite: 'P0' | 'P1' | 'P2' | 'P3'
   mis_en_avant: boolean
+  image_url: string | null
+  image_type: ImageType | null
 }
 
 const JOUR = 86_400_000
@@ -346,7 +358,11 @@ export function dateLongue(dateIso: string): string {
 /** Libellé de mois « janvier 2027 » pour une clé AAAA-MM. */
 export function libelleMois(cle: string): string {
   if (cle === 'sans-date') return 'Toute l’année et dates à confirmer'
-  const d = new Date(`${cle}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  const d = new Date(`${cle}-15T12:00:00Z`).toLocaleDateString('fr-FR', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
   return d.charAt(0).toUpperCase() + d.slice(1)
 }
 

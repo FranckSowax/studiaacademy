@@ -3,11 +3,20 @@
 import { useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Bot, ExternalLink, Pencil, Star } from 'lucide-react'
+import { Bot, ExternalLink, ImageIcon, Pencil, Star } from 'lucide-react'
+import { VignetteConcours } from '@/components/concours/ConcoursCard'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BadgeStatut, BadgeZone } from '@/components/concours/ConcoursCard'
-import { type ChampsModifiables, mettreEnAvant, modifierConcours, publierConcours, suivreDemande } from '@/lib/concours/admin-actions'
+import {
+  attacherImage,
+  type ChampsModifiables,
+  mettreEnAvant,
+  modifierConcours,
+  publierConcours,
+  retirerImage,
+  suivreDemande,
+} from '@/lib/concours/admin-actions'
 import {
   dateLongue,
   LIBELLES_BESOINS,
@@ -42,8 +51,8 @@ export function ConcoursAdmin({ fiches, demandes, aujourdHui }: Props) {
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Concours & certifications</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Fiches trouvées par <strong>Cléo</strong>, l’agent de veille (mise à jour chaque lundi), ou créées par l’équipe. Une fiche n’apparaît
-          sur le site qu’une fois publiée.{' '}
+          Fiches trouvées par <strong>Cléo</strong>, l’agent de veille (mise à jour chaque lundi), ou créées par l’équipe. Une fiche
+          n’apparaît sur le site qu’une fois publiée.{' '}
           <Link href="/concours" target="_blank" className="inline-flex items-center gap-1 text-[#a84d16] hover:underline">
             Voir la page publique <ExternalLink className="h-3 w-3" />
           </Link>
@@ -122,6 +131,7 @@ function Fiches({ fiches, aujourdHui }: { fiches: ConcoursAdmin[]; aujourdHui: s
           return (
             <div key={f.id} className="rounded-xl border bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-4">
+                <VignetteConcours c={f} taille="sm" />
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <BadgeZone zone={f.zone} />
@@ -132,7 +142,9 @@ function Fiches({ fiches, aujourdHui }: { fiches: ConcoursAdmin[]; aujourdHui: s
                         <Bot className="h-3 w-3" /> Cléo {f.ref_agent}
                       </span>
                     )}
-                    {f.fiabilite === 'secondaire' && <span className="text-[11px] font-semibold text-amber-700">source non officielle</span>}
+                    {f.fiabilite === 'secondaire' && (
+                      <span className="text-[11px] font-semibold text-amber-700">source non officielle</span>
+                    )}
                   </div>
                   <p className="mt-1.5 font-semibold text-gray-900">
                     {f.publie ? (
@@ -168,6 +180,14 @@ function Fiches({ fiches, aujourdHui }: { fiches: ConcoursAdmin[]; aujourdHui: s
                   </button>
                 </div>
               </div>
+              {edition === f.id && (
+                <ImageEdition
+                  f={f}
+                  enCours={enCours}
+                  onAttacher={(url, type, page) => lancer(() => attacherImage(f.id, url, type, page))}
+                  onRetirer={() => lancer(() => retirerImage(f.id))}
+                />
+              )}
               {edition === f.id && (
                 <Edition
                   f={f}
@@ -217,7 +237,16 @@ function Edition({ f, enCours, onValider }: { f: ConcoursAdmin; enCours: boolean
     >
       <label className="text-xs text-gray-600">
         Statut
-        <select value={c.statut} onChange={(e) => setC({ ...c, statut: e.target.value as ChampsModifiables['statut'] })} className={champ}>
+        <select
+          value={c.statut}
+          onChange={(e) =>
+            setC({
+              ...c,
+              statut: e.target.value as ChampsModifiables['statut'],
+            })
+          }
+          className={champ}
+        >
           {STATUTS.map((s) => (
             <option key={s} value={s}>
               {LIBELLES_STATUTS[s]}
@@ -243,18 +272,96 @@ function Edition({ f, enCours, onValider }: { f: ConcoursAdmin; enCours: boolean
           min={0}
           step={500}
           value={c.prepa_prix_fcfa ?? ''}
-          onChange={(e) => setC({ ...c, prepa_prix_fcfa: e.target.value === '' ? null : Math.round(Number(e.target.value)) })}
+          onChange={(e) =>
+            setC({
+              ...c,
+              prepa_prix_fcfa: e.target.value === '' ? null : Math.round(Number(e.target.value)),
+            })
+          }
           className={champ}
         />
       </label>
       <label className="text-xs text-gray-600 sm:col-span-3">
         Notes internes
-        <textarea rows={2} value={c.notes_internes ?? ''} onChange={(e) => setC({ ...c, notes_internes: e.target.value })} className={champ} />
+        <textarea
+          rows={2}
+          value={c.notes_internes ?? ''}
+          onChange={(e) => setC({ ...c, notes_internes: e.target.value })}
+          className={champ}
+        />
       </label>
       <div className="sm:col-span-3">
-        <button type="submit" disabled={enCours} className="rounded-md bg-[#e97e42] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d56a2e] disabled:opacity-50">
+        <button
+          type="submit"
+          disabled={enCours}
+          className="rounded-md bg-[#e97e42] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d56a2e] disabled:opacity-50"
+        >
           Enregistrer
         </button>
+      </div>
+    </form>
+  )
+}
+
+function ImageEdition({
+  f,
+  enCours,
+  onAttacher,
+  onRetirer,
+}: {
+  f: ConcoursAdmin
+  enCours: boolean
+  onAttacher: (url: string, type: string, page: string) => void
+  onRetirer: () => void
+}) {
+  const [url, setUrl] = useState('')
+  const [type, setType] = useState<'affiche' | 'logo'>(f.image_type ?? 'affiche')
+  const [page, setPage] = useState(f.image_page ?? '')
+  const champ = 'mt-1 w-full rounded-md border px-2 py-1.5 text-sm'
+  return (
+    <form
+      className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-[auto_1fr_auto_1fr_auto] sm:items-end"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (url.trim()) onAttacher(url.trim(), type, page)
+      }}
+    >
+      <VignetteConcours c={f} taille="md" />
+      <label className="text-xs text-gray-600">
+        <span className="inline-flex items-center gap-1">
+          <ImageIcon className="h-3.5 w-3.5" /> URL de l’image (JPEG, PNG ou WebP, 3 Mo max)
+        </span>
+        <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className={champ} />
+      </label>
+      <label className="text-xs text-gray-600">
+        Type
+        <select value={type} onChange={(e) => setType(e.target.value as 'affiche' | 'logo')} className={champ}>
+          <option value="affiche">Affiche du concours</option>
+          <option value="logo">Logo de l’institution</option>
+        </select>
+      </label>
+      <label className="text-xs text-gray-600">
+        Page officielle où elle a été trouvée
+        <input value={page} onChange={(e) => setPage(e.target.value)} placeholder="https://…" className={champ} />
+      </label>
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={enCours || !url.trim()}
+          className="rounded-md border px-3 py-2 text-sm font-semibold hover:bg-gray-50 disabled:opacity-50"
+        >
+          Importer
+        </button>
+        {f.image_url && (
+          <button
+            type="button"
+            disabled={enCours}
+            onClick={onRetirer}
+            className="rounded-md px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
+          >
+            Retirer
+          </button>
+        )}
       </div>
     </form>
   )
@@ -269,7 +376,11 @@ function Demandes({ demandes }: { demandes: InscriptionConcours[] }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3 text-sm">
-        <select value={filtre} onChange={(e) => setFiltre(e.target.value as StatutInscription | '')} className="rounded-md border px-2 py-1.5">
+        <select
+          value={filtre}
+          onChange={(e) => setFiltre(e.target.value as StatutInscription | '')}
+          className="rounded-md border px-2 py-1.5"
+        >
           <option value="">Tous les statuts</option>
           {STATUTS_INSCRIPTION.map((s) => (
             <option key={s} value={s}>
@@ -286,13 +397,23 @@ function Demandes({ demandes }: { demandes: InscriptionConcours[] }) {
             <div>
               <p className="font-semibold text-gray-900">
                 {d.nom}{' '}
-                <a href={`https://wa.me/${d.telephone.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer" className="font-normal text-emerald-700 hover:underline">
+                <a
+                  href={`https://wa.me/${d.telephone.replace(/\D/g, '')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-normal text-emerald-700 hover:underline"
+                >
                   {d.telephone}
                 </a>
                 {d.email && <span className="font-normal text-gray-500"> · {d.email}</span>}
               </p>
               <p className="text-xs text-gray-500">
-                {new Date(d.created_at).toLocaleString('fr-FR', { timeZone: 'Africa/Libreville', dateStyle: 'short', timeStyle: 'short' })} ·{' '}
+                {new Date(d.created_at).toLocaleString('fr-FR', {
+                  timeZone: 'Africa/Libreville',
+                  dateStyle: 'short',
+                  timeStyle: 'short',
+                })}{' '}
+                ·{' '}
                 <Link href={`/concours/${d.concours_slug}`} target="_blank" className="hover:text-[#a84d16]">
                   {d.concours_intitule}
                 </Link>

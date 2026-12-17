@@ -486,6 +486,9 @@ export default async function HomePage() {
       {/* ─── STUDIA LIVE : la pédagogie interactive ────────────────── */}
       <StudiaLiveSection />
 
+      {/* ─── CONCOURS & CERTIFICATIONS LES PLUS PROCHES ─────────────── */}
+      <ConcoursProchesSection />
+
       {/* ─── 1 · FORMATIONS EN LIGNE ───────────────────────────────── */}
       <section id="formations" className="w-full scroll-mt-20 bg-white py-20 md:py-24">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
@@ -617,9 +620,6 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
-
-      {/* ─── CONCOURS & CERTIFICATIONS LES PLUS PROCHES ─────────────── */}
-      <ConcoursProchesSection />
 
       {/* ─── POURQUOI STUDIA ACADEMY (sous les événements) ─────────── */}
       <PourquoiStudiaSection />

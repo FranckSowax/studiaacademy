@@ -46,6 +46,8 @@ const base = (over: Partial<Concours> = {}): Concours => ({
   prepa_prix_fcfa: null,
   priorite: 'P2',
   mis_en_avant: false,
+  image_url: null,
+  image_type: null,
   ...over,
 })
 

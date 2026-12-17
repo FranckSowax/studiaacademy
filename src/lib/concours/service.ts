@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { importerImageConcours, ImageConcoursError } from './images'
 import { type Concours, type FicheAgent, FicheAgentSchema, type StatutInscription } from './regles'
 
 /**
@@ -10,7 +11,7 @@ import { type Concours, type FicheAgent, FicheAgentSchema, type StatutInscriptio
 const COLONNES_PUBLIQUES =
   'id, slug, famille, zone, intitule, organisme, resume, nationalites, conditions, epreuves, inscription_mode, ' +
   'date_ouverture, date_limite, date_epreuve, dates_note, statut, frais, pieces, etapes, pieges, url_officielle, ' +
-  'fiabilite, date_verif, prepa_titre, prepa_description, prepa_prix_fcfa, priorite, mis_en_avant'
+  'fiabilite, date_verif, prepa_titre, prepa_description, prepa_prix_fcfa, priorite, mis_en_avant, image_url, image_type'
 
 export interface ConcoursAdmin extends Concours {
   ref_agent: string | null
@@ -18,6 +19,7 @@ export interface ConcoursAdmin extends Concours {
   source: 'agent' | 'equipe'
   notes_internes: string | null
   source_secondaire: string | null
+  image_page: string | null
   updated_at: string
   inscriptions: number
 }
@@ -59,10 +61,15 @@ export async function lireConcoursPublie(db: SupabaseClient, slug: string): Prom
 export async function lireTousConcours(db: SupabaseClient): Promise<ConcoursAdmin[] | null> {
   const { data, error } = await db
     .from('concours')
-    .select(`${COLONNES_PUBLIQUES}, ref_agent, publie, source, notes_internes, source_secondaire, updated_at, concours_inscriptions(count)`)
+    .select(
+      `${COLONNES_PUBLIQUES}, ref_agent, publie, source, notes_internes, source_secondaire, image_page, updated_at, concours_inscriptions(count)`,
+    )
   if (error) return null
   return ((data ?? []) as unknown as Array<ConcoursAdmin & { concours_inscriptions: Array<{ count: number }> }>).map(
-    ({ concours_inscriptions, ...c }) => ({ ...c, inscriptions: concours_inscriptions?.[0]?.count ?? 0 }),
+    ({ concours_inscriptions, ...c }) => ({
+      ...c,
+      inscriptions: concours_inscriptions?.[0]?.count ?? 0,
+    }),
   )
 }
 
@@ -70,17 +77,33 @@ export async function lireTousConcours(db: SupabaseClient): Promise<ConcoursAdmi
 export async function lireInscriptions(db: SupabaseClient, limite = 300): Promise<InscriptionConcours[] | null> {
   const { data, error } = await db
     .from('concours_inscriptions')
-    .select('id, concours_id, nom, telephone, email, pays, niveau, besoin, parcours, message, statut, notes, created_at, concours(intitule, slug)')
+    .select(
+      'id, concours_id, nom, telephone, email, pays, niveau, besoin, parcours, message, statut, notes, created_at, concours(intitule, slug)',
+    )
     .order('created_at', { ascending: false })
     .limit(limite)
   if (error) return null
-  return ((data ?? []) as unknown as Array<Omit<InscriptionConcours, 'concours_intitule' | 'concours_slug'> & { concours: { intitule: string; slug: string } | null }>).map(
-    ({ concours, ...i }) => ({ ...i, concours_intitule: concours?.intitule ?? '—', concours_slug: concours?.slug ?? '' }),
-  )
+  return (
+    (data ?? []) as unknown as Array<
+      Omit<InscriptionConcours, 'concours_intitule' | 'concours_slug'> & {
+        concours: { intitule: string; slug: string } | null
+      }
+    >
+  ).map(({ concours, ...i }) => ({
+    ...i,
+    concours_intitule: concours?.intitule ?? '—',
+    concours_slug: concours?.slug ?? '',
+  }))
 }
 
 export interface ResultatLot {
-  enregistrees: Array<{ ref_agent: string; id: string; slug: string; nouvelle: boolean }>
+  enregistrees: Array<{
+    ref_agent: string
+    id: string
+    slug: string
+    nouvelle: boolean
+    image?: 'importee' | 'inchangee' | string
+  }>
   refusees: Array<{ index: number; ref_agent?: string; erreur: string }>
 }
 
@@ -107,13 +130,16 @@ export async function enregistrerFichesAgent(db: SupabaseClient, fiches: unknown
   if (!valides.length) return res
 
   const refs = valides.map((v) => v.fiche.ref_agent)
-  const { data: existantes } = await db.from('concours').select('id, ref_agent, slug').in('ref_agent', refs)
-  const parRef = new Map((existantes ?? []).map((e: { id: string; ref_agent: string; slug: string }) => [e.ref_agent, e]))
+  const { data: existantes } = await db.from('concours').select('id, ref_agent, slug, image_origine').in('ref_agent', refs)
+  const parRef = new Map(
+    (existantes ?? []).map((e: { id: string; ref_agent: string; slug: string; image_origine: string | null }) => [e.ref_agent, e]),
+  )
 
   for (const { index, fiche } of valides) {
     const existante = parRef.get(fiche.ref_agent)
+    const { image, ...champs } = fiche
     const ligne = {
-      ...fiche,
+      ...champs,
       // WHY: le slug d'une fiche déjà publiée ne change pas, sinon les liens partagés cassent.
       slug: existante?.slug ?? fiche.slug,
       date_ouverture: fiche.date_ouverture ?? null,
@@ -125,7 +151,11 @@ export async function enregistrerFichesAgent(db: SupabaseClient, fiches: unknown
     }
     const requete = existante
       ? db.from('concours').update(ligne).eq('id', existante.id).select('id, slug').single()
-      : db.from('concours').insert({ ...ligne, publie: false }).select('id, slug').single()
+      : db
+          .from('concours')
+          .insert({ ...ligne, publie: false })
+          .select('id, slug')
+          .single()
     const { data, error } = await requete
     if (error || !data) {
       const doublon = error?.code === '23505'
@@ -137,7 +167,23 @@ export async function enregistrerFichesAgent(db: SupabaseClient, fiches: unknown
       continue
     }
     const d = data as { id: string; slug: string }
-    res.enregistrees.push({ ref_agent: fiche.ref_agent, id: d.id, slug: d.slug, nouvelle: !existante })
+    let etatImage: 'importee' | 'inchangee' | string | undefined
+    if (image) {
+      try {
+        const r = await importerImageConcours(db, { id: d.id, slug: d.slug, image_origine: existante?.image_origine }, image)
+        etatImage = r.deja ? 'inchangee' : 'importee'
+      } catch (e) {
+        // WHY: une image refusée ne doit pas faire perdre la fiche ; l'agent lit l'erreur et réessaie.
+        etatImage = `refusée : ${e instanceof ImageConcoursError ? e.message : 'erreur inconnue'}`
+      }
+    }
+    res.enregistrees.push({
+      ref_agent: fiche.ref_agent,
+      id: d.id,
+      slug: d.slug,
+      nouvelle: !existante,
+      ...(etatImage ? { image: etatImage } : {}),
+    })
   }
   return res
 }
