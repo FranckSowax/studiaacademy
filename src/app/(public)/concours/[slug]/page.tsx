@@ -24,7 +24,7 @@ import {
   statutAffiche,
 } from '@/lib/concours/regles'
 import { lireConcoursPublie } from '@/lib/concours/service'
-import { fusionnerPrepa, LIBELLES_FORMULES, lirePrepasConcours, lireProgrammePrepa } from '@/lib/concours/preparation'
+import { dureeFormule, FORMULES, fusionnerPrepa, LIBELLES_FORMULES, lirePrepasConcours, lireProgrammePrepa } from '@/lib/concours/preparation'
 import { codeLiveActif } from '@/lib/studia-live/lancement'
 import { reclamerPrepasPayees } from '@/lib/concours/acces-prepa'
 import { createClient } from '@/lib/supabase/server'
@@ -210,20 +210,17 @@ export default async function ConcoursFichePage({ params }: Params) {
                   </ul>
                 </>
               )}
-              {prepa.formules.length > 0 && (
-                <>
-                  <h3 className="mt-5 font-semibold text-gray-900">Les formules</h3>
-                  <ul className="mt-2 grid gap-2 sm:grid-cols-3">
-                    {prepa.formules.map(({ formule, prepa: f }) => (
-                      <li key={formule} className="rounded-xl bg-[#faf7f2] p-3">
-                        <p className="font-semibold text-gray-900">{LIBELLES_FORMULES[formule]}</p>
-                        {f.duree_estimee && <p className="mt-0.5 text-xs text-gray-600">{f.duree_estimee}</p>}
-                        {f.sous_titre && <p className="mt-1 text-xs text-gray-600">{f.sous_titre}</p>}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              )}
+              <h3 className="mt-5 font-semibold text-gray-900">Les formules</h3>
+              <ul className="mt-2 grid gap-2 sm:grid-cols-3">
+                {FORMULES.map((formule) => (
+                  <li key={formule} className="rounded-xl bg-[#faf7f2] p-3">
+                    <p className="font-semibold text-gray-900">{LIBELLES_FORMULES[formule]}</p>
+                    <p className="mt-0.5 text-sm text-gray-600">
+                      {dureeFormule(formule, prepa.formules.find((x) => x.formule === formule)?.prepa)}
+                    </p>
+                  </li>
+                ))}
+              </ul>
               {prepa.prerequis.length > 0 && (
                 <>
                   <h3 className="mt-5 font-semibold text-gray-900">Prérequis</h3>
