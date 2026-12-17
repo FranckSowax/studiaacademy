@@ -19,7 +19,7 @@
   - en cours depuis moins de 2 min → refus 409 « Envoi déjà en cours » ;
   - échouée, ou interrompue depuis plus de 2 min → un nouvel essai part.
 - Aucun texte de message n'est stocké : seulement un nombre de messages envoyés ou l'identifiant du panier.
-- Sans identifiant (ancien écran resté ouvert), l'envoi part comme avant.
+- Sans identifiant (ancien écran resté ouvert), ou si la table `wa_send_requests` n’existe pas encore (application déployée avant la migration), l’envoi part comme avant, sans protection ; le serveur le signale en log.
 
 Migration : `supabase/migrations/20261230120000_inbox_send_requests.sql`.
 
@@ -31,7 +31,7 @@ Migration : `supabase/migrations/20261230120000_inbox_send_requests.sql`.
 
 ## Vérifications
 
-- `npx vitest run` : 1835 verts, dont 14 nouveaux (classement, filtres, écarts, hors sujet ; recommandations depuis le panneau avec correction ; `runOnce` : rejeu, en cours, interrompu, échec puis reprise, identifiant invalide ou réutilisé ; route d'envoi : double envoi → un seul appel).
+- `npx vitest run` : 1836 verts, dont 15 nouveaux (classement, filtres, écarts, hors sujet ; recommandations depuis le panneau avec correction ; `runOnce` : rejeu, en cours, interrompu, échec puis reprise, identifiant invalide ou réutilisé ; route d'envoi : double envoi → un seul appel).
 - Contre la base locale réelle : migration appliquée deux fois ; deux demandes simultanées → une seule exécution, l'autre refusée « en cours » ; rejeu → résultat gardé ; aucun droit pour `anon`.
 - Navigateur : le composeur envoie l'identifiant et le **réutilise** au nouvel essai (requête interceptée, aucun message envoyé).
 - **Non vérifié en local** : les recommandations sur le vrai catalogue — la base locale n'a pas les tables `formations` (migrations de catalogue absentes) ; le panneau affiche alors « Recommandations indisponibles » sans gêner le reste. Couvert par les tests avec un catalogue de test.

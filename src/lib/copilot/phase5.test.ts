@@ -152,6 +152,14 @@ describe('envoi idempotent', () => {
     expect(tables.wa_send_requests[0].status).toBe('sent')
   })
 
+  it('table absente (migration pas encore appliquée) : l’envoi part quand même', async () => {
+    const missing = { from: () => ({ insert: async () => ({ error: { code: 'PGRST205' } }) }) } as never
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(await runOnce(input, async () => 'parti', { db: missing })).toEqual({ replayed: false, value: 'parti' })
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
   it('identifiant mal formé ou réutilisé ailleurs : refus ; sans identifiant : envoi direct', async () => {
     const { db: d } = db()
     await expect(runOnce({ ...input, requestId: 'x' }, async () => 1, { db: d })).rejects.toBeInstanceOf(SendRequestMismatchError)

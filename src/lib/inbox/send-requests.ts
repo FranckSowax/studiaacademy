@@ -21,6 +21,9 @@ export const PENDING_STALE_MS = 120_000
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+/** Table absente : Postgres (42P01) ou cache de schéma PostgREST (PGRST205). */
+const TABLE_MISSING = new Set(['42P01', 'PGRST205'])
+
 /** La même demande est encore en cours : ne rien renvoyer. */
 export class SendInProgressError extends Error {
   constructor() {
@@ -89,6 +92,12 @@ export async function runOnce<T>(
   })
 
   if (insertError) {
+    // WHY: déployée avant sa migration, la protection ne doit pas casser la
+    // messagerie : sans table, l'envoi part comme avant (signalé en log).
+    if (TABLE_MISSING.has(String(insertError.code))) {
+      console.warn('[inbox-send] wa_send_requests absente : envoi sans protection contre les doublons (migration à appliquer)')
+      return { replayed: false, value: await send() }
+    }
     if (insertError.code !== '23505') throw new Error(`demande d'envoi: ${insertError.code ?? ''}`)
     const { data: existing } = await db.from('wa_send_requests').select('*').eq('request_id', requestId).maybeSingle()
     const row = existing as Record<string, unknown> | null
