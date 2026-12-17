@@ -47,9 +47,12 @@ export async function ConcoursProchesSection() {
           </Link>
         </div>
 
-        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        {/* Smartphone : galerie horizontale à faire défiler ; dès sm : grille. */}
+        <div className="scrollbar-hide -mx-4 mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
           {proches.map((c) => (
-            <ConcoursCard key={c.id} c={c} aujourdHui={aujourdHui} />
+            <div key={c.id} className="w-[82%] shrink-0 snap-start sm:w-auto">
+              <ConcoursCard c={c} aujourdHui={aujourdHui} />
+            </div>
           ))}
         </div>
       </div>
