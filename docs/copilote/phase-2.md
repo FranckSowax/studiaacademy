@@ -36,7 +36,7 @@ Variables facultatives : `INBOX_COPILOT_MODEL` (sinon `INBOX_ANALYSIS_MODEL`), `
 
 ## Mise en production (accord requis)
 
-1. Migrations de la phase 1 puis `20261226120000_copilot_analysis_cost.sql`, comme les migrations `wa_*`.
+1. Migrations de la phase 1 puis `20261229120000_copilot_analysis_cost.sql`, comme les migrations `wa_*`.
 2. Déploiement. Pour tout couper sans redéployer : `INBOX_COPILOT_DISABLED=true`, ou réglage `enabled: false` (`PUT /api/inbox/copilot/settings`).
 
 ## Retour arrière
