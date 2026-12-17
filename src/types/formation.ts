@@ -38,6 +38,10 @@ export interface Formation {
   secteur_slug?: string | null
   /** Nombre maximal d'inscriptions ; null ou absent = illimité (migration formations_places_limitees). */
   places_max?: number | null
+  /** Fiche concours dont c'est la préparation : sa seule page publique est alors /concours/<slug> (migration formations_concours). */
+  concours_id?: string | null
+  /** Formule de la préparation sur la fiche concours : standard, intensif ou commando. */
+  formule_concours?: 'standard' | 'intensif' | 'commando' | null
   created_at: string
   updated_at: string
 }

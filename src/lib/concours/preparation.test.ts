@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { estFormule, fusionnerPrepa, type PrepaLiee } from './preparation'
+
+const prepa = (p: Partial<PrepaLiee>): PrepaLiee => ({
+  id: 'id',
+  slug: 'prepa',
+  titre: 'Prépa',
+  sous_titre: null,
+  description: null,
+  objectifs: [],
+  prerequis: [],
+  intro_video_url: null,
+  prix_fcfa: 50_000,
+  duree_estimee: null,
+  niveau: null,
+  live_code: null,
+  formule_concours: 'standard',
+  ...p,
+})
+
+const fiche = { intitule: 'TCF', prepa_titre: null, prepa_description: null, prepa_video_url: null }
+
+describe('fusionnerPrepa', () => {
+  it('renvoie null sans formation rattachée', () => {
+    expect(fusionnerPrepa(fiche, [])).toBeNull()
+  })
+
+  it('reprend le contenu de la formation Standard quand la fiche est vide', () => {
+    const f = fusionnerPrepa(fiche, [
+      prepa({ id: 'c', formule_concours: 'commando', titre: 'Commando' }),
+      prepa({ id: 's', titre: 'Prépa TCF', description: 'Tout le programme', intro_video_url: 'https://youtu.be/x', objectifs: ['Oral'] }),
+    ])
+    expect(f?.principale.id).toBe('s')
+    expect(f?.titre).toBe('Prépa TCF')
+    expect(f?.description).toBe('Tout le programme')
+    expect(f?.videoUrl).toBe('https://youtu.be/x')
+    expect(f?.objectifs).toEqual(['Oral'])
+    expect(f?.formules.map((x) => x.formule)).toEqual(['standard', 'commando'])
+  })
+
+  it('garde les champs remplis sur la fiche concours', () => {
+    const f = fusionnerPrepa(
+      { ...fiche, prepa_titre: 'Titre fiche', prepa_description: 'Texte fiche', prepa_video_url: 'https://vimeo.com/1' },
+      [prepa({ titre: 'Titre formation', description: 'Texte formation', intro_video_url: 'https://youtu.be/x' })],
+    )
+    expect(f?.titre).toBe('Titre fiche')
+    expect(f?.description).toBe('Texte fiche')
+    expect(f?.videoUrl).toBe('https://vimeo.com/1')
+  })
+
+  it('prend la première formule publiée faute de Standard', () => {
+    const f = fusionnerPrepa(fiche, [prepa({ id: 'i', formule_concours: 'intensif' })])
+    expect(f?.principale.id).toBe('i')
+  })
+})
+
+describe('estFormule', () => {
+  it('accepte les trois formules seulement', () => {
+    expect(estFormule('commando')).toBe(true)
+    expect(estFormule('derniere_ligne_droite')).toBe(false)
+  })
+})

@@ -1,0 +1,123 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Formule } from './regles'
+
+/**
+ * Préparation en ligne rattachée à une fiche concours.
+ *
+ * Une préparation n'a qu'une page publique : la fiche /concours/<slug>. La formation
+ * (catégorie « Préparations concours & recrutements ») porte `concours_id` et
+ * `formule_concours` (migration 20261231150000_formations_concours.sql) ; la fiche
+ * concours reprend son contenu et /formations/en-ligne/<slug> y renvoie.
+ */
+
+export const FORMULES: readonly Formule[] = ['standard', 'intensif', 'commando']
+
+export const LIBELLES_FORMULES: Record<Formule, string> = {
+  standard: 'Standard',
+  intensif: 'Intensif',
+  commando: 'Commando',
+}
+
+export function estFormule(valeur: unknown): valeur is Formule {
+  return typeof valeur === 'string' && (FORMULES as readonly string[]).includes(valeur)
+}
+
+/** Colonnes d'une formation utiles à la fiche concours. */
+export interface PrepaLiee {
+  id: string
+  slug: string
+  titre: string
+  sous_titre: string | null
+  description: string | null
+  objectifs: string[] | null
+  prerequis: string[] | null
+  intro_video_url: string | null
+  prix_fcfa: number | null
+  duree_estimee: string | null
+  niveau: string | null
+  live_code: string | null
+  formule_concours: string | null
+}
+
+const COLONNES_PREPA =
+  'id, slug, titre, sous_titre, description, objectifs, prerequis, intro_video_url, prix_fcfa, duree_estimee, niveau, live_code, formule_concours'
+
+/** Ce que la fiche concours affiche de la préparation : ses propres champs d'abord, la formation ensuite. */
+export interface PrepaFusionnee {
+  /** Formation de référence : la Standard, sinon la première formule publiée. */
+  principale: PrepaLiee
+  titre: string
+  description: string | null
+  videoUrl: string | null
+  objectifs: string[]
+  prerequis: string[]
+  /** Formules publiées, dans l'ordre Standard, Intensif, Commando. */
+  formules: Array<{ formule: Formule; prepa: PrepaLiee }>
+}
+
+/**
+ * Fusionne la fiche concours et les formations qui lui sont rattachées.
+ * Un champ rempli sur la fiche concours (titre, description, vidéo) l'emporte ;
+ * sinon on reprend celui de la formation Standard. null s'il n'y a aucune formation.
+ *
+ * @example
+ * fusionnerPrepa({ prepa_titre: null, ... }, [standard, commando]).titre // titre de la Standard
+ */
+export function fusionnerPrepa(
+  c: { intitule: string; prepa_titre: string | null; prepa_description: string | null; prepa_video_url?: string | null },
+  prepas: readonly PrepaLiee[],
+): PrepaFusionnee | null {
+  const formules = FORMULES.flatMap((formule) => {
+    const prepa = prepas.find((p) => (p.formule_concours ?? 'standard') === formule)
+    return prepa ? [{ formule, prepa }] : []
+  })
+  const principale = formules[0]?.prepa ?? prepas[0]
+  if (!principale) return null
+  const texte = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null)
+  return {
+    principale,
+    titre: texte(c.prepa_titre) ?? texte(principale.titre) ?? `Préparer : ${c.intitule}`,
+    description: texte(c.prepa_description) ?? texte(principale.description) ?? texte(principale.sous_titre),
+    videoUrl: texte(c.prepa_video_url) ?? texte(principale.intro_video_url),
+    objectifs: (principale.objectifs ?? []).filter(Boolean),
+    prerequis: (principale.prerequis ?? []).filter(Boolean),
+    formules,
+  }
+}
+
+/**
+ * Formations publiées rattachées à une fiche concours. Liste vide en cas d'erreur
+ * (migration pas encore appliquée) : la fiche s'affiche alors comme avant.
+ */
+export async function lirePrepasConcours(db: SupabaseClient, concoursId: string): Promise<PrepaLiee[]> {
+  const { data, error } = await db
+    .from('formations')
+    .select(COLONNES_PREPA)
+    .eq('concours_id', concoursId)
+    .eq('is_published', true)
+    .order('ordre', { ascending: true })
+  if (error) return []
+  return (data ?? []) as unknown as PrepaLiee[]
+}
+
+/** Leçons de la formation (programme affiché sur la fiche) ; vide en cas d'erreur. */
+export async function lireProgrammePrepa(
+  db: SupabaseClient,
+  formationId: string,
+): Promise<Array<{ id: string; titre: string; duree_minutes: number | null }>> {
+  const { data, error } = await db
+    .from('formation_lessons')
+    .select('id, titre, duree_minutes')
+    .eq('formation_id', formationId)
+    .order('ordre', { ascending: true })
+  if (error) return []
+  return (data ?? []) as Array<{ id: string; titre: string; duree_minutes: number | null }>
+}
+
+/** Slug de la fiche concours publiée à laquelle renvoie une formation ; null sinon. */
+export async function ficheConcoursDeFormation(db: SupabaseClient, concoursId: string | null | undefined): Promise<string | null> {
+  if (!concoursId) return null
+  const { data, error } = await db.from('concours').select('slug').eq('id', concoursId).eq('publie', true).maybeSingle()
+  if (error || !data) return null
+  return (data as { slug: string }).slug
+}

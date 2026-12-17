@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { AlertTriangle, ArrowLeft, CheckSquare, ListOrdered, ShieldAlert, Timer, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, CheckCircle, CheckSquare, ListOrdered, ShieldAlert, Timer, Users } from 'lucide-react'
 import { BadgeCategorie, BadgeStatut, BadgeZone, Rebours } from '@/components/concours/ConcoursCard'
 import { DemandeForm } from '@/components/concours/DemandeForm'
 import {
@@ -24,6 +24,9 @@ import {
   statutAffiche,
 } from '@/lib/concours/regles'
 import { lireConcoursPublie } from '@/lib/concours/service'
+import { fusionnerPrepa, LIBELLES_FORMULES, lirePrepasConcours, lireProgrammePrepa } from '@/lib/concours/preparation'
+import { codeLiveActif } from '@/lib/studia-live/lancement'
+import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formatNumber } from '@/lib/utils'
 
@@ -61,7 +64,36 @@ export default async function ConcoursFichePage({ params }: Params) {
   const statut = statutAffiche(c, aujourdHui)
   const cleParcours = parcoursConseille(c, aujourdHui)
   const parcours = PARCOURS[cleParcours]
-  const video = lecteurVideo(c.prepa_video_url)
+
+  // Préparation en ligne rattachée à la fiche (formations Standard, Intensif, Commando) :
+  // cette fiche est sa seule page publique, elle en reprend donc le contenu.
+  const admin = createAdminClient()
+  const prepas = await lirePrepasConcours(admin, c.id)
+  const prepa = fusionnerPrepa(c, prepas)
+  const surLive = prepa ? codeLiveActif(prepa.principale) !== null : false
+  const programme = prepa && !surLive ? await lireProgrammePrepa(admin, prepa.principale.id) : []
+  // Élève déjà inscrit à l'une des formules : accès direct à sa préparation.
+  let prepaSuivie: string | null = null
+  if (prepas.length > 0) {
+    const supabase = await createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+    if (user) {
+      const { data } = await supabase
+        .from('formation_enrollments')
+        .select('formation_id')
+        .eq('user_id', user.id)
+        .in('formation_id', prepas.map((p) => p.id))
+        .in('status', ['active', 'completed'])
+        .limit(1)
+        .maybeSingle()
+      const suivie = data ? prepas.find((p) => p.id === (data as { formation_id: string }).formation_id) : undefined
+      prepaSuivie = suivie?.slug ?? null
+    }
+  }
+
+  const video = lecteurVideo(prepa?.videoUrl ?? c.prepa_video_url)
   const categorie = categorieDe(c.famille)
   const info = INFOS_CATEGORIES[categorie]
   const dates: Array<[string, string | null]> = [
@@ -120,7 +152,7 @@ export default async function ConcoursFichePage({ params }: Params) {
                 ) : (
                   <iframe
                     src={video.src}
-                    title={`Présentation : ${c.prepa_titre ?? c.intitule}`}
+                    title={`Présentation : ${prepa?.titre ?? c.prepa_titre ?? c.intitule}`}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                     allowFullScreen
                     loading="lazy"
@@ -155,6 +187,69 @@ export default async function ConcoursFichePage({ params }: Params) {
             </ul>
             {c.dates_note && <p className="mt-3">{c.dates_note}</p>}
           </Bloc>
+
+          {prepa && (
+            <Bloc icon={BookOpen} titre={`La préparation en ligne : ${prepa.titre}`}>
+              {prepa.description && <p className="whitespace-pre-line">{prepa.description}</p>}
+              {prepa.objectifs.length > 0 && (
+                <>
+                  <h3 className="mt-5 font-semibold text-gray-900">Ce que vous allez travailler</h3>
+                  <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {prepa.objectifs.map((o) => (
+                      <li key={o} className="flex gap-2">
+                        <CheckCircle className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#e97e42]" aria-hidden />
+                        {o}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {prepa.formules.length > 0 && (
+                <>
+                  <h3 className="mt-5 font-semibold text-gray-900">Les formules</h3>
+                  <ul className="mt-2 grid gap-2 sm:grid-cols-3">
+                    {prepa.formules.map(({ formule, prepa: f }) => (
+                      <li key={formule} className="rounded-xl bg-[#faf7f2] p-3">
+                        <p className="font-semibold text-gray-900">{LIBELLES_FORMULES[formule]}</p>
+                        {f.duree_estimee && <p className="mt-0.5 text-xs text-gray-600">{f.duree_estimee}</p>}
+                        {f.sous_titre && <p className="mt-1 text-xs text-gray-600">{f.sous_titre}</p>}
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {prepa.prerequis.length > 0 && (
+                <>
+                  <h3 className="mt-5 font-semibold text-gray-900">Prérequis</h3>
+                  <ul className="mt-2 list-disc space-y-1 pl-5">
+                    {prepa.prerequis.map((p) => (
+                      <li key={p}>{p}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              {programme.length > 0 && (
+                <>
+                  <h3 className="mt-5 font-semibold text-gray-900">Programme · {programme.length} leçons</h3>
+                  <ol className="mt-2 divide-y divide-[#f1ebe2] rounded-xl border border-[#ece4d8]">
+                    {programme.map((l, i) => (
+                      <li key={l.id} className="flex items-center gap-3 px-3 py-2">
+                        <span className="w-5 text-xs text-gray-400">{i + 1}</span>
+                        <span className="flex-1">{l.titre}</span>
+                        {(l.duree_minutes ?? 0) > 0 && <span className="text-xs text-gray-400">{l.duree_minutes} min</span>}
+                      </li>
+                    ))}
+                  </ol>
+                </>
+              )}
+              {surLive && (
+                <p className="mt-5 rounded-xl bg-[#faf7f2] p-3">
+                  Séances en ligne avec exercices interactifs, examens blancs chronométrés et corrigés, avancement suivi dans
+                  votre tableau de bord.
+                </p>
+              )}
+            </Bloc>
+          )}
 
           {(c.nationalites || c.conditions) && (
             <Bloc icon={Users} titre="Qui peut candidater ?">
@@ -239,6 +334,15 @@ export default async function ConcoursFichePage({ params }: Params) {
 
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-3xl border border-[#ece4d8] bg-white p-6 shadow-sm">
+            {prepaSuivie && (
+              <a
+                href={`/formations/${prepaSuivie}/suivre`}
+                className="mb-5 flex items-center justify-between gap-3 rounded-2xl bg-[#0f0d0b] px-4 py-3 text-sm font-semibold text-white hover:bg-[#2a2420]"
+              >
+                Accéder à ma préparation
+                <ArrowRight className="h-4 w-4" aria-hidden />
+              </a>
+            )}
             <p className="text-xs font-semibold uppercase tracking-wider text-[#e97e42]">
               {categorie === 'recrutement'
                 ? 'Préparation à l’entretien'
@@ -278,8 +382,12 @@ export default async function ConcoursFichePage({ params }: Params) {
               </>
             ) : (
               <>
-                <h2 className="mt-4 font-heading text-xl font-extrabold text-gray-900">{c.prepa_titre ?? `Préparer : ${c.intitule}`}</h2>
-                {c.prepa_description && <p className="mt-2 text-sm text-gray-600">{c.prepa_description}</p>}
+                <h2 className="mt-4 font-heading text-xl font-extrabold text-gray-900">
+                  {prepa?.titre ?? c.prepa_titre ?? `Préparer : ${c.intitule}`}
+                </h2>
+                {(c.prepa_description ?? prepa?.principale.sous_titre) && (
+                  <p className="mt-2 text-sm text-gray-600">{c.prepa_description ?? prepa?.principale.sous_titre}</p>
+                )}
                 <div className="mt-4 rounded-2xl bg-[#faf7f2] p-4">
                   <p className="text-sm font-semibold text-gray-900">{parcours.titre} conseillé aujourd’hui</p>
                   <p className="mt-1 text-sm text-gray-600">{parcours.description}</p>
