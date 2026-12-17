@@ -121,3 +121,15 @@ export async function ficheConcoursDeFormation(db: SupabaseClient, concoursId: s
   if (error || !data) return null
   return (data as { slug: string }).slug
 }
+
+/**
+ * Formation à ouvrir pour une formule payée : celle de la formule, sinon la
+ * Standard (mêmes séances, autre rythme), sinon la première publiée ; null sans formation.
+ *
+ * @example
+ * choisirFormationPrepa([standard], 'commando') // standard
+ */
+export function choisirFormationPrepa(prepas: readonly PrepaLiee[], formule: Formule): PrepaLiee | null {
+  const de = (f: Formule) => prepas.find((p) => (p.formule_concours ?? 'standard') === f)
+  return de(formule) ?? de('standard') ?? prepas[0] ?? null
+}

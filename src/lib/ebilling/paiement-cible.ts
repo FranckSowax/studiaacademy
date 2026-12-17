@@ -10,6 +10,7 @@
 import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
+import { ouvrirAccesApresPaiement } from '@/lib/concours/acces-prepa'
 import { dateEvenement } from '@/lib/events/rules'
 // WHY: envoi.ts n'importe jamais ce fichier — pas de cycle.
 import { envoyerCadeau, lireCible } from '@/lib/cadeaux/envoi'
@@ -49,7 +50,7 @@ async function formationDe(admin: Admin, ligne: CibleLigne) {
 async function concoursDe(admin: Admin, ligne: CibleLigne) {
   const { data } = await admin
     .from('concours_inscriptions')
-    .select('nom, telephone, concours(intitule, slug)')
+    .select('nom, telephone, email, concours(intitule, slug)')
     .eq('id', ligne.cible_id)
     .maybeSingle()
   if (!data) return null
@@ -57,6 +58,7 @@ async function concoursDe(admin: Admin, ligne: CibleLigne) {
   return {
     nom: data.nom as string,
     telephone: (data.telephone as string | null) ?? null,
+    email: (data.email as string | null) ?? null,
     intitule: concours?.intitule ?? 'votre concours',
     slug: concours?.slug ?? null,
   }
@@ -69,10 +71,21 @@ async function notifier(admin: Admin, ligne: CibleLigne): Promise<void> {
   try {
     if (ligne.cible_type === 'concours_inscription') {
       const c = await concoursDe(admin, ligne)
+      // Accès à la formation de la formule payée, quand la fiche en a une.
+      const acces = await ouvrirAccesApresPaiement(admin, ligne.cible_id)
       if (c?.telephone) {
+        const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.studia.academy').replace(/\/+$/, '')
+        const suite =
+          acces.etat === 'ouvert' || acces.etat === 'deja'
+            ? `Votre accès est ouvert.\n▶️ Commencez ici : ${baseUrl}/formations/${acces.formationSlug}/suivre`
+            : acces.etat === 'sans_compte' && c.slug && c.email
+              ? `Pour ouvrir votre accès, connectez-vous (ou créez votre compte) avec l'adresse ${c.email}, puis ouvrez ${baseUrl}/concours/${c.slug} : votre préparation s'y débloque.`
+              : acces.etat === 'sans_compte'
+                ? 'Répondez-nous ici avec l’adresse e-mail de votre compte Studia Academy : nous ouvrons votre accès.'
+                : 'Nous vous écrivons ici pour la démarrer.'
         await sendWhatsApp(
           c.telephone,
-          `✅ Paiement reçu, merci ${c.nom} !\nVotre préparation *${c.intitule}* est confirmée. Nous vous écrivons ici pour la démarrer et vous envoyer la liste des pièces à réunir.\n— Studia Academy`,
+          `✅ Paiement reçu, merci ${c.nom} !\nVotre préparation *${c.intitule}* est confirmée. ${suite}\nNous vous enverrons aussi la liste des pièces à réunir.\n— Studia Academy`,
         )
       }
       revalidatePath('/admin/concours')
