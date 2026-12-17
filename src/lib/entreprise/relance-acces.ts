@@ -209,6 +209,8 @@ export interface DestinataireParticipant {
   temps_avant_min: number | null
   temps_apres_min: number | null
   question_clinique: string | null
+  /** Date de l'alerte « aide » déjà envoyée au responsable, sinon null. */
+  aide_signalee_le: string | null
   desinscrit: boolean
 }
 
@@ -223,7 +225,11 @@ export async function lireDestinataireParJeton(
 ): Promise<{ destinataire: DestinataireParticipant; espace: EspacePublic } | null> {
   const empreinte = empreinteJeton(jeton)
   if (!empreinte) return null
-  const ligne = await admin.from('formation_relance_destinataires').select(COLONNES_DESTINATAIRE).eq('jeton_empreinte', empreinte).maybeSingle()
+  const ligne = await admin
+    .from('formation_relance_destinataires')
+    .select(`${COLONNES_DESTINATAIRE}, aide_signalee_le`)
+    .eq('jeton_empreinte', empreinte)
+    .maybeSingle()
   if (!ligne.data) return null
   const d = versDestinataire(ligne.data as Ligne)
   const relance = await admin.from('formation_relances').select('espace_id, created_at').eq('id', d.relance_id).maybeSingle()
@@ -236,9 +242,29 @@ export async function lireDestinataireParJeton(
     espace,
     destinataire: {
       id: d.id, email: d.email, prenom: d.prenom, reponse: d.reponse, tache: d.tache, temps_avant_min: d.temps_avant_min,
-      temps_apres_min: d.temps_apres_min, question_clinique: d.question_clinique, desinscrit: !!desinscription.data,
+      temps_apres_min: d.temps_apres_min, question_clinique: d.question_clinique,
+      aide_signalee_le: chaine((ligne.data as Ligne).aide_signalee_le), desinscrit: !!desinscription.data,
     },
   }
+}
+
+/**
+ * Le destinataire d'un jeton, pour la seule désinscription. WHY: se désinscrire
+ * doit rester possible même après 60 jours ou si l'espace a été dépublié ;
+ * cette lecture ne vérifie donc que l'existence de la ligne du jeton.
+ */
+export async function lireDestinatairePourDesinscription(
+  admin: Admin,
+  jeton: unknown,
+): Promise<{ id: string; email: string; desinscrit: boolean } | null> {
+  const empreinte = empreinteJeton(jeton)
+  if (!empreinte) return null
+  const ligne = await admin.from('formation_relance_destinataires').select('id, email').eq('jeton_empreinte', empreinte).maybeSingle()
+  const l = ligne.data as { id: string; email: string | null } | null
+  if (!l?.email) return null
+  const email = l.email.toLowerCase()
+  const desinscription = await admin.from('formation_desinscriptions').select('email').eq('email', email).maybeSingle()
+  return { id: String(l.id), email, desinscrit: !!desinscription.data }
 }
 
 /** Efface les lignes de destinataires de plus de 12 mois ; renvoie leur nombre. */

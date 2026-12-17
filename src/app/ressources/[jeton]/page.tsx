@@ -52,11 +52,21 @@ export default async function RessourcesPage({
   if (!espace) {
     return <Indisponible titre="Ce lien n’est plus valable" detail="Demandez le lien à jour à la personne qui vous l’a transmis." />
   }
+  // Seuls les champs de la réponse vont au navigateur : ni adresse ni identifiant.
+  const initiale = personnel
+    ? {
+        reponse: personnel.destinataire.reponse,
+        tache: personnel.destinataire.tache,
+        temps_avant_min: personnel.destinataire.temps_avant_min,
+        temps_apres_min: personnel.destinataire.temps_apres_min,
+        question_clinique: personnel.destinataire.question_clinique,
+      }
+    : null
   return (
     <RessourcesView
       espace={espace}
       baseFichier={`/ressources/${jeton}/fichier`}
-      entete={personnel ? <ReponseRelance jeton={jeton} initiale={personnel.destinataire} preselection={estReponse(r) ? r : null} /> : undefined}
+      entete={initiale ? <ReponseRelance jeton={jeton} initiale={initiale} preselection={estReponse(r) ? r : null} /> : undefined}
     />
   )
 }

@@ -91,6 +91,18 @@ describe('lireDestinataireParJeton', () => {
   })
 })
 
+describe('lireDestinatairePourDesinscription', () => {
+  it('reste possible avec un lien de plus de 60 jours ou un espace dépublié', async () => {
+    base.tables.formation_espaces[0].publie = false
+    base.tables.formation_relances[0].created_at = new Date(T0 - 200 * JOUR).toISOString()
+    expect(await acces.lireDestinatairePourDesinscription(admin(), JETON)).toEqual({ id: 'd1', email: 'awa@x.ga', desinscrit: false })
+  })
+  it('refuse un jeton inconnu', async () => {
+    expect(await acces.lireDestinatairePourDesinscription(admin(), genererJeton())).toBeNull()
+    expect(await acces.lireDestinatairePourDesinscription(admin(), 'n’importe quoi')).toBeNull()
+  })
+})
+
 describe('purgerReponsesAnciennes', () => {
   it('efface les lignes de plus de 12 mois', async () => {
     base.tables.formation_relance_destinataires.push({ id: 'vieux', relance_id: RELANCE, email: 'z@x.ga', created_at: new Date(T0 - 400 * JOUR).toISOString() })

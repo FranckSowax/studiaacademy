@@ -44,6 +44,8 @@ create table if not exists public.formation_relance_destinataires (
   temps_avant_min   integer,
   temps_apres_min   integer,
   question_clinique text,
+  -- Date de l'alerte « aide » envoyée au responsable : une seule par personne.
+  aide_signalee_le  timestamptz,
   created_at        timestamptz not null default now()
 );
 

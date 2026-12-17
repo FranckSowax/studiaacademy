@@ -60,6 +60,21 @@ describe('repondreRelance', () => {
     expect(envois[0].to).toBe('responsable@studia.ga')
     expect(envois[0].text).toContain('Awa')
   })
+  it('ne prévient qu’une fois, même après un changement d’avis (aide, pas encore, aide)', async () => {
+    await repondreRelance(JETON, { reponse: 'aide', tache: 'Bloqué' })
+    await repondreRelance(JETON, { reponse: 'pas_encore' })
+    await repondreRelance(JETON, { reponse: 'aide', tache: 'Encore bloqué' })
+    expect(envois).toHaveLength(1)
+    expect(base.tables.formation_relance_destinataires[0].aide_signalee_le).toBeTruthy()
+  })
+  it('journalise, sans donnée personnelle, une demande d’aide sans responsable de dossier', async () => {
+    const journal = vi.spyOn(console, 'error').mockImplementation(() => {})
+    base.tables.company_profiles[0].responsable_id = null
+    expect(await repondreRelance(JETON, { reponse: 'aide', tache: 'Bloqué' })).toEqual({ ok: true })
+    expect(envois).toEqual([])
+    expect(journal).toHaveBeenCalledWith('[relances] demande d’aide sans responsable de dossier')
+    journal.mockRestore()
+  })
   it('refuse un jeton inconnu, une réponse inconnue, ou un quota dépassé', async () => {
     expect((await repondreRelance(genererJeton(), { reponse: 'fait' })).ok).toBe(false)
     expect((await repondreRelance(JETON, { reponse: 'bof' })).ok).toBe(false)
@@ -77,5 +92,11 @@ describe('seDesinscrire', () => {
   })
   it('refuse un jeton inconnu', async () => {
     expect((await seDesinscrire(genererJeton())).ok).toBe(false)
+  })
+  it('reste possible avec un lien de plus de 60 jours ou un espace dépublié', async () => {
+    base.tables.formation_relances[0].created_at = new Date(Date.now() - 200 * 86_400_000).toISOString()
+    base.tables.formation_espaces[0].publie = false
+    expect(await seDesinscrire(JETON)).toEqual({ ok: true })
+    expect(base.tables.formation_desinscriptions.map((d) => d.email)).toEqual(['awa@x.ga'])
   })
 })
