@@ -32,10 +32,12 @@ export async function ConcoursProchesSection() {
               Concours · Certifications · Recrutements
             </p>
             <h2 className="mt-3 font-heading text-3xl font-extrabold leading-tight md:text-5xl">
-              Votre prochain objectif, <span className="text-[#e97e42]">préparé en ligne</span>
+              Préparez en ligne vos <span className="text-[#e97e42]">concours, certifications et recrutements</span>
             </h2>
             <p className="mt-4 text-gray-600">
-              Nous adaptons la préparation au temps qu’il vous reste et vous aidons à constituer votre dossier.
+              Studia Academy vous prépare en ligne aux concours, aux certifications professionnelles et aux entretiens de recrutement :
+              leçons, exercices au niveau de l’épreuve et entraînements, adaptés au temps qu’il vous reste. Nous vous aidons aussi à
+              constituer votre dossier d’inscription.
             </p>
           </div>
           <Link
