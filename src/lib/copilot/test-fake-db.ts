@@ -9,7 +9,11 @@ type Row = Record<string, unknown>
 
 export const FAKE_NOW = '2026-12-17T10:00:00.000Z'
 
-export function fakeDb(tables: Record<string, Row[]> = {}) {
+/**
+ * @param primaryKeys colonne unique par table : un insert en double rend
+ * l'erreur Postgres 23505, comme la vraie base.
+ */
+export function fakeDb(tables: Record<string, Row[]> = {}, primaryKeys: Record<string, string> = {}) {
   const t = (name: string) => (tables[name] ??= [])
   const from = (name: string) => {
     const filters: ((r: Row) => boolean)[] = []
@@ -55,7 +59,12 @@ export function fakeDb(tables: Record<string, Row[]> = {}) {
         else t(name).push(stamped)
         return { error: null }
       },
-      insert: async (row: Row) => (t(name).push({ ...row, created_at: FAKE_NOW }), { error: null }),
+      insert: async (row: Row) => {
+        const pk = primaryKeys[name]
+        if (pk && t(name).some((r) => r[pk] === row[pk])) return { error: { code: '23505' } }
+        t(name).push({ created_at: FAKE_NOW, updated_at: FAKE_NOW, ...row })
+        return { error: null }
+      },
     }
     return q
   }
