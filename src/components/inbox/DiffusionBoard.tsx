@@ -49,7 +49,12 @@ interface LibraryFile {
   id: string
   kind: string
   filename: string | null
+  sizeBytes?: number | null
 }
+
+/** Au-delà, WhatsApp refuse le fichier : une telle vidéo ne part que sur Facebook et Instagram. */
+const WHATSAPP_MAX_BYTES = 16 * 1024 * 1024
+const tooBigForWhatsApp = (f?: { kind: string; sizeBytes?: number | null }) => !!f && f.kind === 'video' && (f.sizeBytes ?? 0) > WHATSAPP_MAX_BYTES
 
 const EXTRA: DripChannel[] = ['status', 'channel', 'facebook', 'instagram']
 const NAMES: Record<DripChannel, string> = { group: 'Groupe', status: 'Statut', channel: 'Chaîne', facebook: 'Facebook', instagram: 'Instagram' }
@@ -418,6 +423,9 @@ function CampaignEditor({ slot, onBack }: { slot: number; onBack: () => void }) 
               )}
               <span className="text-xs">{m.kind === 'video' ? '🎬' : '🖼️'}</span>
               <span className="font-medium">{m.title || 'Sans titre'}</span>
+              {tooBigForWhatsApp(library.find((f) => f.id === m.id)) && (
+                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">Plus de 16 Mo : Facebook et Instagram seulement</span>
+              )}
               <input
                 defaultValue={m.caption}
                 aria-label="Légende"
@@ -445,6 +453,7 @@ function CampaignEditor({ slot, onBack }: { slot: number; onBack: () => void }) 
             .map((f) => (
               <option key={f.id} value={f.id}>
                 {f.kind === 'video' ? '🎬' : '🖼️'} {f.filename ?? f.id}
+                {tooBigForWhatsApp(f) ? ' (plus de 16 Mo : Facebook et Instagram seulement)' : ''}
               </option>
             ))}
         </select>

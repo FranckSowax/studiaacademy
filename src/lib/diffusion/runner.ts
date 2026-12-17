@@ -7,7 +7,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getAppConfig } from '@/lib/config/app-config'
 import { sendEmail } from '@/lib/email/send'
-import { LIBRARY_BUCKET } from '@/lib/inbox/library'
+import { LIBRARY_BUCKET, WHATSAPP_MAX_BYTES } from '@/lib/inbox/library'
 import { coverUrlAllowed, loadOffers } from '@/lib/inbox/offers'
 import {
   fbPost,
@@ -136,6 +136,15 @@ export async function signMediaUrls(client: Client, ids: string[]): Promise<Map<
     const { data } = await client.storage.from(LIBRARY_BUCKET).createSignedUrl(String(row.storage_path), SIGNED_URL_SECONDS)
     if (data?.signedUrl) out.set(String(row.id), data.signedUrl)
   }
+  return out
+}
+
+/** Taille connue de chaque fichier de la médiathèque (absente si inconnue). */
+export async function mediaSizes(client: Client, ids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  if (!ids.length) return out
+  const { data: rows } = await client.from('wa_media_library').select('id, size_bytes').in('id', ids)
+  for (const row of rows ?? []) if (typeof row.size_bytes === 'number') out.set(String(row.id), row.size_bytes)
   return out
 }
 
@@ -304,7 +313,9 @@ export async function runFlux(client: Client, opts: RunOptions, now = new Date()
   }
   await checkWhatsApp(client, ctx, cfg, needsWa, 'les annonces de la médiathèque', opts.slot)
   const urls = await signMediaUrls(client, batch.map((m) => m.item.id))
+  const sizes = await mediaSizes(client, batch.map((m) => m.item.id))
   const networks = channels.facebook || channels.instagram
+  let bigVideos = 0
   for (const [i, m] of batch.entries()) {
     // WhatsApp tombé et aucun réseau coché : inutile d'enchaîner les échecs.
     if (!ctx.waOk && !networks) break
@@ -314,11 +325,17 @@ export async function runFlux(client: Client, opts: RunOptions, now = new Date()
       continue
     }
     const kind = m.item.kind
-    for (const target of ['group', 'channel'] as const) {
-      const chatId = target === 'group' ? cfg.group_id : cfg.channel_id
-      if (channels[target] && chatId) await waStep(ctx, target, () => waSendMedia(chatId, url, kind, withSource(m.caption, target)))
+    // WhatsApp refuse les fichiers de plus de 16 Mo : une telle vidéo ne part que sur Facebook et Instagram,
+    // sans compter d'erreur (le journal le signale).
+    const waAllowed = !(kind === 'video' && (sizes.get(m.item.id) ?? 0) > WHATSAPP_MAX_BYTES)
+    if (!waAllowed) bigVideos++
+    if (waAllowed) {
+      for (const target of ['group', 'channel'] as const) {
+        const chatId = target === 'group' ? cfg.group_id : cfg.channel_id
+        if (channels[target] && chatId) await waStep(ctx, target, () => waSendMedia(chatId, url, kind, withSource(m.caption, target)))
+      }
+      if (channels.status) await waStep(ctx, 'status', () => waSendStatus(url, kind, withSource(m.caption, 'status')))
     }
-    if (channels.status) await waStep(ctx, 'status', () => waSendStatus(url, kind, withSource(m.caption, 'status')))
     const social = socialCaption(m.caption)
     if (channels.facebook) {
       record(ctx, 'facebook', await fbStory(url, kind), 'story')
@@ -330,7 +347,8 @@ export async function runFlux(client: Client, opts: RunOptions, now = new Date()
     }
     if (i < batch.length - 1) await sleep(MEDIA_PAUSE_MS)
   }
-  const summary = `🎬 ${batch.length} annonce${batch.length > 1 ? 's' : ''} · ${summarizeReport(ctx.report)}`
+  const big = bigVideos ? ` · ${bigVideos} vidéo${bigVideos > 1 ? 's' : ''} de plus de 16 Mo : Facebook et Instagram seulement` : ''
+  const summary = `🎬 ${batch.length} annonce${batch.length > 1 ? 's' : ''} · ${summarizeReport(ctx.report)}${big}`
   await journal(client, opts.slot, summary, opts.actor)
   return { sent: true, summary, report: ctx.report }
 }

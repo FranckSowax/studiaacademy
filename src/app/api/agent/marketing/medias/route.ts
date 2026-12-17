@@ -20,7 +20,7 @@ export async function GET(request: Request) {
   return json({ medias: medias.map((m) => ({ ...m, url: urls.get(m.id) ?? null })) })
 }
 
-/** Télécharge un fichier depuis une URL autorisée (16 Mo max) ; null si impossible. */
+/** Télécharge un fichier depuis une URL autorisée (50 Mo max) ; null si impossible. */
 async function telecharger(u: URL): Promise<File | null> {
   try {
     const res = await fetch(u, { signal: AbortSignal.timeout(60_000), redirect: 'error' })
@@ -37,7 +37,7 @@ async function telecharger(u: URL): Promise<File | null> {
 }
 
 /**
- * POST /api/agent/marketing/medias — multipart : file (JPEG, PNG, WebP ou MP4, 16 Mo max), titre?, legende?,
+ * POST /api/agent/marketing/medias — multipart : file (JPEG, PNG, WebP ou MP4, 50 Mo max ; au-delà de 16 Mo une vidéo ne part que sur Facebook et Instagram), titre?, legende?,
  * ou JSON { url, titre?, legende? } avec une URL https d'un hôte autorisé (Higgsfield, site, Supabase).
  * Ajoute le fichier à la médiathèque de la messagerie et à la liste des annonces de la diffusion,
  * INACTIF : il ne part dans une campagne qu'une fois la publication validée et la campagne activée.
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     const u = urlImportable(corps.url)
     if (!u) return json({ error: '« url » https d’un hôte autorisé attendue (cloudfront.net, higgsfield.ai, studia.academy, supabase.co).' }, 400)
     file = await telecharger(u)
-    if (!file) return json({ error: 'Téléchargement impossible (lien expiré, redirection ou fichier de plus de 16 Mo).' }, 400)
+    if (!file) return json({ error: 'Téléchargement impossible (lien expiré, redirection ou fichier de plus de 50 Mo).' }, 400)
     champs = corps
   } else {
     const form = await request.formData().catch(() => null)

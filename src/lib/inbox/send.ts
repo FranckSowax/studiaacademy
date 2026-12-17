@@ -7,7 +7,7 @@ import { markChatSeen, sendMediaToChat, sendTextToChat } from '@/lib/whatsapp'
 import { toThreadMessage, type ThreadMessageDto } from './dto'
 import type { InboxIdentity } from './identity'
 import { ingestMessage } from './ingest'
-import { mediaKindForMime, readLibraryFile } from './library'
+import { mediaKindForMime, readLibraryFile, WHATSAPP_MAX_BYTES } from './library'
 import { fetchLinkPreviewImage } from './link-preview'
 import { describeWahaMessage } from './waha-message'
 
@@ -92,6 +92,7 @@ export async function sendFromInbox(
   } else {
     const file = await readLibraryFile(payload.libraryId)
     if (!file) throw new InboxSendError('Fichier introuvable dans la médiathèque')
+    if (file.bytes.length > WHATSAPP_MAX_BYTES) throw new InboxSendError('Fichier trop volumineux pour WhatsApp (16 Mo max)')
     raw = await sendMediaToChat(
       conv.chat_id,
       mediaKindForMime(file.mime),
