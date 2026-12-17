@@ -4,9 +4,11 @@ import { useState, useTransition, type FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowDown, ArrowUp, Copy, Eye, Link2, Link2Off, Loader2, Plus, Trash2 } from 'lucide-react'
+import { EntrepriseRelance } from '@/components/admin/EntrepriseRelance'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { SessionEntreprise } from '@/lib/entreprise/dossier-regles'
+import type { SuiviRelance } from '@/lib/entreprise/relance-acces'
 import type { EspaceAdmin } from '@/lib/entreprise/ressources-acces'
 import {
   creerEspace, deplacerRessource, genererLienPartage, modifierEspace, publierEspace, revoquerLienPartage, supprimerRessource,
@@ -18,12 +20,13 @@ type Info = { ok: boolean; texte: string } | null
 
 /** Section « Ressources et suivi » : un espace de ressources par session rattachée. */
 export function EntrepriseRessources({
-  entrepriseId, sessions, espaces, erreur,
+  entrepriseId, sessions, espaces, erreur, suivis,
 }: {
   entrepriseId: string
   sessions: SessionEntreprise[]
   espaces: EspaceAdmin[]
   erreur: string | null
+  suivis: Record<string, SuiviRelance>
 }) {
   return (
     <section className="rounded-2xl border bg-white">
@@ -42,6 +45,10 @@ export function EntrepriseRessources({
             entrepriseId={entrepriseId}
             session={s}
             espace={espaces.find((e) => e.company_session_id === s.lien_id) ?? null}
+            suivi={(() => {
+              const espace = espaces.find((e) => e.company_session_id === s.lien_id)
+              return espace ? (suivis[espace.id] ?? null) : null
+            })()}
           />
         ))}
       </div>
@@ -49,7 +56,14 @@ export function EntrepriseRessources({
   )
 }
 
-function EspaceDeSession({ entrepriseId, session, espace }: { entrepriseId: string; session: SessionEntreprise; espace: EspaceAdmin | null }) {
+function EspaceDeSession({
+  entrepriseId, session, espace, suivi,
+}: {
+  entrepriseId: string
+  session: SessionEntreprise
+  espace: EspaceAdmin | null
+  suivi: SuiviRelance | null
+}) {
   const router = useRouter()
   const [enCours, demarrer] = useTransition()
   const [info, setInfo] = useState<Info>(null)
@@ -256,6 +270,7 @@ function EspaceDeSession({ entrepriseId, session, espace }: { entrepriseId: stri
           Ajouter
         </Button>
       </form>
+      {suivi && <EntrepriseRelance entrepriseId={entrepriseId} espaceId={espace.id} titre={espace.titre} publie={espace.publie} suivi={suivi} />}
     </div>
   )
 }

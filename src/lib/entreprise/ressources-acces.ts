@@ -120,6 +120,13 @@ export async function lireEspacePartage(admin: Admin, jeton: unknown): Promise<E
   return publier(admin, data as Ligne | null)
 }
 
+/** Espace publié désigné par son identifiant (l'appelant a déjà vérifié le droit d'accès), ou null. */
+export async function lireEspacePublie(admin: Admin, espaceId: string): Promise<EspacePublic | null> {
+  if (!estUuid(espaceId)) return null
+  const { data } = await admin.from('formation_espaces').select(COLONNES_ESPACE).eq('id', espaceId).eq('publie', true).maybeSingle()
+  return publier(admin, data as Ligne | null)
+}
+
 /** Code Studia Live de la session d'un espace, ou null (événement en présentiel). */
 async function codeDeLEspace(admin: Admin, companySessionId: string): Promise<string | null> {
   const lien = await admin.from('company_sessions').select('live_session_id').eq('id', companySessionId).maybeSingle()

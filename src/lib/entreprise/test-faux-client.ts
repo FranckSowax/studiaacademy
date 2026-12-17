@@ -84,6 +84,7 @@ export function fauxClientService() {
         order: () => requete,
         limit: () => requete,
         eq: (c: string, v: unknown) => filtrer((l) => l[c] === v),
+        neq: (c: string, v: unknown) => filtrer((l) => l[c] !== null && l[c] !== undefined && l[c] !== v),
         in: (c: string, v: unknown[]) => filtrer((l) => v.includes(l[c])),
         lt: (c: string, v: string) => filtrer((l) => String(l[c]) < v),
         is: (c: string, v: null) => filtrer((l) => (l[c] ?? null) === v),
