@@ -18,7 +18,7 @@ export async function ConcoursProchesSection() {
   }
   if (!concours?.length) return null
   const aujourdHui = aujourdhuiLibreville()
-  const proches = plusProches(concours, aujourdHui, 4)
+  const proches = plusProches(concours, aujourdHui, 10)
   if (!proches.length) return null
 
   return (
@@ -49,10 +49,10 @@ export async function ConcoursProchesSection() {
           </Link>
         </div>
 
-        {/* Smartphone : galerie horizontale à faire défiler ; dès sm : grille. */}
-        <div className="scrollbar-hide -mx-4 mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4">
+        {/* Galerie horizontale des 10 plus proches, à faire défiler sur tous les écrans. */}
+        <div className="-mx-4 mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
           {proches.map((c) => (
-            <div key={c.id} className="w-[82%] shrink-0 snap-start sm:w-auto">
+            <div key={c.id} className="w-[82%] shrink-0 snap-start sm:w-[45%] lg:w-[calc((100%-3rem)/4)]">
               <ConcoursCard c={c} aujourdHui={aujourdHui} />
             </div>
           ))}
