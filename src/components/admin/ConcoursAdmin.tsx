@@ -16,6 +16,7 @@ import {
   publierConcours,
   retirerImage,
   suivreDemande,
+  videoPourToutes,
 } from '@/lib/concours/admin-actions'
 import {
   dateLongue,
@@ -192,6 +193,7 @@ function Fiches({ fiches, aujourdHui }: { fiches: ConcoursAdmin[]; aujourdHui: s
                 <Edition
                   f={f}
                   enCours={enCours}
+                  onVideoPourToutes={(url) => lancer(() => videoPourToutes(url))}
                   onValider={(c) =>
                     lancer(async () => {
                       const r = await modifierConcours(f.id, c)
@@ -209,7 +211,17 @@ function Fiches({ fiches, aujourdHui }: { fiches: ConcoursAdmin[]; aujourdHui: s
   )
 }
 
-function Edition({ f, enCours, onValider }: { f: ConcoursAdmin; enCours: boolean; onValider: (c: ChampsModifiables) => void }) {
+function Edition({
+  f,
+  enCours,
+  onValider,
+  onVideoPourToutes,
+}: {
+  f: ConcoursAdmin
+  enCours: boolean
+  onValider: (c: ChampsModifiables) => void
+  onVideoPourToutes: (url: string) => void
+}) {
   const [c, setC] = useState<ChampsModifiables>({
     statut: f.statut,
     date_ouverture: f.date_ouverture,
@@ -218,6 +230,7 @@ function Edition({ f, enCours, onValider }: { f: ConcoursAdmin; enCours: boolean
     dates_note: f.dates_note,
     prepa_titre: f.prepa_titre,
     prepa_prix_fcfa: f.prepa_prix_fcfa,
+    prepa_video_url: f.prepa_video_url,
     notes_internes: f.notes_internes,
   })
   const champ = 'mt-1 w-full rounded-md border px-2 py-1.5 text-sm'
@@ -281,6 +294,20 @@ function Edition({ f, enCours, onValider }: { f: ConcoursAdmin; enCours: boolean
           className={champ}
         />
       </label>
+      <label className="text-xs text-gray-600 sm:col-span-2">
+        Vidéo de présentation 16:9 (YouTube, Vimeo ou .mp4)
+        <input value={c.prepa_video_url ?? ''} onChange={(e) => setC({ ...c, prepa_video_url: e.target.value })} placeholder="https://…" className={champ} />
+      </label>
+      <div className="flex items-end text-xs">
+        <button
+          type="button"
+          disabled={enCours || !c.prepa_video_url?.trim()}
+          onClick={() => onVideoPourToutes(c.prepa_video_url ?? '')}
+          className="rounded-md border px-3 py-2 font-semibold hover:bg-gray-50 disabled:opacity-50"
+        >
+          Mettre cette vidéo sur toutes les fiches
+        </button>
+      </div>
       <label className="text-xs text-gray-600 sm:col-span-3">
         Notes internes
         <textarea
@@ -421,6 +448,7 @@ function Demandes({ demandes }: { demandes: InscriptionConcours[] }) {
               <p className="mt-1 text-gray-700">
                 {LIBELLES_BESOINS[d.besoin]}
                 {d.parcours && d.parcours in PARCOURS ? ` · ${PARCOURS[d.parcours as Parcours].titre}` : ''}
+                {d.prix_fcfa !== null ? ` · ${d.prix_fcfa.toLocaleString('fr-FR')} FCFA TTC` : ''}
                 {d.pays ? ` · ${d.pays}` : ''}
                 {d.niveau ? ` · ${d.niveau}` : ''}
               </p>

@@ -11,7 +11,7 @@ import { type Concours, type FicheAgent, FicheAgentSchema, type StatutInscriptio
 const COLONNES_PUBLIQUES =
   'id, slug, famille, zone, intitule, organisme, resume, nationalites, conditions, epreuves, inscription_mode, ' +
   'date_ouverture, date_limite, date_epreuve, dates_note, statut, frais, pieces, etapes, pieges, url_officielle, ' +
-  'fiabilite, date_verif, prepa_titre, prepa_description, prepa_prix_fcfa, priorite, mis_en_avant, image_url, image_type'
+  'fiabilite, date_verif, prepa_titre, prepa_description, prepa_prix_fcfa, priorite, mis_en_avant, image_url, image_type, prepa_video_url'
 
 export interface ConcoursAdmin extends Concours {
   ref_agent: string | null
@@ -36,6 +36,7 @@ export interface InscriptionConcours {
   niveau: string | null
   besoin: 'preparation' | 'inscription' | 'les_deux'
   parcours: string | null
+  prix_fcfa: number | null
   message: string | null
   statut: StatutInscription
   notes: string | null
@@ -78,7 +79,7 @@ export async function lireInscriptions(db: SupabaseClient, limite = 300): Promis
   const { data, error } = await db
     .from('concours_inscriptions')
     .select(
-      'id, concours_id, nom, telephone, email, pays, niveau, besoin, parcours, message, statut, notes, created_at, concours(intitule, slug)',
+      'id, concours_id, nom, telephone, email, pays, niveau, besoin, parcours, prix_fcfa, message, statut, notes, created_at, concours(intitule, slug)',
     )
     .order('created_at', { ascending: false })
     .limit(limite)

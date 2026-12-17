@@ -5,7 +5,8 @@ import { acknowledgeSiteRequest } from '@/lib/inbox/site-request'
 import { consumeRateLimit, currentClientIp, RATE_LIMITS } from '@/lib/security/rate-limit'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { isValidPhone, normalizePhone } from '@/lib/whatsapp'
-import { aujourdhuiLibreville, DemandeSchema, LIBELLES_BESOINS, parcoursConseille, type Concours } from './regles'
+import { formatNumber } from '@/lib/utils'
+import { aujourdhuiLibreville, DemandeSchema, LIBELLES_BESOINS, PARCOURS, parcoursConseille, prixDemande, type Concours } from './regles'
 
 /**
  * Demande publique d'une fiche concours : préparation en ligne et/ou aide à l'inscription.
@@ -32,12 +33,14 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
   const admin = createAdminClient()
   const { data: c } = await admin
     .from('concours')
-    .select('id, slug, intitule, statut, date_limite, date_epreuve')
+    .select('id, slug, intitule, statut, date_limite, date_epreuve, prepa_prix_fcfa')
     .eq('id', d.concours_id)
     .eq('publie', true)
     .maybeSingle()
   if (!c) return { success: false, error: 'Concours introuvable.' }
-  const concours = c as Pick<Concours, 'id' | 'slug' | 'intitule' | 'statut' | 'date_limite' | 'date_epreuve'>
+  const concours = c as Pick<Concours, 'id' | 'slug' | 'intitule' | 'statut' | 'date_limite' | 'date_epreuve' | 'prepa_prix_fcfa'>
+  const parcours = parcoursConseille(concours, aujourdhuiLibreville())
+  const prix = prixDemande(concours.prepa_prix_fcfa, parcours, d.besoin)
 
   const { error } = await admin.from('concours_inscriptions').insert({
     concours_id: concours.id,
@@ -47,7 +50,8 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
     pays: d.pays || null,
     niveau: d.niveau || null,
     besoin: d.besoin,
-    parcours: parcoursConseille(concours, aujourdhuiLibreville()),
+    parcours,
+    prix_fcfa: prix,
     message: d.message || null,
   })
   if (error) return { success: false, error: 'Envoi impossible. Écrivez-nous sur WhatsApp.' }
@@ -56,7 +60,16 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
     kind: 'concours',
     name: d.nom,
     title: concours.intitule,
-    details: [`Besoin : ${LIBELLES_BESOINS[d.besoin]}`, d.niveau, d.pays, d.message].filter(Boolean).join(' — '),
+    details: [
+      `Besoin : ${LIBELLES_BESOINS[d.besoin]}`,
+      d.besoin === 'inscription' ? null : PARCOURS[parcours].titre,
+      prix !== null ? `${formatNumber(prix)} FCFA TTC` : null,
+      d.niveau,
+      d.pays,
+      d.message,
+    ]
+      .filter(Boolean)
+      .join(' — '),
     page: `/concours/${concours.slug}`,
   })
   return { success: true, acknowledged: ack.sent }
