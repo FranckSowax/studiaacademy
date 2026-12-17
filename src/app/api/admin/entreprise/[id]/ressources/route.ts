@@ -3,51 +3,46 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { espaceDeLEntreprise } from '@/lib/entreprise/ressources-acces'
 import { enregistrerRessource } from '@/lib/entreprise/ressources-enregistrement'
+import { origineAutorisee } from '@/lib/http/origine'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-const FICHIERS_MAX = 12
 const sansExtension = (nom: string) => nom.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim()
+const refus = (error: string, status: number) => NextResponse.json({ ok: false, error }, { status })
 
 /**
- * POST /api/admin/entreprise/[id]/ressources — ajoute une ou plusieurs
- * ressources à un espace (formulaire multipart). Admin uniquement.
+ * POST /api/admin/entreprise/[id]/ressources — ajoute UNE ressource à un
+ * espace (formulaire multipart), avec un fichier facultatif `fichier`.
+ * Admin uniquement. Pour plusieurs fichiers, le formulaire envoie une
+ * requête par fichier : Next limite la taille du corps des requêtes qui
+ * traversent le middleware (experimental.proxyClientMaxBodySize, next.config.ts).
  */
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   await requireAdmin()
   const { id } = await params
   // Un formulaire d'un autre site ne doit pas pouvoir écrire ici.
-  const origine = request.headers.get('origin')
-  if (origine && new URL(origine).host !== request.headers.get('host')) {
-    return NextResponse.json({ ok: false, error: 'Origine refusée.' }, { status: 403 })
-  }
+  if (!origineAutorisee(request)) return refus('Origine refusée.', 403)
 
-  const form = await request.formData()
+  let form: FormData
+  try {
+    form = await request.formData()
+  } catch {
+    // Corps coupé par la limite de taille, ou envoi interrompu : le multipart est illisible.
+    return refus('Envoi trop lourd ou interrompu. 10 Mo au plus par fichier.', 413)
+  }
   const admin = createAdminClient()
   const espace = await espaceDeLEntreprise(admin, id, String(form.get('espace_id') ?? ''))
-  if (!espace) return NextResponse.json({ ok: false, error: 'Espace introuvable pour cette entreprise.' }, { status: 404 })
+  if (!espace) return refus('Espace introuvable pour cette entreprise.', 404)
 
-  const fichiers = form.getAll('fichiers').filter((f): f is File => f instanceof File && f.size > 0)
-  if (fichiers.length > FICHIERS_MAX) {
-    return NextResponse.json({ ok: false, error: `Envoyez ${FICHIERS_MAX} fichiers au plus à la fois.` }, { status: 400 })
-  }
-  const saisie = { groupe: form.get('groupe'), titre: form.get('titre'), texte: form.get('texte'), demandes: form.get('demandes') }
+  const envoye = form.get('fichier')
+  const fichier = envoye instanceof File && envoye.size > 0 ? envoye : null
+  const saisi = form.get('titre')
+  const titre = (typeof saisi === 'string' && saisi.trim()) || (fichier ? sansExtension(fichier.name) : '')
 
-  let ajoutees = 0
-  const erreurs: string[] = []
-  if (fichiers.length <= 1) {
-    const r = await enregistrerRessource(admin, espace.id, saisie, fichiers[0] ?? null)
-    if (r.ok) ajoutees = 1
-    else erreurs.push(r.error)
-  } else {
-    for (const fichier of fichiers) {
-      const r = await enregistrerRessource(admin, espace.id, { groupe: saisie.groupe, titre: sansExtension(fichier.name) }, fichier)
-      if (r.ok) ajoutees++
-      else erreurs.push(`${fichier.name} : ${r.error}`)
-    }
-  }
-  if (ajoutees > 0) revalidatePath(`/admin/entreprise/${id}`)
-  return NextResponse.json({ ok: erreurs.length === 0, ajoutees, error: erreurs.join(' ') || undefined }, { status: ajoutees > 0 ? 200 : 400 })
+  const r = await enregistrerRessource(admin, espace.id, { groupe: form.get('groupe'), titre, texte: form.get('texte'), demandes: form.get('demandes') }, fichier)
+  if (!r.ok) return refus(r.error, 400)
+  revalidatePath(`/admin/entreprise/${id}`)
+  return NextResponse.json({ ok: true })
 }

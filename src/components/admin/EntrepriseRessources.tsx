@@ -10,6 +10,7 @@ import type { EspaceAdmin } from '@/lib/entreprise/ressources-acces'
 import {
   creerEspace, deplacerRessource, genererLienPartage, modifierEspace, publierEspace, revoquerLienPartage, supprimerRessource,
 } from '@/lib/entreprise/ressources-actions'
+import { envoyerRessources, messageBilan, refusEnvoiGroupe } from '@/lib/entreprise/ressources-envoi'
 import { GROUPES, grouperRessources, LIBELLE_GROUPE } from '@/lib/entreprise/ressources-regles'
 
 type Info = { ok: boolean; texte: string } | null
@@ -95,19 +96,23 @@ function EspaceDeSession({ entrepriseId, session, espace }: { entrepriseId: stri
     }
   }
 
+  // Un fichier par requête (voir ressources-envoi) : le message final cumule les ajouts et les erreurs.
   const ajouter = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const formulaire = e.currentTarget
+    const donnees = new FormData(formulaire)
+    const champ = (nom: string) => String(donnees.get(nom) ?? '')
+    const saisie = { groupe: champ('groupe'), titre: champ('titre'), texte: champ('texte'), demandes: champ('demandes') }
+    const fichiers = donnees.getAll('fichiers').filter((f): f is File => f instanceof File && f.size > 0)
+    const refus = refusEnvoiGroupe(saisie, fichiers.length)
+    if (refus) return setInfo({ ok: false, texte: refus })
     setEnvoi(true)
     setInfo(null)
     try {
-      const donnees = new FormData(formulaire)
-      donnees.set('espace_id', espace.id)
-      const reponse = await fetch(`/api/admin/entreprise/${entrepriseId}/ressources`, { method: 'POST', body: donnees })
-      const r = (await reponse.json()) as { ok: boolean; ajoutees?: number; error?: string }
-      const n = r.ajoutees ?? 0
-      setInfo({ ok: r.ok, texte: [n > 0 ? `${n} ressource${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''}.` : '', r.error ?? ''].filter(Boolean).join(' ') })
-      if (n > 0) {
+      const bilan = await envoyerRessources({ url: `/api/admin/entreprise/${entrepriseId}/ressources`, espaceId: espace.id, saisie, fichiers })
+      setInfo(messageBilan(bilan))
+      if (bilan.ajoutees > 0) {
+        // Même en cas d'échec partiel : renvoyer le formulaire tel quel dupliquerait les fichiers déjà ajoutés.
         formulaire.reset()
         router.refresh()
       }
@@ -239,7 +244,10 @@ function EspaceDeSession({ entrepriseId, session, espace }: { entrepriseId: stri
         <textarea name="texte" aria-label="Texte" rows={2} maxLength={2000} placeholder="Consigne ou note (facultatif)" className="w-full rounded-md border px-3 py-2 text-sm" />
         <textarea name="demandes" aria-label="Demandes" rows={3} placeholder="Demandes à copier, une par ligne (facultatif)" className="w-full rounded-md border px-3 py-2 text-sm" />
         <input name="fichiers" type="file" multiple accept=".pdf,.txt,.csv,.xlsx,.docx" aria-label="Fichiers" className="block w-full text-sm" />
-        <p className="text-xs text-gray-500">pdf, txt, csv, xlsx ou docx, 10 Mo au plus. Plusieurs fichiers : une ressource par fichier, titrée par son nom.</p>
+        <p className="text-xs text-gray-500">
+          pdf, txt, csv, xlsx ou docx, 10 Mo au plus par fichier. Plusieurs fichiers : rubrique Documents uniquement, sans texte ni demandes ; une ressource par
+          fichier, titrée par son nom.
+        </p>
         <Button type="submit" size="sm" disabled={occupe}>
           {envoi ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Plus className="mr-2 h-4 w-4" />}
           Ajouter
