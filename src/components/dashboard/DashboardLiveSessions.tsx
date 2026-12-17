@@ -87,7 +87,7 @@ export function DashboardLiveSessions() {
             {espaces[p.session_code] && (
               <Link
                 href={`/dashboard/ressources/${espaces[p.session_code]}`}
-                className="inline-flex items-center gap-1 rounded-lg border border-[#e97e42] px-3 py-1.5 text-sm font-semibold text-[#a84d16] hover:bg-[#fff7ed]"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#e97e42] px-3 text-sm font-semibold text-[#a84d16] hover:bg-[#fff7ed]"
               >
                 <FolderOpen className="h-4 w-4" /> Mes ressources
               </Link>

@@ -85,6 +85,16 @@ function EspaceDeSession({ entrepriseId, session, espace }: { entrepriseId: stri
       router.refresh()
     })
 
+  // Le presse-papiers peut être refusé (permission, contexte non sécurisé) : on le dit au lieu d'échouer en silence.
+  const copierLien = async (texte: string) => {
+    try {
+      await navigator.clipboard.writeText(texte)
+      setInfo({ ok: true, texte: 'Lien copié.' })
+    } catch {
+      setInfo({ ok: false, texte: 'Copie impossible : sélectionnez le lien à la main.' })
+    }
+  }
+
   const ajouter = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     const formulaire = e.currentTarget
@@ -157,7 +167,7 @@ function EspaceDeSession({ entrepriseId, session, espace }: { entrepriseId: stri
         </span>
         {lien && (
           <>
-            <Button size="sm" variant="outline" onClick={() => navigator.clipboard.writeText(lien)}>
+            <Button size="sm" variant="outline" onClick={() => copierLien(lien)}>
               <Copy className="mr-2 h-4 w-4" />
               Copier
             </Button>

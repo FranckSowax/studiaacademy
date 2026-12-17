@@ -17,5 +17,5 @@ export default async function MesRessourcesPage({ params }: { params: Promise<{ 
   if (!data.user) redirect('/login')
   const espace = await lireEspaceDuCompte(createAdminClient(), espaceId, data.user.id)
   if (!espace) notFound()
-  return <RessourcesView espace={espace} baseFichier={`/dashboard/ressources/${espaceId}/fichier`} />
+  return <RessourcesView integre espace={espace} baseFichier={`/dashboard/ressources/${espaceId}/fichier`} />
 }
