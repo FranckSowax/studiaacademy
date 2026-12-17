@@ -33,6 +33,7 @@ import type { SectionId } from '@/lib/copilot/panel-plan'
 import type { SuggestOutcome } from '@/lib/copilot/suggest'
 import type { RecommendationsResult } from '@/lib/copilot/recommendations'
 import { INTENT_KEYS, INTENTS } from '@/lib/copilot/taxonomy'
+import { DossierSection, TasksSection } from './CopilotDossier'
 
 interface Outcome {
   status: 'analyzed' | 'skipped'
@@ -699,6 +700,17 @@ export function CopilotPanel({ conversationId, messageCount, onClose, onInsert, 
             onInsert={onInsert}
           />
         )}
+
+        {/* Dossier et tâches : étape choisie par l'équipe, relances datées (rien ne part seul) */}
+        <DossierSection
+          conversationId={conversationId}
+          refreshKey={[p.intent, ...[...p.criteria, ...p.facts].map((f) => `${f.key}=${String(f.value)}:${f.state}`)].join('|')}
+        />
+        <TasksSection
+          conversationId={conversationId}
+          suggestedKind={p.sections.some((s) => s.id === 'handover') ? 'verification' : 'follow_up'}
+          onInsert={onInsert}
+        />
 
         {/* Ce qu'on sait — modifiable : la correction de l'équipe prime */}
         {(p.criteria.length > 0 || p.facts.length > 0) && (
