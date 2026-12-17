@@ -101,8 +101,26 @@ export async function importerImageConcours(
       return { image_url: existante, deja: true }
     }
   }
-  const { octets, mime } = await telecharger(source)
-  const chemin = `${concours.slug}/${image.type}-${Date.now()}.${TYPES[mime]}`
+  const { octets } = await telecharger(source)
+  return stockerImageConcours(db, concours, octets, image.type, { origine: source.toString(), page: image.page ?? null })
+}
+
+/**
+ * Enregistre des octets d'image (fichier téléversé depuis l'admin, ou image téléchargée)
+ * dans le bucket et l'attache à la fiche. Le format est lu dans les octets.
+ */
+export async function stockerImageConcours(
+  db: SupabaseClient,
+  concours: { id: string; slug: string },
+  octets: Uint8Array,
+  type: 'affiche' | 'logo',
+  meta: { origine: string | null; page: string | null },
+): Promise<{ image_url: string; deja: boolean }> {
+  if (octets.length === 0) throw new ImageConcoursError('Fichier vide.')
+  if (octets.length > IMAGE_MAX_OCTETS) throw new ImageConcoursError('Image de plus de 3 Mo.')
+  const mime = typeImage(octets)
+  if (!mime) throw new ImageConcoursError('Format refusé : JPEG, PNG ou WebP attendu.')
+  const chemin = `${concours.slug}/${type}-${Date.now()}.${TYPES[mime]}`
   const { error } = await db.storage.from(BUCKET_IMAGES).upload(chemin, octets, { contentType: mime, upsert: false })
   if (error) throw new ImageConcoursError('Stockage impossible.')
   const image_url = db.storage.from(BUCKET_IMAGES).getPublicUrl(chemin).data.publicUrl
@@ -110,9 +128,9 @@ export async function importerImageConcours(
     .from('concours')
     .update({
       image_url,
-      image_type: image.type,
-      image_origine: source.toString(),
-      image_page: image.page ?? null,
+      image_type: type,
+      image_origine: meta.origine,
+      image_page: meta.page,
     })
     .eq('id', concours.id)
   if (errMaj) throw new ImageConcoursError('Fiche non mise à jour.')
