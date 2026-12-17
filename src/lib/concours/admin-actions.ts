@@ -3,13 +3,17 @@
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { STATUTS, STATUTS_INSCRIPTION, type Statut, type StatutInscription } from './regles'
+import { ImageConcoursError, importerImageConcours, retirerImageConcours } from './images'
+import { IMAGE_TYPES, STATUTS, STATUTS_INSCRIPTION, type Statut, type StatutInscription } from './regles'
 
 /** Gestes de l'équipe sur le calendrier des concours (/admin/concours). Chaque action commence par requireAdmin(). */
 
 type Resultat = { ok: true } | { ok: false; error: string }
 const INVALIDE: Resultat = { ok: false, error: 'Demande invalide.' }
-const IMPOSSIBLE: Resultat = { ok: false, error: 'Enregistrement impossible. Rechargez la page.' }
+const IMPOSSIBLE: Resultat = {
+  ok: false,
+  error: 'Enregistrement impossible. Rechargez la page.',
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function revalider() {
@@ -78,9 +82,45 @@ export async function suivreDemande(id: string, statut: StatutInscription, notes
   if (!UUID.test(id) || !(STATUTS_INSCRIPTION as readonly string[]).includes(statut)) return INVALIDE
   const { error } = await createAdminClient()
     .from('concours_inscriptions')
-    .update({ statut, notes: txt(notes, 2000), updated_at: new Date().toISOString() })
+    .update({
+      statut,
+      notes: txt(notes, 2000),
+      updated_at: new Date().toISOString(),
+    })
     .eq('id', id)
   if (error) return IMPOSSIBLE
   revalidatePath('/admin/concours')
+  return { ok: true }
+}
+
+/** Attache une affiche ou un logo depuis son URL (copié dans le stockage du site). */
+export async function attacherImage(id: string, url: string, type: string, page?: string): Promise<Resultat> {
+  await requireAdmin()
+  if (!UUID.test(id) || !(IMAGE_TYPES as readonly string[]).includes(type)) return INVALIDE
+  const db = createAdminClient()
+  const { data } = await db.from('concours').select('id, slug, image_origine').eq('id', id).single()
+  if (!data) return INVALIDE
+  try {
+    await importerImageConcours(db, data as { id: string; slug: string; image_origine: string | null }, {
+      url,
+      type: type as 'affiche' | 'logo',
+      page: page?.trim() || null,
+    })
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof ImageConcoursError ? e.message : 'Import impossible.',
+    }
+  }
+  revalider()
+  return { ok: true }
+}
+
+/** Retire l'image d'une fiche. */
+export async function retirerImage(id: string): Promise<Resultat> {
+  await requireAdmin()
+  if (!UUID.test(id)) return INVALIDE
+  if (!(await retirerImageConcours(createAdminClient(), id))) return IMPOSSIBLE
+  revalider()
   return { ok: true }
 }
