@@ -1,0 +1,104 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { base, fauxClientService, reinitialiser } from './test-faux-client'
+
+const ADMIN = '7b0f3a52-9f0e-4c1d-8a55-1d2c3b4a5f60'
+const ENTREPRISE = '3f1c2b7a-6d5e-4f80-9a1b-2c3d4e5f6071'
+const LIEN = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
+const LIVE = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+const ESPACE = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+const SAISIE = { objet: 'Vos ressources', message: 'Bonjour, voici vos ressources de formation.' }
+
+const etat = { user: null as { id: string } | null, role: null as string | null }
+const envois: { to: string; text: string; headers?: Record<string, string> }[] = []
+const email = { configure: true, refuses: new Set<string>() }
+
+vi.mock('@/lib/supabase/server', () => ({
+  createClient: async () => ({
+    auth: { getUser: async () => ({ data: { user: etat.user } }) },
+    rpc: async () => ({ data: etat.role, error: null }),
+  }),
+}))
+vi.mock('next/navigation', () => ({
+  redirect: (vers: string) => {
+    throw new Error(`REDIRECTION:${vers}`)
+  },
+}))
+vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: fauxClientService }))
+vi.mock('@/lib/email/send', () => ({
+  isEmailConfigured: () => email.configure,
+  sendEmail: async (m: { to: string; text: string; headers?: Record<string, string> }) => {
+    envois.push(m)
+    return !email.refuses.has(m.to)
+  },
+}))
+
+const { envoyerRelance } = await import('./relance-actions')
+
+const participants = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `p${i}`, prenom: `P${i}`, email: `p${i}@x.ga`, academy_user_id: null }))
+
+beforeEach(() => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  envois.length = 0
+  email.configure = true
+  email.refuses = new Set()
+  reinitialiser({
+    company_sessions: [{ id: LIEN, company_id: ENTREPRISE, live_session_id: LIVE }],
+    live_sessions_suivi: [{ live_session_id: LIVE, titre: 'Atelier IA', date_formation: '2026-11-20', donnees: { participants: participants(3) } }],
+    profiles: [],
+    collaborators: [],
+    formation_desinscriptions: [],
+    formation_espaces: [{ id: ESPACE, company_session_id: LIEN, titre: 'Atelier IA', introduction: null, publie: true, partage_empreinte: null }],
+    formation_relances: [],
+    formation_relance_destinataires: [],
+  })
+  etat.user = { id: ADMIN }
+  etat.role = 'admin'
+})
+afterEach(() => vi.restoreAllMocks())
+
+describe('envoyerRelance', () => {
+  it('est refusé à un compte sans rôle d’équipe, avant toute lecture', async () => {
+    etat.role = null
+    await expect(envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).rejects.toThrow('REDIRECTION:/dashboard')
+    expect(base.clients).toBe(0)
+  })
+  it('exige la confirmation', async () => {
+    expect(await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, false)).toEqual({ ok: false, error: 'Confirmez la relance avant l’envoi.' })
+    expect(envois).toEqual([])
+  })
+  it('refuse si l’e-mail n’est pas configuré ou si l’espace n’est pas publié', async () => {
+    email.configure = false
+    expect((await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).ok).toBe(false)
+    email.configure = true
+    base.tables.formation_espaces[0].publie = false
+    expect((await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).ok).toBe(false)
+    expect(envois).toEqual([])
+  })
+  it('envoie un lien personnel à chacun et ne conserve que les empreintes', async () => {
+    email.refuses = new Set(['p2@x.ga'])
+    expect(await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).toEqual({ ok: true, envoyes: 2, refuses: 1 })
+    expect(envois.map((m) => m.to)).toEqual(['p0@x.ga', 'p1@x.ga', 'p2@x.ga'])
+    const lignes = base.tables.formation_relance_destinataires
+    expect(lignes.map((l) => l.envoye)).toEqual([true, true, false])
+    const jeton = envois[0].text.match(/\/ressources\/([A-Za-z0-9_-]{43})/)?.[1]
+    expect(jeton).toBeTruthy()
+    expect(JSON.stringify(base.tables)).not.toContain(jeton as string)
+    expect(base.tables.formation_relances[0]).toMatchObject({ espace_id: ESPACE, objet: 'Vos ressources', par: ADMIN })
+    // Chaque e-mail porte son en-tête de désinscription en un clic.
+    for (const m of envois) expect(m.headers?.['List-Unsubscribe']).toMatch(/^<.+>$/)
+  })
+  it('refuse plus de 100 destinataires', async () => {
+    base.tables.live_sessions_suivi[0].donnees = { participants: participants(101) }
+    expect((await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).ok).toBe(false)
+    expect(envois).toEqual([])
+  })
+  it('refuse un second envoi le même jour, et tout envoi sans destinataire', async () => {
+    await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)
+    const second = await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)
+    expect(second).toEqual({ ok: false, error: 'Attendez 7 jours entre deux relances.' })
+    base.tables.formation_relances = []
+    base.tables.live_sessions_suivi[0].donnees = { participants: [] }
+    expect((await envoyerRelance(ENTREPRISE, ESPACE, SAISIE, true)).ok).toBe(false)
+  })
+})
