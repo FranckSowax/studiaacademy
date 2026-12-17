@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { notifierFormateurs } from '@/lib/formateur/notifications'
 import { envoyerBilansCadeaux } from '@/lib/cadeaux/bilan'
 import { rattraperCadeauxImpayes } from '@/lib/cadeaux/rattrapage'
+import { purgerReponsesAnciennes } from '@/lib/entreprise/relance-acces'
 import { checkCronAuth } from '@/lib/inbox/cron-auth'
 import { liaisonLiveConfiguree } from '@/lib/studia-live/pilotage'
 import { synchroniserSessionsLive } from '@/lib/studia-live/suivi'
@@ -16,7 +17,8 @@ export const maxDuration = 300
  * En-tête attendu : Authorization: Bearer <INBOX_CRON_SECRET>, le secret
  * des autres tâches planifiées. La réponse ne contient que des compteurs.
  * Envoie aussi les bilans hebdomadaires des cadeaux (clé `bilans`) et annule
- * les cadeaux impayés dont le paiement a échoué (clé `rattrapage`).
+ * les cadeaux impayés dont le paiement a échoué (clé `rattrapage`), et efface
+ * les réponses aux relances de plus de 12 mois (clé `reponsesPurgees`).
  */
 export async function POST(request: NextRequest) {
   const auth = checkCronAuth(request.headers.get('authorization'))
@@ -41,8 +43,16 @@ export async function POST(request: NextRequest) {
   } catch {
     console.error('[cadeaux] rattrapage impossible')
   }
+  // WHY: les réponses aux relances sont nominatives ; elles sont effacées au bout
+  // de 12 mois, que la liaison Studia Live fonctionne ou non.
+  let reponsesPurgees: number | null = null
+  try {
+    reponsesPurgees = await purgerReponsesAnciennes(admin, Date.now())
+  } catch {
+    console.error('[relances] purge impossible')
+  }
   if (!liaisonLiveConfiguree()) {
-    return NextResponse.json({ error: 'Liaison Studia Live non configurée', bilans, rattrapage }, { status: 503 })
+    return NextResponse.json({ error: 'Liaison Studia Live non configurée', bilans, rattrapage, reponsesPurgees }, { status: 503 })
   }
 
   const r = await synchroniserSessionsLive(admin)
@@ -56,6 +66,6 @@ export async function POST(request: NextRequest) {
     console.error('[studia-live] notifications formateurs impossibles')
   }
   return r.ok
-    ? NextResponse.json({ ...r.bilan, notifications, bilans, rattrapage })
-    : NextResponse.json({ error: r.message, notifications, bilans, rattrapage }, { status: 502 })
+    ? NextResponse.json({ ...r.bilan, notifications, bilans, rattrapage, reponsesPurgees })
+    : NextResponse.json({ error: r.message, notifications, bilans, rattrapage, reponsesPurgees }, { status: 502 })
 }

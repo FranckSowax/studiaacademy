@@ -46,7 +46,7 @@ vi.mock('@/lib/email/send', () => ({
 
 interface Operation {
   table: string
-  type: 'select' | 'update' | 'insert' | 'upsert'
+  type: 'select' | 'update' | 'insert' | 'upsert' | 'delete'
   valeurs?: Record<string, unknown>
 }
 const base = { fiche: null as Record<string, unknown> | null, operations: [] as Operation[] }
@@ -67,11 +67,16 @@ function fauxClientService() {
         not: () => requete,
         neq: () => requete,
         gte: () => requete,
+        lt: () => requete,
         order: () => requete,
         limit: () => requete,
         update(valeurs: Record<string, unknown>) {
           op.type = 'update'
           op.valeurs = valeurs
+          return requete
+        },
+        delete() {
+          op.type = 'delete'
           return requete
         },
         upsert(valeurs: Record<string, unknown>) {
@@ -216,7 +221,9 @@ describe('tâche planifiée', () => {
       notifications: { rappels: 0, resultats: 0 },
       bilans: { envoyes: 0, clos: 0 },
       rattrapage: { examines: 0, annules: 0 },
+      reponsesPurgees: 0,
     })
+    expect(base.operations).toContainEqual({ table: 'formation_relance_destinataires', type: 'delete' })
     expect(JSON.stringify(base.operations)).not.toContain('jeton-frais')
   })
 })
