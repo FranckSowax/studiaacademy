@@ -20,6 +20,7 @@ export const FORMATION_TYPES = {
   formation_partenaire: 'Formations partenaires',
   formation_metier: 'Formations métier',
   formation_entreprise: 'Formations entreprise',
+  preparation_concours: 'Préparations concours & recrutements',
 } as const
 export type FormationType = keyof typeof FORMATION_TYPES
 

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { demanderPreparation } from '@/lib/concours/actions'
-import { type Besoin, LIBELLES_BESOINS, type Parcours, prixDemande } from '@/lib/concours/regles'
+import { type Besoin, type Categorie, libelleBesoin, type Parcours, prixDemande } from '@/lib/concours/regles'
 import { formatNumber } from '@/lib/utils'
 
 const BESOINS_FORM: Besoin[] = ['les_deux', 'preparation', 'inscription']
@@ -19,12 +19,14 @@ export function DemandeForm({
   sansDate,
   prixStandard,
   parcours,
+  categorie,
 }: {
   concoursId: string
   intitule: string
   sansDate: boolean
   prixStandard: number | null
   parcours: Parcours
+  categorie: Categorie
 }) {
   const [form, setForm] = useState({ nom: '', telephone: '', email: '', pays: 'Gabon', niveau: '', message: '' })
   const [besoin, setBesoin] = useState<Besoin>('les_deux')
@@ -55,8 +57,13 @@ export function DemandeForm({
         <CheckCircle className="h-8 w-8 text-emerald-600" aria-hidden />
         <p className="mt-3 font-heading text-lg font-extrabold">Demande reçue</p>
         <p className="mt-1 text-sm">
-          Nous vous écrivons sur WhatsApp pour {sansDate ? 'caler votre préparation' : 'démarrer votre préparation'} « {intitule} » et
-          vous envoyer la liste des pièces à réunir.
+          Nous vous écrivons sur WhatsApp pour{' '}
+          {categorie === 'recrutement'
+            ? 'programmer vos entretiens simulés'
+            : sansDate
+              ? 'caler votre préparation'
+              : 'démarrer votre préparation'}{' '}
+          « {intitule} » et vous envoyer la liste des pièces à réunir.
         </p>
       </div>
     )
@@ -74,10 +81,19 @@ export function DemandeForm({
                 besoin === b ? 'border-[#e97e42] bg-orange-50/60' : 'border-[#e5dccf] hover:border-[#e97e42]/60'
               }`}
             >
-              <input type="radio" name="besoin" value={b} checked={besoin === b} onChange={() => setBesoin(b)} className="accent-[#e97e42]" />
-              <span className="flex-1">{LIBELLES_BESOINS[b]}</span>
-              {prixDemande(prixStandard, parcours, b) !== null && (
-                <span className="text-xs font-semibold text-gray-700">{formatNumber(prixDemande(prixStandard, parcours, b)!)} FCFA</span>
+              <input
+                type="radio"
+                name="besoin"
+                value={b}
+                checked={besoin === b}
+                onChange={() => setBesoin(b)}
+                className="accent-[#e97e42]"
+              />
+              <span className="flex-1">{libelleBesoin(b, categorie)}</span>
+              {prixDemande(prixStandard, parcours, b, categorie) !== null && (
+                <span className="text-xs font-semibold text-gray-700">
+                  {formatNumber(prixDemande(prixStandard, parcours, b, categorie)!)} FCFA
+                </span>
               )}
             </label>
           ))}
@@ -90,7 +106,15 @@ export function DemandeForm({
         </div>
         <div>
           <Label htmlFor="c-tel">WhatsApp</Label>
-          <Input id="c-tel" required value={form.telephone} onChange={maj('telephone')} inputMode="tel" placeholder="+241 …" autoComplete="tel" />
+          <Input
+            id="c-tel"
+            required
+            value={form.telephone}
+            onChange={maj('telephone')}
+            inputMode="tel"
+            placeholder="+241 …"
+            autoComplete="tel"
+          />
         </div>
         <div>
           <Label htmlFor="c-email">Email (facultatif)</Label>
@@ -119,7 +143,7 @@ export function DemandeForm({
         {etat === 'envoi' ? 'Envoi…' : 'Envoyer ma demande'}
       </Button>
       <p className="text-xs text-gray-500">
-        Vous gardez votre propre compte sur le portail officiel et soumettez vous-même votre candidature : nous vous guidons étape par étape.
+        Vous gardez votre propre compte et soumettez vous-même votre candidature : nous vous guidons étape par étape.
       </p>
     </form>
   )

@@ -14,6 +14,7 @@ export const FAMILLES = [
   'programme_jeunes_pro',
   'volontariat',
   'competition',
+  'recrutement',
 ] as const
 export type Famille = (typeof FAMILLES)[number]
 
@@ -25,7 +26,59 @@ export const LIBELLES_FAMILLES: Record<Famille, string> = {
   programme_jeunes_pro: 'Programme jeunes professionnels',
   volontariat: 'Volontariat',
   competition: 'Compétition',
+  recrutement: 'Recrutement',
 }
+
+// ─── Trois catégories : concours, certification, recrutement ─────────
+
+export const CATEGORIES = ['concours', 'certification', 'recrutement'] as const
+export type Categorie = (typeof CATEGORIES)[number]
+
+/** Catégorie affichée au public pour chaque famille de fiche. */
+export const CATEGORIE_DE_FAMILLE: Record<Famille, Categorie> = {
+  concours_emploi: 'concours',
+  concours_ecole: 'concours',
+  competition: 'concours',
+  certification: 'certification',
+  test_langue: 'certification',
+  recrutement: 'recrutement',
+  programme_jeunes_pro: 'recrutement',
+  volontariat: 'recrutement',
+}
+
+export function categorieDe(famille: Famille): Categorie {
+  return CATEGORIE_DE_FAMILLE[famille]
+}
+
+/** Ce que le candidat doit comprendre de chaque catégorie, et ce que Studia lui propose. */
+export const INFOS_CATEGORIES: Record<Categorie, { libelle: string; pluriel: string; definition: string; offre: string; couleur: string }> =
+  {
+    concours: {
+      libelle: 'Concours',
+      pluriel: 'Concours',
+      definition:
+        'Une sélection à date fixe, avec des épreuves écrites puis un oral, et un nombre de places limité : banques centrales, écoles, fonction publique. Les meilleurs sont classés et retenus.',
+      offre: 'Préparation en ligne calée sur le temps qu’il vous reste : Standard, Intensif ou Commando.',
+      couleur: 'bg-[#e97e42] text-white',
+    },
+    certification: {
+      libelle: 'Certification',
+      pluriel: 'Certifications',
+      definition:
+        'Un examen que vous passez quand vous voulez, souvent en ligne, pour prouver une compétence reconnue : Microsoft, Google, AWS, gestion de projet, tests de langue. Pas de classement : il suffit d’atteindre le score demandé.',
+      offre: 'Préparation à l’examen en ligne, au rythme de la date que vous choisissez.',
+      couleur: 'bg-sky-600 text-white',
+    },
+    recrutement: {
+      libelle: 'Recrutement',
+      pluriel: 'Recrutements',
+      definition:
+        'Une offre d’emploi ou un programme de recrutement : pas d’épreuve écrite commune. La sélection se fait sur dossier, puis en un ou plusieurs entretiens devant des recruteurs.',
+      offre:
+        'Préparation à l’entretien : vous passez plusieurs entretiens simulés face à des profils de recruteurs différents, avec des questions qui changent à chaque fois, et des tests techniques du métier visé. Prix unique, sans formule intensive.',
+      couleur: 'bg-emerald-600 text-white',
+    },
+  }
 
 export const ZONES = ['afrique_centrale', 'afrique_ouest', 'europe', 'etats_unis', 'monde'] as const
 export type Zone = (typeof ZONES)[number]
@@ -363,11 +416,41 @@ export function prixParcours(prixStandard: number | null, parcours: Parcours): n
   return Math.max(prixStandard, PRIX_PLANCHER[parcours] ?? 0)
 }
 
+/** Préparation à l'entretien d'un recrutement (prix unique, quel que soit le temps restant). */
+export const PRIX_PREPA_ENTRETIEN = 30_000
+
 /** Ce que paie le candidat pour sa demande : inscription seule, ou préparation (inscription offerte). */
-export function prixDemande(prixStandard: number | null, parcours: Parcours, besoin: Besoin): number | null {
+export function prixDemande(
+  prixStandard: number | null,
+  parcours: Parcours,
+  besoin: Besoin,
+  categorie: Categorie = 'concours',
+): number | null {
   if (besoin === 'inscription') return PRIX_INSCRIPTION_SEULE
+  if (categorie === 'recrutement') return PRIX_PREPA_ENTRETIEN
   return prixParcours(prixStandard, parcours)
 }
+
+/** Libellé d'un besoin selon la catégorie de la fiche. */
+export function libelleBesoin(besoin: Besoin, categorie: Categorie): string {
+  if (besoin === 'les_deux') return 'Les deux'
+  if (categorie === 'recrutement') {
+    return besoin === 'preparation' ? 'La préparation à l’entretien' : 'L’aide à la candidature (dossier, CV, lettre)'
+  }
+  if (categorie === 'certification') {
+    return besoin === 'preparation' ? 'La préparation à l’examen' : 'L’aide à l’inscription à l’examen'
+  }
+  return LIBELLES_BESOINS[besoin]
+}
+
+/** Exercices de la préparation à l'entretien, affichés sur les fiches de recrutement. */
+export const EXERCICES_ENTRETIEN = [
+  'Plusieurs entretiens simulés, comme si vous passiez devant plusieurs recruteurs',
+  'Des profils de recruteurs différents : RH, futur manager, jury technique',
+  'Des questions qui changent à chaque entretien : parcours, motivation, mises en situation, questions pièges',
+  'Des tests techniques du métier visé, corrigés comme ceux des recruteurs',
+  'Un retour après chaque entretien, pour corriger vos réponses avant le vrai',
+]
 
 /** Grille affichée sur la fiche : une ligne par formule, la formule conseillée en premier plan. */
 export const FORMULES_AFFICHEES: Array<{ parcours: Parcours; delai: string }> = [
