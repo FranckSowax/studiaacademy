@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils'
 import { formatRelativeTime, initials } from '@/lib/inbox/list'
 import type { ConversationDetail, ThreadMessageDto } from '@/lib/inbox/dto'
 import type { MessageStatus } from '@/lib/inbox/acks'
+import { usageOutcome } from '@/lib/copilot/suggestion-rules'
 import { CopilotPanel } from './CopilotPanel'
 import { InboxComposer } from './InboxComposer'
 
@@ -190,6 +191,39 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
     // En volet (petit écran), on le ferme pour laisser voir la zone de réponse.
     if (!window.matchMedia('(min-width: 1600px)').matches) setCopilotOpen(false)
   }, [])
+
+  // Mesure d'usage des suggestions : choisie, puis envoyée telle quelle ou modifiée.
+  const pendingSuggestion = useRef<{ conversationId: string; strategy: string; text: string } | null>(null)
+  const reportUsage = useCallback(
+    (strategy: string, outcome: 'chosen' | 'sent_as_is' | 'sent_modified') => {
+      void fetch(`/api/inbox/conversations/${conversationId}/copilot/suggestions`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ strategy, outcome }),
+      }).catch(() => undefined)
+    },
+    [conversationId],
+  )
+  const chooseSuggestion = useCallback(
+    (s: { strategy: string; text: string }) => {
+      pendingSuggestion.current = { conversationId, ...s }
+      reportUsage(s.strategy, 'chosen')
+      insertFromCopilot(s.text)
+    },
+    [conversationId, insertFromCopilot, reportUsage],
+  )
+  const onTextSent = useCallback(
+    (sent: string) => {
+      const pending = pendingSuggestion.current
+      pendingSuggestion.current = null
+      if (pending && pending.conversationId === conversationId) reportUsage(pending.strategy, usageOutcome(pending.text, sent))
+    },
+    [conversationId, reportUsage],
+  )
+  useEffect(() => {
+    pendingSuggestion.current = null
+  }, [conversationId])
+
   const scrollRef = useRef<HTMLDivElement>(null)
   const lastCountRef = useRef(0)
   /** Conversation affichée : une réponse tardive d'une autre conversation est ignorée. */
@@ -432,6 +466,7 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
         contact={{ name: detail.name, phone: detail.phoneDisplay || null }}
         threadImages={threadImages}
         injection={injection}
+        onTextSent={onTextSent}
         onSent={() => {
           void load()
           onChanged()
@@ -465,6 +500,7 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
             messageCount={messages.length}
             onClose={() => setCopilotOpen(false)}
             onInsert={insertFromCopilot}
+            onUseSuggestion={chooseSuggestion}
           />
         </aside>
       )}

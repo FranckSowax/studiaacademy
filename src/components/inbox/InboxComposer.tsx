@@ -53,9 +53,19 @@ interface InboxComposerProps {
   onThreadAction: (action: ThreadAction) => void
   /** Texte à insérer venu du copilote ; un nouvel `id` déclenche l'insertion (jamais d'envoi). */
   injection?: { id: number; text: string } | null
+  /** Appelé après l'envoi réussi d'un texte (mesure d'usage des suggestions du copilote). */
+  onTextSent?: (text: string) => void
 }
 
-export function InboxComposer({ conversationId, contact, threadImages, onSent, onThreadAction, injection }: InboxComposerProps) {
+export function InboxComposer({
+  conversationId,
+  contact,
+  threadImages,
+  onSent,
+  onThreadAction,
+  injection,
+  onTextSent,
+}: InboxComposerProps) {
   const [text, setText] = useState(() => drafts.get(conversationId) ?? '')
   const [panel, setPanel] = useState<Panel>(null)
   const [cartTab, setCartTab] = useState<'offres' | 'fia'>('offres')
@@ -159,6 +169,7 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
       setText('')
       setAttached(null)
       drafts.delete(conversationId)
+      onTextSent?.(value)
     }
   }
 

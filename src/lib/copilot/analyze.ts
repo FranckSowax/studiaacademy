@@ -68,37 +68,51 @@ export function copilotMaxTokens(env: Record<string, string | undefined> = proce
   return Number.isInteger(n) && n >= 1000 && n <= 32000 ? n : 6000
 }
 
-/** Appel au modèle avec le fournisseur de la messagerie. */
-export const defaultChat: ChatFn = async (messages) => {
-  const settings = { ...analysisSettings(), maxTokens: copilotMaxTokens() }
-  const model = process.env.INBOX_COPILOT_MODEL?.trim() || settings.model
-  if (settings.provider === 'openrouter') {
-    if (!model || !process.env.OPENROUTER_API_KEY) throw new ModelNotConfiguredError('openrouter')
-    const res = await openRouterChat({
-      model,
-      messages,
+/** Délai d'attente d'un appel au modèle, sous la durée maximale des routes (120 s). */
+const MODEL_TIMEOUT_MS = 110_000
+
+/**
+ * Fabrique l'appel au modèle avec le fournisseur de la messagerie.
+ * `reasoning: false` coupe le raisonnement (OpenRouter `enabled: false`).
+ * WHY: pour les réponses suggérées, z-ai/glm-4.7-flash avec raisonnement
+ * dépassait 115 s sans rien écrire ; sans raisonnement, 34 s et un JSON valide.
+ */
+export function makeChat(options: { reasoning: boolean }): ChatFn {
+  return async (messages) => {
+    const settings = { ...analysisSettings(), maxTokens: copilotMaxTokens() }
+    const model = process.env.INBOX_COPILOT_MODEL?.trim() || settings.model
+    if (settings.provider === 'openrouter') {
+      if (!model || !process.env.OPENROUTER_API_KEY) throw new ModelNotConfiguredError('openrouter')
+      const res = await openRouterChat({
+        model,
+        messages,
+        temperature: 0.1,
+        maxTokens: settings.maxTokens,
+        jsonObject: true,
+        reasoning: options.reasoning ? { effort: 'low', exclude: true } : { enabled: false },
+        timeoutMs: MODEL_TIMEOUT_MS,
+      })
+      return {
+        content: res.content,
+        usage: res.usage,
+        cost: res.cost !== null ? { amount: res.cost, currency: OPENROUTER_COST_UNIT } : computeAnalysisCost(res.usage, settings.pricing),
+        model: `openrouter:${model}`,
+      }
+    }
+    if (!process.env.MISTRAL_API_KEY) throw new ModelNotConfiguredError('mistral')
+    const res = await mistralChatWithUsage({
+      model: (model ?? 'mistral-small-latest') as MistralModel,
       temperature: 0.1,
       maxTokens: settings.maxTokens,
-      jsonObject: true,
-      reasoning: { effort: 'low', exclude: true },
+      jsonMode: true,
+      messages,
     })
-    return {
-      content: res.content,
-      usage: res.usage,
-      cost: res.cost !== null ? { amount: res.cost, currency: OPENROUTER_COST_UNIT } : computeAnalysisCost(res.usage, settings.pricing),
-      model: `openrouter:${model}`,
-    }
+    return { content: res.content, usage: res.usage, cost: computeAnalysisCost(res.usage, settings.pricing), model: `mistral:${model}` }
   }
-  if (!process.env.MISTRAL_API_KEY) throw new ModelNotConfiguredError('mistral')
-  const res = await mistralChatWithUsage({
-    model: (model ?? 'mistral-small-latest') as MistralModel,
-    temperature: 0.1,
-    maxTokens: settings.maxTokens,
-    jsonMode: true,
-    messages,
-  })
-  return { content: res.content, usage: res.usage, cost: computeAnalysisCost(res.usage, settings.pricing), model: `mistral:${model}` }
 }
+
+/** Appel au modèle pour l'analyse : raisonnement court (l'extraction y gagne). */
+export const defaultChat: ChatFn = makeChat({ reasoning: true })
 
 const DAY_MS = 86_400_000
 

@@ -30,6 +30,7 @@ import { cn } from '@/lib/utils'
 import { FORMATION_TYPES, FORMATS } from '@/lib/copilot/criteria'
 import type { CopilotPanelDto, CopilotPanelResult, FieldView } from '@/lib/copilot/panel-state'
 import type { SectionId } from '@/lib/copilot/panel-plan'
+import type { SuggestOutcome } from '@/lib/copilot/suggest'
 import { INTENT_KEYS, INTENTS } from '@/lib/copilot/taxonomy'
 
 interface Outcome {
@@ -256,6 +257,90 @@ function NextQuestion({ question, onInsert }: { question: string; onInsert?: (te
   )
 }
 
+type Suggestion = { strategy: string; text: string }
+
+/**
+ * Réponses suggérées : à la demande (un appel au modèle par clic, borné par
+ * jour). Le code a déjà écarté ce qui contenait un montant, une date, un lien
+ * ou une promesse ; l'écran dit combien. « Utiliser » remplit la zone de
+ * réponse : un humain relit et envoie.
+ */
+function SuggestionsSection({
+  conversationId,
+  messageCount,
+  onUse,
+}: {
+  conversationId: string
+  messageCount: number
+  onUse: (s: Suggestion) => void
+}) {
+  const [result, setResult] = useState<{ outcome: SuggestOutcome; at: Date; count: number } | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setResult(null)
+    setError(null)
+  }, [conversationId])
+
+  const run = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch(`/api/inbox/conversations/${conversationId}/copilot/suggestions`, { method: 'POST' })
+      const data = await res.json()
+      if (!res.ok) throw new Error(data.error ?? 'Suggestions indisponibles')
+      setResult({ outcome: data.outcome, at: new Date(), count: messageCount })
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Suggestions indisponibles')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const o = result?.outcome
+  return (
+    <section aria-label="Réponses suggérées" className="rounded-lg border bg-white p-3 dark:bg-slate-900">
+      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+        <MessageSquareQuote className="size-3.5" /> Réponses suggérées
+      </h3>
+      {error && <p className="mt-1 rounded bg-red-50 px-2 py-1 text-xs text-red-700">{error}</p>}
+      {o?.status === 'skipped' && <p className="mt-1 rounded bg-amber-50 px-2 py-1 text-xs text-amber-800">{o.message}</p>}
+      {o?.status === 'ok' && (
+        <>
+          {o.suggestions.length === 0 && <p className="mt-1 text-xs text-slate-500">Aucune proposition valable cette fois.</p>}
+          <ul className="mt-2 space-y-2">
+            {o.suggestions.map((s) => (
+              <li key={s.strategy} className="rounded border p-2">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-700">
+                  {s.label}
+                  {s.source === 'copilot' && <span className="ml-1 font-normal normal-case text-slate-500">· question du copilote</span>}
+                </p>
+                <p className="mt-0.5 whitespace-pre-wrap text-sm">{s.text}</p>
+                <Button size="sm" variant="outline" className="mt-1.5" onClick={() => onUse(s)}>
+                  <CornerDownLeft /> Utiliser
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {o.rejectedTotal > 0 && (
+            <p className="mt-2 text-[11px] text-slate-500">
+              {o.rejectedTotal} proposition{o.rejectedTotal > 1 ? 's' : ''} écartée{o.rejectedTotal > 1 ? 's' : ''} par le filtre (
+              {o.rejected.map((r) => `${r.label} : ${r.count}`).join(', ')}).
+            </p>
+          )}
+        </>
+      )}
+      {result && result.count !== messageCount && <p className="mt-1 text-[11px] text-amber-700">Nouveau message depuis : proposez de nouveau.</p>}
+      <Button size="sm" variant={o ? 'ghost' : 'outline'} className="mt-2" onClick={run} disabled={loading}>
+        {loading ? <Loader2 className="animate-spin" /> : <Sparkles />}
+        {loading ? 'Rédaction…' : o ? 'Proposer d’autres réponses' : 'Proposer des réponses'}
+      </Button>
+      <p className="mt-1 text-[10px] text-slate-400">Jamais de prix, de date ni de lien : ils viennent du panier et des fiches.</p>
+    </section>
+  )
+}
+
 interface CopilotPanelProps {
   conversationId: string
   /** Nombre de messages du fil : quand il change, le panneau se met à jour. */
@@ -263,6 +348,8 @@ interface CopilotPanelProps {
   onClose?: () => void
   /** Place un texte dans la zone de réponse (jamais d'envoi). */
   onInsert?: (text: string) => void
+  /** Une réponse suggérée est choisie : elle va dans la zone de réponse (jamais d'envoi). */
+  onUseSuggestion?: (s: Suggestion) => void
 }
 
 /**
@@ -270,7 +357,7 @@ interface CopilotPanelProps {
  * qui manque, quoi faire ensuite. Les corrections de l'équipe priment sur
  * l'analyse. N'envoie jamais rien au client.
  */
-export function CopilotPanel({ conversationId, messageCount, onClose, onInsert }: CopilotPanelProps) {
+export function CopilotPanel({ conversationId, messageCount, onClose, onInsert, onUseSuggestion }: CopilotPanelProps) {
   const [panel, setPanel] = useState<CopilotPanelResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
@@ -439,6 +526,11 @@ export function CopilotPanel({ conversationId, messageCount, onClose, onInsert }
             </Button>
           </div>
         </section>
+
+        {/* Réponses suggérées : jamais pour une réclamation (passage de main) */}
+        {onUseSuggestion && !INTENTS[p.intent].handover && (
+          <SuggestionsSection conversationId={conversationId} messageCount={messageCount} onUse={onUseSuggestion} />
+        )}
 
         {/* Sections pilotées par l'intention */}
         {p.sections.map((s) => {
