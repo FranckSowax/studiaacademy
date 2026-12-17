@@ -19,8 +19,11 @@ import { CONFIDENCES, fromLegacyIntent, INTENTS, isIntent, type Confidence, type
 type Db = ReturnType<typeof createAdminClient>
 
 export interface FieldView {
+  kind: 'criterion' | 'fact'
   key: string
   label: string
+  /** Valeur brute (pour confirmer ou pré-remplir une correction), null si inconnue. */
+  value: string | number | null
   /** Valeur lisible (format, montant, mois), null si inconnue. */
   display: string | null
   state: FieldState
@@ -81,8 +84,17 @@ export function displayCriterion(key: CriterionKey, value: string | number | nul
   }
 }
 
-function view(key: string, label: string, merged: MergedField, display: string | null): FieldView {
-  return { key, label, display, state: merged.state, stateLabel: FIELD_STATES[merged.state], sourceRef: merged.sourceMessageId }
+function view(kind: FieldView['kind'], key: string, label: string, merged: MergedField, display: string | null): FieldView {
+  return {
+    kind,
+    key,
+    label,
+    value: merged.value,
+    display,
+    state: merged.state,
+    stateLabel: FIELD_STATES[merged.state],
+    sourceRef: merged.sourceMessageId,
+  }
 }
 
 /**
@@ -178,12 +190,12 @@ export async function getCopilotPanel(conversationId: string, deps: { db?: Db } 
   const criteria = CRITERION_KEYS.flatMap((key) => {
     const m = criteriaMerged.get(key) as MergedField
     if (m.state === 'unknown' && !requiredKeys.has(`criterion:${key}`)) return []
-    return [view(key, CRITERIA_LABELS[key], m, displayCriterion(key, m.value))]
+    return [view('criterion', key, CRITERIA_LABELS[key], m, displayCriterion(key, m.value))]
   })
   const facts = FACT_KEYS.flatMap((key) => {
     const m = factsMerged.get(key) as MergedField
     if (m.state === 'unknown' && !requiredKeys.has(`fact:${key}`)) return []
-    return [view(key, FACTS[key].label, m, m.value === null ? null : String(m.value))]
+    return [view('fact', key, FACTS[key].label, m, m.value === null ? null : String(m.value))]
   })
 
   return {

@@ -13,60 +13,8 @@ import { panelPlan } from './panel-plan'
 import { getCopilotPanel, type CopilotPanelDto } from './panel-state'
 import { qualificationStatus } from './qualification'
 import { COPILOT_SCHEMA_VERSION } from './taxonomy'
+import { fakeDb } from './test-fake-db'
 
-// ── Fausse base : le sous-ensemble de PostgREST utilisé par le copilote ──
-
-type Row = Record<string, unknown>
-
-function fakeDb(tables: Record<string, Row[]> = {}) {
-  const t = (name: string) => (tables[name] ??= [])
-  const from = (name: string) => {
-    const filters: ((r: Row) => boolean)[] = []
-    let patch: Row | null = null
-    let countOnly = false
-    let sort: { col: string; asc: boolean } | null = null
-    let max = Infinity
-    const rows = () => {
-      let out = t(name).filter((r) => filters.every((f) => f(r)))
-      if (sort) {
-        const { col, asc } = sort
-        out = [...out].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1))
-      }
-      return out.slice(0, max)
-    }
-    const q = {
-      select: (_cols?: string, opts?: { count?: string; head?: boolean }) => ((countOnly = !!opts?.head), q),
-      eq: (col: string, val: unknown) => (filters.push((r) => r[col] === val), q),
-      gte: (col: string, val: string) => (filters.push((r) => String(r[col]) >= val), q),
-      not: (col: string) => (filters.push((r) => r[col] != null), q),
-      or: (expr: string) => {
-        const cutoff = /lt\."([^"]+)"/.exec(expr)?.[1] ?? ''
-        filters.push((r) => r.copilot_lock_at == null || String(r.copilot_lock_at) < cutoff)
-        return q
-      },
-      order: (col: string, o?: { ascending?: boolean }) => ((sort = { col, asc: o?.ascending !== false }), q),
-      limit: (n: number) => ((max = n), q),
-      update: (p: Row) => ((patch = p), q),
-      maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),
-      then: (resolve: (v: unknown) => void) => {
-        const found = rows()
-        if (patch) for (const r of found) Object.assign(r, patch)
-        resolve(countOnly ? { count: found.length, data: null, error: null } : { data: found, error: null })
-      },
-      upsert: async (row: Row, opts?: { onConflict?: string }) => {
-        const key = opts?.onConflict ?? 'key'
-        const i = t(name).findIndex((r) => r[key] === row[key])
-        const stamped = { ...row, updated_at: '2026-12-17T10:00:00.000Z' }
-        if (i >= 0) t(name)[i] = stamped
-        else t(name).push(stamped)
-        return { error: null }
-      },
-      insert: async (row: Row) => (t(name).push({ ...row, created_at: '2026-12-17T10:00:00.000Z' }), { error: null }),
-    }
-    return q
-  }
-  return { db: { from } as never, tables }
-}
 
 const CONV = '11111111-1111-4111-8111-111111111111'
 const me = { id: 'u1', name: 'Awa', role: 'collab' as const }

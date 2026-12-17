@@ -183,6 +183,13 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
   useEffect(() => {
     if (!window.matchMedia('(min-width: 1600px)').matches) setCopilotOpen(false)
   }, [])
+  /** Texte proposé par le copilote, inséré dans la zone de réponse (jamais envoyé). */
+  const [injection, setInjection] = useState<{ id: number; text: string } | null>(null)
+  const insertFromCopilot = useCallback((text: string) => {
+    setInjection({ id: Date.now(), text })
+    // En volet (petit écran), on le ferme pour laisser voir la zone de réponse.
+    if (!window.matchMedia('(min-width: 1600px)').matches) setCopilotOpen(false)
+  }, [])
   const scrollRef = useRef<HTMLDivElement>(null)
   const lastCountRef = useRef(0)
   /** Conversation affichée : une réponse tardive d'une autre conversation est ignorée. */
@@ -424,6 +431,7 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
         conversationId={conversationId}
         contact={{ name: detail.name, phone: detail.phoneDisplay || null }}
         threadImages={threadImages}
+        injection={injection}
         onSent={() => {
           void load()
           onChanged()
@@ -452,7 +460,12 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
           aria-label="Copilote"
           className="absolute inset-y-0 right-0 z-20 w-full max-w-sm border-l bg-slate-50 shadow-xl dark:bg-slate-950 min-[1600px]:static min-[1600px]:z-auto min-[1600px]:w-[340px] min-[1600px]:max-w-none min-[1600px]:shadow-none"
         >
-          <CopilotPanel conversationId={conversationId} messageCount={messages.length} onClose={() => setCopilotOpen(false)} />
+          <CopilotPanel
+            conversationId={conversationId}
+            messageCount={messages.length}
+            onClose={() => setCopilotOpen(false)}
+            onInsert={insertFromCopilot}
+          />
         </aside>
       )}
     </div>

@@ -5,14 +5,20 @@ import Link from 'next/link'
 import {
   AlertTriangle,
   Building2,
+  Check,
   CheckCircle2,
   CircleDashed,
   ClipboardList,
+  Copy,
+  CornerDownLeft,
   CreditCard,
+  Eraser,
   LifeBuoy,
   Loader2,
   MessageSquareQuote,
+  Pencil,
   RefreshCw,
+  RotateCcw,
   Search,
   ShoppingBag,
   Sparkles,
@@ -21,8 +27,10 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import type { CopilotPanelResult, FieldView } from '@/lib/copilot/panel-state'
+import { FORMATION_TYPES, FORMATS } from '@/lib/copilot/criteria'
+import type { CopilotPanelDto, CopilotPanelResult, FieldView } from '@/lib/copilot/panel-state'
 import type { SectionId } from '@/lib/copilot/panel-plan'
+import { INTENT_KEYS, INTENTS } from '@/lib/copilot/taxonomy'
 
 interface Outcome {
   status: 'analyzed' | 'skipped'
@@ -57,6 +65,9 @@ const STATE_STYLE: Record<FieldView['state'], string> = {
   unknown: 'bg-slate-100 text-slate-500',
 }
 
+/** Choix fermés : ce qui se sélectionne au lieu de se saisir. */
+const CHOICES: Record<string, Record<string, string>> = { format: FORMATS, formationType: FORMATION_TYPES }
+
 /** Fait défiler le fil jusqu'au message et le surligne un instant. */
 function showMessage(ref: string) {
   const el = document.getElementById(`msg-${ref}`)
@@ -66,25 +77,182 @@ function showMessage(ref: string) {
   window.setTimeout(() => el.classList.remove('ring-2', 'ring-emerald-500', 'rounded-2xl'), 1800)
 }
 
-function FieldRow({ f }: { f: FieldView }) {
+type Mutate = (method: 'PUT' | 'DELETE', body: Record<string, unknown>) => Promise<boolean>
+
+const iconButton = 'rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 disabled:opacity-40 dark:hover:bg-slate-800'
+
+function FieldEditor({ f, busy, onSave, onCancel }: { f: FieldView; busy: boolean; onSave: (value: string) => void; onCancel: () => void }) {
+  const [value, setValue] = useState(f.value === null ? '' : String(f.value))
+  const choices = CHOICES[f.key]
+  const input =
+    'w-full rounded border bg-white px-1.5 py-0.5 text-sm dark:bg-slate-900'
   return (
-    <li className="flex items-start gap-2 py-1">
-      <span className="w-28 shrink-0 text-xs text-slate-500">{f.label}</span>
-      <span className="min-w-0 flex-1 text-sm">
-        {f.display ?? <span className="text-slate-400">—</span>}
-        {f.sourceRef && (
-          <button
-            type="button"
-            onClick={() => showMessage(f.sourceRef as string)}
-            className="ml-1 text-[11px] text-emerald-700 underline hover:text-emerald-900"
-            title="Voir le message d’où vient cette information"
-          >
-            voir
+    <form
+      className="mt-1 flex items-center gap-1"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (value.trim()) onSave(value.trim())
+      }}
+    >
+      {choices ? (
+        <select aria-label={f.label} className={input} value={value} onChange={(e) => setValue(e.target.value)} autoFocus>
+          <option value="">Choisir…</option>
+          {Object.entries(choices).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input
+          aria-label={f.label}
+          className={input}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          type={f.key === 'period' ? 'month' : f.key === 'budgetMax' || f.key === 'participants' ? 'number' : 'text'}
+          min={f.key === 'participants' || f.key === 'budgetMax' ? 1 : undefined}
+          maxLength={120}
+          autoFocus
+        />
+      )}
+      <Button type="submit" size="icon-sm" disabled={busy || !value.trim()} aria-label="Enregistrer">
+        {busy ? <Loader2 className="animate-spin" /> : <Check />}
+      </Button>
+      <Button type="button" size="icon-sm" variant="ghost" onClick={onCancel} aria-label="Annuler">
+        <X />
+      </Button>
+    </form>
+  )
+}
+
+function FieldRow({ f, mutate }: { f: FieldView; mutate: Mutate }) {
+  const [editing, setEditing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const act = async (method: 'PUT' | 'DELETE', body: Record<string, unknown>) => {
+    setBusy(true)
+    const ok = await mutate(method, { kind: f.kind, key: f.key, ...body })
+    setBusy(false)
+    if (ok) setEditing(false)
+  }
+  const canConfirm = (f.state === 'detected' || f.state === 'uncertain') && f.value !== null
+  const canClear = f.value !== null
+  const canReset = f.state === 'corrected' || f.state === 'confirmed' || f.state === 'cleared'
+
+  return (
+    <li className="py-1.5">
+      <div className="flex items-start gap-2">
+        <span className="w-28 shrink-0 text-xs text-slate-500">{f.label}</span>
+        <span className="min-w-0 flex-1 text-sm">
+          {f.display ?? <span className="text-slate-400">—</span>}
+          {f.sourceRef && (
+            <button
+              type="button"
+              onClick={() => showMessage(f.sourceRef as string)}
+              className="ml-1 text-[11px] text-emerald-700 underline hover:text-emerald-900"
+              title="Voir le message d’où vient cette information"
+            >
+              voir
+            </button>
+          )}
+        </span>
+        <span className={cn('shrink-0 rounded px-1.5 text-[10px] font-medium', STATE_STYLE[f.state])}>{f.stateLabel}</span>
+      </div>
+      {!editing && (
+        <div className="mt-0.5 flex justify-end gap-0.5">
+          {canConfirm && (
+            <button type="button" className={iconButton} disabled={busy} onClick={() => act('PUT', { state: 'confirmed', value: f.value })} title="Confirmer" aria-label={`Confirmer : ${f.label}`}>
+              <Check className="size-3.5" />
+            </button>
+          )}
+          <button type="button" className={iconButton} disabled={busy} onClick={() => setEditing(true)} title="Corriger" aria-label={`Corriger : ${f.label}`}>
+            <Pencil className="size-3.5" />
+          </button>
+          {canClear && (
+            <button type="button" className={iconButton} disabled={busy} onClick={() => act('PUT', { state: 'cleared' })} title="Effacer" aria-label={`Effacer : ${f.label}`}>
+              <Eraser className="size-3.5" />
+            </button>
+          )}
+          {canReset && (
+            <button type="button" className={iconButton} disabled={busy} onClick={() => act('DELETE', {})} title="Rendre à l’analyse" aria-label={`Rendre à l’analyse : ${f.label}`}>
+              <RotateCcw className="size-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+      {editing && <FieldEditor f={f} busy={busy} onSave={(value) => act('PUT', { state: 'corrected', value })} onCancel={() => setEditing(false)} />}
+    </li>
+  )
+}
+
+function IntentEditor({ p, mutate }: { p: CopilotPanelDto; mutate: Mutate }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const act = async (method: 'PUT' | 'DELETE', body: Record<string, unknown>) => {
+    setBusy(true)
+    if (await mutate(method, { kind: 'intent', key: 'intent', ...body })) setOpen(false)
+    setBusy(false)
+  }
+  if (!open) {
+    return (
+      <span className="ml-auto flex gap-0.5">
+        <button type="button" className={iconButton} onClick={() => setOpen(true)} title="Corriger l’intention" aria-label="Corriger l’intention">
+          <Pencil className="size-3.5" />
+        </button>
+        {p.intentSource === 'forced' && (
+          <button type="button" className={iconButton} disabled={busy} onClick={() => act('DELETE', {})} title="Rendre l’intention à l’analyse" aria-label="Rendre l’intention à l’analyse">
+            <RotateCcw className="size-3.5" />
           </button>
         )}
       </span>
-      <span className={cn('shrink-0 rounded px-1.5 text-[10px] font-medium', STATE_STYLE[f.state])}>{f.stateLabel}</span>
-    </li>
+    )
+  }
+  return (
+    <span className="mt-1 flex w-full items-center gap-1">
+      <select
+        aria-label="Intention"
+        autoFocus
+        defaultValue={p.intent}
+        disabled={busy}
+        className="w-full rounded border bg-white px-1.5 py-0.5 text-sm dark:bg-slate-900"
+        onChange={(e) => act('PUT', { state: 'corrected', value: e.target.value })}
+      >
+        {INTENT_KEYS.map((k) => (
+          <option key={k} value={k}>
+            {INTENTS[k].label}
+          </option>
+        ))}
+      </select>
+      <Button type="button" size="icon-sm" variant="ghost" onClick={() => setOpen(false)} aria-label="Annuler">
+        <X />
+      </Button>
+    </span>
+  )
+}
+
+function NextQuestion({ question, onInsert }: { question: string; onInsert?: (text: string) => void }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <div className="mt-2 rounded border border-amber-200 bg-white p-2 dark:border-amber-900 dark:bg-slate-900">
+      <p className="text-sm">{question}</p>
+      <div className="mt-1.5 flex flex-wrap gap-1">
+        {onInsert && (
+          <Button size="sm" variant="outline" onClick={() => onInsert(question)}>
+            <CornerDownLeft /> Mettre dans la réponse
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={async () => {
+            await navigator.clipboard.writeText(question)
+            setCopied(true)
+            window.setTimeout(() => setCopied(false), 1500)
+          }}
+        >
+          {copied ? <Check /> : <Copy />} {copied ? 'Copiée' : 'Copier'}
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -93,13 +261,16 @@ interface CopilotPanelProps {
   /** Nombre de messages du fil : quand il change, le panneau se met à jour. */
   messageCount: number
   onClose?: () => void
+  /** Place un texte dans la zone de réponse (jamais d'envoi). */
+  onInsert?: (text: string) => void
 }
 
 /**
- * Panneau latéral du copilote, en lecture : ce que veut le contact, ce qu'on
- * sait, ce qui manque, quoi faire ensuite. N'envoie jamais rien.
+ * Panneau latéral du copilote : ce que veut le contact, ce qu'on sait, ce
+ * qui manque, quoi faire ensuite. Les corrections de l'équipe priment sur
+ * l'analyse. N'envoie jamais rien au client.
  */
-export function CopilotPanel({ conversationId, messageCount, onClose }: CopilotPanelProps) {
+export function CopilotPanel({ conversationId, messageCount, onClose, onInsert }: CopilotPanelProps) {
   const [panel, setPanel] = useState<CopilotPanelResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [running, setRunning] = useState(false)
@@ -143,6 +314,28 @@ export function CopilotPanel({ conversationId, messageCount, onClose }: CopilotP
       setError(e instanceof Error ? e.message : 'Lecture impossible')
     }
   }, [conversationId, messageCount, analyze])
+
+  const mutate: Mutate = useCallback(
+    async (method, body) => {
+      try {
+        const res = await fetch(`/api/inbox/conversations/${conversationId}/copilot/fields`, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        })
+        const data = await res.json()
+        if (currentId.current !== conversationId) return false
+        if (!res.ok) throw new Error(data.error ?? 'Enregistrement impossible')
+        setPanel(data.panel)
+        setError(null)
+        return true
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Enregistrement impossible')
+        return false
+      }
+    },
+    [conversationId],
+  )
 
   useEffect(() => {
     if (currentId.current !== conversationId) {
@@ -210,6 +403,7 @@ export function CopilotPanel({ conversationId, messageCount, onClose }: CopilotP
             {p.language && p.language !== 'fr' && (
               <span className="rounded bg-sky-50 px-1.5 text-[10px] font-medium uppercase text-sky-800">{p.language}</span>
             )}
+            <IntentEditor key={`${p.intent}:${p.intentSource}`} p={p} mutate={mutate} />
           </div>
           {p.secondaryIntents.length > 0 && (
             <p className="mt-1 text-xs text-slate-500">Aussi : {p.secondaryIntents.map((s) => s.label).join(', ')}</p>
@@ -269,7 +463,14 @@ export function CopilotPanel({ conversationId, messageCount, onClose }: CopilotP
                   </span>
                 )}
               </h3>
-              <p className="mt-1 text-sm">{s.hint}</p>
+              {s.id === 'qualification' && p.qualification.nextQuestion ? (
+                <>
+                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Question à poser :</p>
+                  <NextQuestion question={p.qualification.nextQuestion} onInsert={onInsert} />
+                </>
+              ) : (
+                <p className="mt-1 text-sm">{s.hint}</p>
+              )}
 
               {s.id === 'qualification' && (
                 <ul className="mt-2 space-y-0.5">
@@ -294,7 +495,7 @@ export function CopilotPanel({ conversationId, messageCount, onClose }: CopilotP
           )
         })}
 
-        {/* Ce qu'on sait */}
+        {/* Ce qu'on sait — modifiable : la correction de l'équipe prime */}
         {(p.criteria.length > 0 || p.facts.length > 0) && (
           <section aria-label="Informations" className="rounded-lg border bg-white p-3 dark:bg-slate-900">
             <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
@@ -302,7 +503,7 @@ export function CopilotPanel({ conversationId, messageCount, onClose }: CopilotP
             </h3>
             <ul className="mt-1 divide-y">
               {[...p.criteria, ...p.facts].map((f) => (
-                <FieldRow key={f.key} f={f} />
+                <FieldRow key={`${f.kind}:${f.key}:${f.state}:${String(f.value)}`} f={f} mutate={mutate} />
               ))}
             </ul>
           </section>
