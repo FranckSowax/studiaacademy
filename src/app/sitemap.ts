@@ -19,10 +19,17 @@ const BASE_URL = getAppConfig().brand.siteUrl
 async function formationsEnLigneRoutes(): Promise<MetadataRoute.Sitemap> {
   try {
     const supabase = await createClient()
-    const { data } = await supabase
+    // WHY: une préparation rattachée à une fiche concours n'a pas de page à elle
+    // (elle renvoie vers /concours/<slug>). Avant la migration formations_concours,
+    // la colonne manque : on relit sans le filtre.
+    const avecFiltre = await supabase
       .from('formations')
       .select('slug, updated_at, created_at')
       .eq('is_published', true)
+      .is('concours_id', null)
+    const { data } = avecFiltre.error
+      ? await supabase.from('formations').select('slug, updated_at, created_at').eq('is_published', true)
+      : avecFiltre
     return (data ?? []).map((f) => ({
       url: `${BASE_URL}/formations/en-ligne/${f.slug}`,
       lastModified: new Date(f.updated_at ?? f.created_at ?? Date.now()),

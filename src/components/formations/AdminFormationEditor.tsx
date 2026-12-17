@@ -13,7 +13,16 @@ import { INTRO_VIDEO_MAX, resoudreVideoIntro, vignetteVideoIntro } from '@/lib/f
 import { capturerVignette } from '@/lib/formations/video-capture'
 import { SECTEURS } from '@/lib/secteurs'
 import { LIBELLES_TYPE_FORMATION, normaliserTypeFormation, TYPES_FORMATION } from '@/lib/formations/type-formation'
+import { FORMULES, LIBELLES_FORMULES } from '@/lib/concours/preparation'
 import type { Formation } from '@/types/formation'
+
+/** Fiche concours proposée au rattachement d'une préparation. */
+export interface OptionConcours {
+  id: string
+  intitule: string
+  slug: string
+  publie: boolean
+}
 
 const IMAGE_MAX_OCTETS = 5 * 1024 * 1024
 const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -33,7 +42,15 @@ const lignes = (texte: string) =>
  * titre, prix, description, image de couverture, objectifs, formateur…
  * Le slug (adresse publique) ne change pas, pour ne casser aucun lien.
  */
-export function AdminFormationEditor({ formation, onClose }: { formation: Formation; onClose: () => void }) {
+export function AdminFormationEditor({
+  formation,
+  onClose,
+  concoursOptions = [],
+}: {
+  formation: Formation
+  onClose: () => void
+  concoursOptions?: OptionConcours[]
+}) {
   const router = useRouter()
   const [form, setForm] = useState({
     titre: formation.titre,
@@ -52,6 +69,8 @@ export function AdminFormationEditor({ formation, onClose }: { formation: Format
     secteur_slug: formation.secteur_slug ?? '',
     places_max: formation.places_max ? String(formation.places_max) : '',
     type_formation: normaliserTypeFormation(formation.type_formation),
+    concours_id: formation.concours_id ?? '',
+    formule_concours: formation.formule_concours ?? 'standard',
   })
   const [saving, setSaving] = useState(false)
   const [uploading, setUploading] = useState(false)
@@ -163,6 +182,11 @@ export function AdminFormationEditor({ formation, onClose }: { formation: Format
       ...(form.type_formation !== normaliserTypeFormation(formation.type_formation)
         ? { type_formation: form.type_formation }
         : {}),
+      // WHY: envoyé seulement s'il change — l'enregistrement reste possible avant la migration.
+      ...(form.concours_id !== (formation.concours_id ?? '') ||
+      (form.concours_id !== '' && form.formule_concours !== (formation.formule_concours ?? 'standard'))
+        ? { concours: { concours_id: form.concours_id || null, formule: form.formule_concours } }
+        : {}),
     })
     setSaving(false)
     if (!res.success) return setErreur(res.error || 'Enregistrement impossible.')
@@ -204,6 +228,47 @@ export function AdminFormationEditor({ formation, onClose }: { formation: Format
               ))}
             </select>
           </Champ>
+          {(form.type_formation === 'preparation_concours' || form.concours_id !== '') && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_160px]">
+              <Champ
+                id="f-concours"
+                label="Fiche concours de la préparation"
+                aide="La fiche /concours/… devient la seule page publique de cette formation : elle reprend sa vidéo, sa présentation, ses objectifs et son programme, et l'adresse de la formation y renvoie."
+              >
+                <select
+                  id="f-concours"
+                  value={form.concours_id}
+                  onChange={(e) => setForm((f) => ({ ...f, concours_id: e.target.value }))}
+                  className="h-10 w-full rounded-xl border border-input bg-white px-3 text-sm"
+                >
+                  <option value="">Aucune fiche (page formation classique)</option>
+                  {concoursOptions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.intitule}
+                      {c.publie ? '' : ' (brouillon)'}
+                    </option>
+                  ))}
+                </select>
+              </Champ>
+              <Champ id="f-formule" label="Formule">
+                <select
+                  id="f-formule"
+                  value={form.formule_concours}
+                  disabled={form.concours_id === ''}
+                  onChange={(e) =>
+                    setForm((f) => ({ ...f, formule_concours: e.target.value as typeof f.formule_concours }))
+                  }
+                  className="h-10 w-full rounded-xl border border-input bg-white px-3 text-sm disabled:opacity-50"
+                >
+                  {FORMULES.map((x) => (
+                    <option key={x} value={x}>
+                      {LIBELLES_FORMULES[x]}
+                    </option>
+                  ))}
+                </select>
+              </Champ>
+            </div>
+          )}
           <Champ id="f-titre" label="Titre *"><Input id="f-titre" {...champ('titre')} maxLength={160} className="rounded-xl" /></Champ>
           <Champ id="f-sous-titre" label="Sous-titre"><Input id="f-sous-titre" {...champ('sous_titre')} maxLength={240} className="rounded-xl" /></Champ>
 

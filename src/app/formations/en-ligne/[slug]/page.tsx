@@ -1,7 +1,7 @@
 export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
 import { Header } from '@/components/layout/header'
@@ -27,6 +27,8 @@ import type { Formation, FormationLesson, FormationEnrollment } from '@/types/fo
 import { isPaiementIntegreDisponible } from '@/lib/ebilling/client'
 import { metadataPartage } from '@/lib/formations/partage'
 import { TypeFormationBadge } from '@/components/formations/TypeFormationBadge'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { ficheConcoursDeFormation } from '@/lib/concours/preparation'
 
 /** Aperçu de partage (WhatsApp, Facebook…) : titre, accroche et image de couverture de la formation. */
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
@@ -65,6 +67,11 @@ export default async function FormationDetailPage({
 
   if (!formation) notFound()
   const f = formation as Formation
+
+  // WHY: une préparation concours n'a qu'une page publique, sa fiche concours.
+  // Clé service : la table concours n'est lisible que côté serveur.
+  const ficheConcours = await ficheConcoursDeFormation(createAdminClient(), f.concours_id)
+  if (ficheConcours) redirect(`/concours/${ficheConcours}`)
 
   const { data: lessonsData } = await supabase
     .from('formation_lessons')

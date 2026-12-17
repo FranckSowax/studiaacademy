@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { saveLesson, deleteLesson, togglePublishFormation, setFormationLiveCode } from '@/lib/formations/admin-actions'
-import { AdminFormationEditor } from './AdminFormationEditor'
+import { AdminFormationEditor, type OptionConcours } from './AdminFormationEditor'
 import type { Formation, FormationLesson, LessonType } from '@/types/formation'
 
 const TYPE_META: Record<LessonType, { label: string; icon: typeof Video }> = {
@@ -26,9 +26,11 @@ const TYPE_META: Record<LessonType, { label: string; icon: typeof Video }> = {
 export function AdminLessonsManager({
   formation,
   initialLessons,
+  concoursOptions = [],
 }: {
   formation: Formation
   initialLessons: FormationLesson[]
+  concoursOptions?: OptionConcours[]
 }) {
   const router = useRouter()
   const supabase = createClient()
@@ -213,7 +215,7 @@ export function AdminLessonsManager({
       )}
 
       {editingFormation && (
-        <AdminFormationEditor formation={formation} onClose={() => setEditingFormation(false)} />
+        <AdminFormationEditor formation={formation} concoursOptions={concoursOptions} onClose={() => setEditingFormation(false)} />
       )}
 
       {/* Studia Live */}

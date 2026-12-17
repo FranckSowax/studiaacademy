@@ -28,6 +28,7 @@ import {
 } from '@/lib/formations/places'
 import type { LessonType } from '@/types/formation'
 import { estTypeFormation } from '@/lib/formations/type-formation'
+import { estFormule } from '@/lib/concours/preparation'
 
 async function assertAdmin() {
   const supabase = await createClient()
@@ -135,6 +136,11 @@ export async function updateFormation(
     places_max?: number | null
     /** Catégorie affichée (badge, lignes de l'accueil et du catalogue). */
     type_formation?: string
+    /**
+     * Fiche concours dont c'est la préparation (id) et formule ; concours_id null
+     * pour la détacher. La fiche /concours/<slug> devient alors sa seule page publique.
+     */
+    concours?: { concours_id: string | null; formule: string }
   }
 ): Promise<{ success: boolean; error?: string }> {
   const { ok, supabase } = await assertAdmin()
@@ -202,6 +208,21 @@ export async function updateFormation(
     if (!estTypeFormation(input.type_formation)) return { success: false, error: 'Catégorie inconnue.' }
     maj.type_formation = input.type_formation
   }
+  if (input.concours !== undefined) {
+    const { concours_id, formule } = input.concours
+    if (concours_id === null) {
+      maj.concours_id = null
+      maj.formule_concours = null
+    } else {
+      if (!/^[0-9a-f-]{36}$/i.test(concours_id)) return { success: false, error: 'Fiche concours inconnue.' }
+      if (!estFormule(formule)) return { success: false, error: 'Formule inconnue : standard, intensif ou commando.' }
+      // Clé service : la table concours n'est lisible que côté serveur.
+      const { data: fiche } = await createAdminClient().from('concours').select('id').eq('id', concours_id).maybeSingle()
+      if (!fiche) return { success: false, error: 'Fiche concours introuvable.' }
+      maj.concours_id = concours_id
+      maj.formule_concours = formule
+    }
+  }
   if (input.sous_titre !== undefined) maj.sous_titre = texte(input.sous_titre, 240)
   if (input.description !== undefined) maj.description = texte(input.description, 10_000)
   if (input.categorie !== undefined) maj.categorie = texte(input.categorie, 80)
@@ -222,7 +243,11 @@ export async function updateFormation(
         ? 'Limite de places impossible à enregistrer : la migration « formations_places_limitees » doit être appliquée.'
         : /type_formation/.test(error.message)
           ? 'Catégorie impossible à enregistrer : la migration « formations_type » doit être appliquée.'
-          : error.message,
+          : /formations_concours_formule_uidx/.test(error.message)
+            ? 'Cette fiche concours a déjà une formation pour cette formule : détachez-la d’abord.'
+            : /concours_id|formule_concours/.test(error.message)
+              ? 'Rattachement impossible : la migration « formations_concours » doit être appliquée.'
+              : error.message,
     }
   }
   if (!data) return { success: false, error: 'Formation introuvable' }
@@ -232,6 +257,7 @@ export async function updateFormation(
   revalidatePath('/formations/en-ligne')
   revalidatePath(`/formations/en-ligne/${data.slug}`)
   revalidatePath('/')
+  if (input.concours !== undefined) revalidatePath('/concours/[slug]', 'page')
   return { success: true }
 }
 
