@@ -6,6 +6,7 @@ import { lireResponsables } from '@/lib/studia-live/suivi'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { messageBase, recalculerEtiquettes } from './dossier'
 import { estUuid, lireEntrepriseInput, type EntrepriseInput } from './dossier-regles'
+import { supprimerFichiersDeLaSession } from './ressources-acces'
 
 /**
  * Actions de l'admin sur les dossiers entreprise : créer et modifier une
@@ -125,6 +126,9 @@ export async function detacherSession(id: string, lienId: string): Promise<{ ok:
   await requireAdmin()
   if (!estUuid(id) || !estUuid(lienId)) return INTROUVABLE
   const admin = createAdminClient()
+  const lien = await admin.from('company_sessions').select('id').eq('id', lienId).eq('company_id', id).maybeSingle()
+  // La cascade efface l'espace et ses ressources, pas leurs fichiers : on les retire d'abord.
+  if (lien.data) await supprimerFichiersDeLaSession(admin, lienId)
   const { data, error } = await admin.from('company_sessions').delete().eq('id', lienId).eq('company_id', id).select('id')
   if (error) {
     console.error(`[entreprises] détachement impossible (${error.code})`)

@@ -115,3 +115,15 @@ describe('ressources', () => {
     expect(base.tables.formation_ressources.find((r) => r.id === R1)?.ordre).toBe(1)
   })
 })
+
+describe('détachement de la session', () => {
+  it('supprime les fichiers de l’espace avant de détacher', async () => {
+    const dossier = await import('./dossier-actions')
+    base.tables.live_sessions_suivi = []
+    base.tables.company_members = []
+    const r = await dossier.detacherSession(ENTREPRISE, LIEN)
+    expect(r.ok).toBe(true)
+    expect(base.supprimes).toEqual([`${ESPACE}/${R1}.csv`])
+    expect(base.tables.company_sessions).toEqual([])
+  })
+})
