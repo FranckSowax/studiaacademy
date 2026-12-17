@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estFormule, fusionnerPrepa, type PrepaLiee } from './preparation'
+import { choisirFormationPrepa, estFormule, fusionnerPrepa, type PrepaLiee } from './preparation'
 
 const prepa = (p: Partial<PrepaLiee>): PrepaLiee => ({
   id: 'id',
@@ -58,5 +58,23 @@ describe('estFormule', () => {
   it('accepte les trois formules seulement', () => {
     expect(estFormule('commando')).toBe(true)
     expect(estFormule('derniere_ligne_droite')).toBe(false)
+  })
+})
+
+describe('choisirFormationPrepa', () => {
+  const standard = prepa({ id: 's', formule_concours: 'standard' })
+  const intensif = prepa({ id: 'i', formule_concours: 'intensif' })
+
+  it('ouvre la formation de la formule payée', () => {
+    expect(choisirFormationPrepa([standard, intensif], 'intensif')?.id).toBe('i')
+  })
+
+  it('retombe sur la Standard quand la formule n’a pas de formation', () => {
+    expect(choisirFormationPrepa([intensif, standard], 'commando')?.id).toBe('s')
+  })
+
+  it('prend la seule formation publiée faute de Standard, null sans formation', () => {
+    expect(choisirFormationPrepa([intensif], 'commando')?.id).toBe('i')
+    expect(choisirFormationPrepa([], 'standard')).toBeNull()
   })
 })

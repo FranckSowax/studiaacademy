@@ -8,11 +8,15 @@ import { isValidPhone, normalizePhone } from '@/lib/whatsapp'
 import { formatNumber } from '@/lib/utils'
 import { cheminPortail, isPaiementIntegreDisponible } from '@/lib/ebilling/client'
 import { startTargetPayment } from '@/lib/ebilling/paiement-cible'
+import { createClient } from '@/lib/supabase/server'
+import { choisirFormationPrepa, lirePrepasConcours } from './preparation'
 import {
   aujourdhuiLibreville,
   categorieDe,
   DemandeSchema,
+  formuleDeGrille,
   formuleRetenue,
+  type Formule,
   libelleBesoin,
   PARCOURS,
   parcoursConseille,
@@ -66,23 +70,45 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
   const parcours = formuleRetenue(d.formule, parcoursConseille(concours, aujourdhuiLibreville()))
   const prix = prixDemande(concours.prepa_prix_fcfa, parcours, d.besoin, categorie)
 
-  const { data: inscription, error } = await admin
+  // Compte connecté et formation de la formule : le paiement ouvrira l'accès tout seul.
+  let user: { id: string; email?: string | null } | null = null
+  try {
+    user = (await (await createClient()).auth.getUser()).data.user
+  } catch {
+    user = null
+  }
+  const formation =
+    d.besoin === 'inscription'
+      ? null
+      : choisirFormationPrepa(await lirePrepasConcours(admin, concours.id), formuleDeGrille(parcours) as Formule)
+  const liaison = {
+    ...(user ? { user_id: user.id } : {}),
+    ...(formation ? { formation_id: formation.id } : {}),
+  }
+
+  const ligne = {
+    concours_id: concours.id,
+    nom: d.nom,
+    telephone: d.telephone,
+    email: d.email || user?.email?.toLowerCase() || null,
+    pays: d.pays || null,
+    niveau: d.niveau || null,
+    besoin: d.besoin,
+    parcours,
+    prix_fcfa: prix,
+    payment_amount_fcfa: prix,
+    message: d.message || null,
+  }
+  let { data: inscription, error } = await admin
     .from('concours_inscriptions')
-    .insert({
-      concours_id: concours.id,
-      nom: d.nom,
-      telephone: d.telephone,
-      email: d.email || null,
-      pays: d.pays || null,
-      niveau: d.niveau || null,
-      besoin: d.besoin,
-      parcours,
-      prix_fcfa: prix,
-      payment_amount_fcfa: prix,
-      message: d.message || null,
-    })
+    .insert({ ...ligne, ...liaison })
     .select('id')
     .single()
+  // WHY: avant la migration concours_acces_prepa, les colonnes de liaison manquent :
+  // la demande s'enregistre quand même, l'accès s'ouvrira à la main.
+  if (error && Object.keys(liaison).length > 0) {
+    ;({ data: inscription, error } = await admin.from('concours_inscriptions').insert(ligne).select('id').single())
+  }
   if (error || !inscription) return { success: false, error: 'Envoi impossible. Écrivez-nous sur WhatsApp.' }
 
   const ack = await acknowledgeSiteRequest(d.telephone, {

@@ -26,6 +26,7 @@ import {
 import { lireConcoursPublie } from '@/lib/concours/service'
 import { fusionnerPrepa, LIBELLES_FORMULES, lirePrepasConcours, lireProgrammePrepa } from '@/lib/concours/preparation'
 import { codeLiveActif } from '@/lib/studia-live/lancement'
+import { reclamerPrepasPayees } from '@/lib/concours/acces-prepa'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formatNumber } from '@/lib/utils'
@@ -74,12 +75,17 @@ export default async function ConcoursFichePage({ params }: Params) {
   const programme = prepa && !surLive ? await lireProgrammePrepa(admin, prepa.principale.id) : []
   // Élève déjà inscrit à l'une des formules : accès direct à sa préparation.
   let prepaSuivie: string | null = null
+  let connecte = false
   if (prepas.length > 0) {
     const supabase = await createClient()
     const {
       data: { user },
     } = await supabase.auth.getUser()
     if (user) {
+      connecte = true
+      // Préparation payée sur cette fiche avant d'avoir un compte (ou sous ce compte) :
+      // l'accès s'ouvre ici, à la première visite connectée.
+      await reclamerPrepasPayees(admin, c.id, user)
       const { data } = await supabase
         .from('formation_enrollments')
         .select('formation_id')
@@ -398,6 +404,15 @@ export default async function ConcoursFichePage({ params }: Params) {
               </>
             )}
             {categorie === 'recrutement' && <p className="mt-2 text-xs text-gray-500">Prix TTC.</p>}
+            {prepa && !connecte && !prepaSuivie && (
+              <p className="mt-5 rounded-2xl bg-orange-50/70 p-4 text-sm text-gray-700">
+                <Link href={`/login?redirect=/concours/${c.slug}`} className="font-semibold text-[#a84d16] underline">
+                  Connectez-vous
+                </Link>{' '}
+                avant de payer : votre préparation s’ouvre dès le paiement. Sans compte, indiquez votre e-mail ; l’accès
+                s’ouvrira quand vous reviendrez ici connecté avec cette adresse.
+              </p>
+            )}
             <div className="mt-5 border-t border-[#f1ebe2] pt-5">
               <DemandeForm
                 concoursId={c.id}
