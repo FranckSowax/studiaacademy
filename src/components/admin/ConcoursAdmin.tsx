@@ -1,9 +1,9 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Bot, ExternalLink, ImageIcon, Pencil, Star } from 'lucide-react'
+import { Bot, ExternalLink, ImageIcon, Pencil, Star, Upload } from 'lucide-react'
 import { VignetteConcours } from '@/components/concours/ConcoursCard'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -77,6 +77,22 @@ export function ConcoursAdmin({ fiches, demandes, aujourdHui }: Props) {
       </Tabs>
     </div>
   )
+}
+
+/** Téléverse une image depuis l'ordinateur (route API : le corps d'une action serveur est limité à 1 Mo). */
+async function televerserImage(id: string, fichier: File, type: string, page: string): Promise<{ ok: boolean; error?: string }> {
+  if (fichier.size > 3 * 1024 * 1024) return { ok: false, error: 'Image de plus de 3 Mo.' }
+  const corps = new FormData()
+  corps.set('fichier', fichier)
+  corps.set('type', type)
+  corps.set('page', page)
+  try {
+    const res = await fetch(`/api/admin/concours/${id}/image`, { method: 'POST', body: corps })
+    const r = (await res.json().catch(() => null)) as { ok?: boolean; error?: string } | null
+    return r?.ok ? { ok: true } : { ok: false, error: r?.error ?? 'Téléversement impossible.' }
+  } catch {
+    return { ok: false, error: 'Téléversement impossible.' }
+  }
 }
 
 function useAction() {
@@ -187,6 +203,7 @@ function Fiches({ fiches, aujourdHui }: { fiches: ConcoursAdmin[]; aujourdHui: s
                   enCours={enCours}
                   onAttacher={(url, type, page) => lancer(() => attacherImage(f.id, url, type, page))}
                   onRetirer={() => lancer(() => retirerImage(f.id))}
+                  onTeleverser={(fichier, type, page) => lancer(() => televerserImage(f.id, fichier, type, page))}
                 />
               )}
               {edition === f.id && (
@@ -296,7 +313,12 @@ function Edition({
       </label>
       <label className="text-xs text-gray-600 sm:col-span-2">
         Vidéo de présentation 16:9 (YouTube, Vimeo ou .mp4)
-        <input value={c.prepa_video_url ?? ''} onChange={(e) => setC({ ...c, prepa_video_url: e.target.value })} placeholder="https://…" className={champ} />
+        <input
+          value={c.prepa_video_url ?? ''}
+          onChange={(e) => setC({ ...c, prepa_video_url: e.target.value })}
+          placeholder="https://…"
+          className={champ}
+        />
       </label>
       <div className="flex items-end text-xs">
         <button
@@ -335,13 +357,16 @@ function ImageEdition({
   enCours,
   onAttacher,
   onRetirer,
+  onTeleverser,
 }: {
   f: ConcoursAdmin
   enCours: boolean
   onAttacher: (url: string, type: string, page: string) => void
   onRetirer: () => void
+  onTeleverser: (fichier: File, type: string, page: string) => void
 }) {
   const [url, setUrl] = useState('')
+  const fichierRef = useRef<HTMLInputElement>(null)
   const [type, setType] = useState<'affiche' | 'logo'>(f.image_type ?? 'affiche')
   const [page, setPage] = useState(f.image_page ?? '')
   const champ = 'mt-1 w-full rounded-md border px-2 py-1.5 text-sm'
@@ -356,7 +381,7 @@ function ImageEdition({
       <VignetteConcours c={f} taille="md" />
       <label className="text-xs text-gray-600">
         <span className="inline-flex items-center gap-1">
-          <ImageIcon className="h-3.5 w-3.5" /> URL de l’image (JPEG, PNG ou WebP, 3 Mo max)
+          <ImageIcon className="h-3.5 w-3.5" /> Image : URL, ou téléversez un fichier (JPEG, PNG ou WebP, 3 Mo max)
         </span>
         <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" className={champ} />
       </label>
@@ -378,6 +403,25 @@ function ImageEdition({
           className="rounded-md border px-3 py-2 text-sm font-semibold hover:bg-gray-50 disabled:opacity-50"
         >
           Importer
+        </button>
+        <input
+          ref={fichierRef}
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          onChange={(e) => {
+            const fichier = e.target.files?.[0]
+            if (fichier) onTeleverser(fichier, type, page)
+            e.target.value = ''
+          }}
+        />
+        <button
+          type="button"
+          disabled={enCours}
+          onClick={() => fichierRef.current?.click()}
+          className="inline-flex items-center gap-1 rounded-md bg-[#e97e42] px-3 py-2 text-sm font-semibold text-white hover:bg-[#d56a2e] disabled:opacity-50"
+        >
+          <Upload className="h-3.5 w-3.5" aria-hidden /> Téléverser
         </button>
         {f.image_url && (
           <button
