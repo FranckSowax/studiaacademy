@@ -43,8 +43,11 @@ export async function openRouterChat(options: {
   maxTokens?: number
   /** Demande au modèle un objet JSON (response_format json_object), s'il le prend en charge. */
   jsonObject?: boolean
-  /** Raisonnement des modèles qui « réfléchissent » : effort réduit et raisonnement exclu de la réponse. */
-  reasoning?: { effort?: 'low' | 'medium' | 'high'; exclude?: boolean }
+  /**
+   * Raisonnement des modèles qui « réfléchissent » : effort réduit et raisonnement
+   * exclu de la réponse, ou coupé (`enabled: false` ; un modèle qui l'impose répond 400).
+   */
+  reasoning?: { effort?: 'low' | 'medium' | 'high'; exclude?: boolean; enabled?: boolean }
   /** Délai d'attente ; 60 s par défaut. */
   timeoutMs?: number
 }): Promise<OpenRouterResult> {
