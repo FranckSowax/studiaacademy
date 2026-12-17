@@ -13,6 +13,7 @@ export const SITE_REQUEST_KINDS = [
   'devis',
   'contact',
   'partenariat',
+  'concours',
 ] as const
 
 export type SiteRequestKind = (typeof SITE_REQUEST_KINDS)[number]
@@ -44,6 +45,7 @@ const KIND_LABELS: Record<SiteRequestKind, string> = {
   devis: 'votre demande de devis',
   contact: 'votre message',
   partenariat: 'votre demande de partenariat',
+  concours: 'votre demande de préparation au concours',
 }
 
 /** Libellé court affiché dans /messagerie (« venu du site · … »). */
@@ -54,6 +56,7 @@ export const SITE_KIND_SHORT: Record<SiteRequestKind, string> = {
   devis: 'devis entreprise',
   contact: 'formulaire de contact',
   partenariat: 'partenariat',
+  concours: 'prépa concours',
 }
 
 export const MAX_DETAILS_LENGTH = 1000

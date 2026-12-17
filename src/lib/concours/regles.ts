@@ -1,0 +1,363 @@
+import { z } from 'zod'
+
+/**
+ * Règles du calendrier des concours et certifications : libellés, forme des fiches envoyées
+ * par Cléo (l'agent de veille), échéance d'une fiche, parcours de préparation selon le temps
+ * restant. Pur (aucun accès réseau ni base) : testable tel quel.
+ */
+
+export const FAMILLES = [
+  'certification',
+  'test_langue',
+  'concours_emploi',
+  'concours_ecole',
+  'programme_jeunes_pro',
+  'volontariat',
+  'competition',
+] as const
+export type Famille = (typeof FAMILLES)[number]
+
+export const LIBELLES_FAMILLES: Record<Famille, string> = {
+  certification: 'Certification',
+  test_langue: 'Test de langue',
+  concours_emploi: 'Concours de recrutement',
+  concours_ecole: "Concours d'école",
+  programme_jeunes_pro: 'Programme jeunes professionnels',
+  volontariat: 'Volontariat',
+  competition: 'Compétition',
+}
+
+export const ZONES = ['afrique_centrale', 'afrique_ouest', 'europe', 'etats_unis', 'monde'] as const
+export type Zone = (typeof ZONES)[number]
+
+export const LIBELLES_ZONES: Record<Zone, string> = {
+  afrique_centrale: 'Afrique centrale',
+  afrique_ouest: "Afrique de l'Ouest",
+  europe: 'Europe',
+  etats_unis: 'États-Unis',
+  monde: 'Monde',
+}
+
+/** Couleurs des badges de zone (classes Tailwind complètes, pour la purge CSS). */
+export const COULEURS_ZONES: Record<Zone, string> = {
+  afrique_centrale: 'bg-emerald-100 text-emerald-800',
+  afrique_ouest: 'bg-amber-100 text-amber-800',
+  europe: 'bg-sky-100 text-sky-800',
+  etats_unis: 'bg-indigo-100 text-indigo-800',
+  monde: 'bg-violet-100 text-violet-800',
+}
+
+export const STATUTS = ['ouvert', 'prevu', 'a_confirmer', 'clos', 'permanent'] as const
+export type Statut = (typeof STATUTS)[number]
+
+export const LIBELLES_STATUTS: Record<Statut, string> = {
+  ouvert: 'Inscriptions ouvertes',
+  prevu: 'Prévu',
+  a_confirmer: 'Dates à confirmer',
+  clos: 'Clos',
+  permanent: 'Toute l’année',
+}
+
+export const BESOINS = ['preparation', 'inscription', 'les_deux'] as const
+export type Besoin = (typeof BESOINS)[number]
+
+export const LIBELLES_BESOINS: Record<Besoin, string> = {
+  preparation: 'La préparation en ligne',
+  inscription: "L'aide à l'inscription au concours",
+  les_deux: 'Les deux',
+}
+
+export const STATUTS_INSCRIPTION = [
+  'nouvelle',
+  'contactee',
+  'inscrite_prepa',
+  'dossier_en_cours',
+  'inscrite_concours',
+  'abandon',
+] as const
+export type StatutInscription = (typeof STATUTS_INSCRIPTION)[number]
+
+export const LIBELLES_STATUTS_INSCRIPTION: Record<StatutInscription, string> = {
+  nouvelle: 'Nouvelle',
+  contactee: 'Contactée',
+  inscrite_prepa: 'Inscrite en prépa',
+  dossier_en_cours: 'Dossier en cours',
+  inscrite_concours: 'Inscrite au concours',
+  abandon: 'Abandon',
+}
+
+// ─── Fiche envoyée par l'agent ──────────────────────────────────────
+
+const date = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date AAAA-MM-JJ attendue')
+  .refine((v) => !Number.isNaN(Date.parse(`${v}T00:00:00Z`)), 'Date invalide')
+const texte = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .nullable()
+    .transform((v) => (v ? v : null))
+const url = z
+  .string()
+  .trim()
+  .url()
+  .max(500)
+  .refine((v) => /^https?:\/\//i.test(v), 'URL http(s) attendue')
+const liste = z.array(z.string().trim().min(1).max(300)).max(20).optional().default([])
+
+/** Transforme un intitulé en slug d'URL (minuscules, sans accents). */
+export function slugifier(texte: string): string {
+  return texte
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80)
+    .replace(/-+$/g, '')
+}
+
+export const FicheAgentSchema = z
+  .object({
+    ref_agent: z.string().trim().regex(/^CC-\d{3,5}$/, 'ref_agent du type CC-001'),
+    slug: z
+      .string()
+      .trim()
+      .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
+      .max(80)
+      .optional(),
+    famille: z.enum(FAMILLES),
+    zone: z.enum(ZONES),
+    intitule: z.string().trim().min(3).max(200),
+    organisme: z.string().trim().min(2).max(200),
+    resume: texte(600),
+    nationalites: texte(400),
+    conditions: texte(800),
+    epreuves: texte(600),
+    inscription_mode: texte(200),
+    date_ouverture: date.optional().nullable(),
+    date_limite: date.optional().nullable(),
+    date_epreuve: date.optional().nullable(),
+    dates_note: texte(300),
+    statut: z.enum(STATUTS),
+    frais: texte(200),
+    pieces: liste,
+    etapes: liste,
+    pieges: liste,
+    // WHY: règle de Cléo — une date sans source n'entre pas dans le calendrier.
+    url_officielle: url,
+    source_secondaire: url.optional().nullable(),
+    fiabilite: z.enum(['officiel', 'secondaire']).default('officiel'),
+    date_verif: date,
+    prepa_titre: texte(160),
+    prepa_description: texte(600),
+    priorite: z.enum(['P0', 'P1', 'P2', 'P3']).default('P2'),
+    notes_internes: texte(1000),
+  })
+  .transform((f) => ({ ...f, slug: f.slug ?? slugifier(f.intitule) }))
+
+export type FicheAgent = z.output<typeof FicheAgentSchema>
+
+export const LotAgentSchema = z.object({ fiches: z.array(z.unknown()).min(1).max(100) })
+
+// ─── Fiches et échéances ────────────────────────────────────────────
+
+export interface Concours {
+  id: string
+  slug: string
+  famille: Famille
+  zone: Zone
+  intitule: string
+  organisme: string
+  resume: string | null
+  nationalites: string | null
+  conditions: string | null
+  epreuves: string | null
+  inscription_mode: string | null
+  date_ouverture: string | null
+  date_limite: string | null
+  date_epreuve: string | null
+  dates_note: string | null
+  statut: Statut
+  frais: string | null
+  pieces: string[]
+  etapes: string[]
+  pieges: string[]
+  url_officielle: string | null
+  fiabilite: 'officiel' | 'secondaire'
+  date_verif: string | null
+  prepa_titre: string | null
+  prepa_description: string | null
+  prepa_prix_fcfa: number | null
+  priorite: 'P0' | 'P1' | 'P2' | 'P3'
+  mis_en_avant: boolean
+}
+
+const JOUR = 86_400_000
+
+/** Jours entre aujourd'hui (date ISO du jour) et une date ISO ; négatif si passée. */
+export function joursAvant(dateIso: string, aujourdHui: string): number {
+  return Math.round((Date.parse(`${dateIso}T00:00:00Z`) - Date.parse(`${aujourdHui}T00:00:00Z`)) / JOUR)
+}
+
+/** Date du jour à Libreville (UTC+1), au format AAAA-MM-JJ. */
+export function aujourdhuiLibreville(maintenant: Date = new Date()): string {
+  return new Date(maintenant.getTime() + 3_600_000).toISOString().slice(0, 10)
+}
+
+export interface Echeance {
+  /** Date de la prochaine étape, ou null si aucune date future. */
+  date: string | null
+  quoi: 'ouverture' | 'cloture' | 'epreuve' | null
+  jours: number | null
+}
+
+/**
+ * Prochaine étape datée d'une fiche : ouverture à venir, sinon clôture à venir, sinon épreuve à venir.
+ */
+export function prochaineEcheance(c: Pick<Concours, 'date_ouverture' | 'date_limite' | 'date_epreuve'>, aujourdHui: string): Echeance {
+  const candidats: Array<[string | null, Echeance['quoi']]> = [
+    [c.date_ouverture, 'ouverture'],
+    [c.date_limite, 'cloture'],
+    [c.date_epreuve, 'epreuve'],
+  ]
+  for (const [d, quoi] of candidats) {
+    if (d && joursAvant(d, aujourdHui) >= 0) return { date: d, quoi, jours: joursAvant(d, aujourdHui) }
+  }
+  return { date: null, quoi: null, jours: null }
+}
+
+export const LIBELLES_ECHEANCE: Record<NonNullable<Echeance['quoi']>, string> = {
+  ouverture: 'Ouverture des inscriptions',
+  cloture: 'Clôture des inscriptions',
+  epreuve: 'Épreuve',
+}
+
+/**
+ * Statut affiché : une fiche « ouverte » dont la date limite est passée est montrée close,
+ * même si l'agent ne l'a pas encore mise à jour.
+ */
+export function statutAffiche(c: Pick<Concours, 'statut' | 'date_limite' | 'date_epreuve'>, aujourdHui: string): Statut {
+  if (c.statut === 'permanent') return 'permanent'
+  const fin = c.date_epreuve ?? c.date_limite
+  if (c.statut !== 'clos' && fin && joursAvant(fin, aujourdHui) < 0) return 'clos'
+  if (c.statut === 'ouvert' && c.date_limite && joursAvant(c.date_limite, aujourdHui) < 0) return 'clos'
+  return c.statut
+}
+
+/**
+ * Ordre du calendrier : d'abord les fiches datées par échéance la plus proche, puis les fiches
+ * sans date (permanentes, puis à confirmer), puis les closes. À égalité, P0 avant P3.
+ */
+export function trierCalendrier<T extends Concours>(liste: T[], aujourdHui: string): T[] {
+  const rang = (c: T) => {
+    const s = statutAffiche(c, aujourdHui)
+    if (s === 'clos') return 3
+    if (prochaineEcheance(c, aujourdHui).date) return 0
+    return s === 'permanent' ? 1 : 2
+  }
+  return [...liste].sort((a, b) => {
+    const r = rang(a) - rang(b)
+    if (r) return r
+    const da = prochaineEcheance(a, aujourdHui).date ?? '9999'
+    const db = prochaineEcheance(b, aujourdHui).date ?? '9999'
+    if (da !== db) return da < db ? -1 : 1
+    return a.priorite.localeCompare(b.priorite)
+  })
+}
+
+/**
+ * Les fiches de la section d'accueil : celles mises en avant d'abord, puis les échéances
+ * les plus proches ; jamais une fiche close.
+ */
+export function plusProches<T extends Concours>(liste: T[], aujourdHui: string, n = 4): T[] {
+  const ouverts = liste.filter((c) => statutAffiche(c, aujourdHui) !== 'clos')
+  const tries = trierCalendrier(ouverts, aujourdHui)
+  return [...tries.filter((c) => c.mis_en_avant), ...tries.filter((c) => !c.mis_en_avant)].slice(0, n)
+}
+
+/** Clé de mois (AAAA-MM) de la prochaine échéance, ou « sans-date ». */
+export function cleMois(c: Concours, aujourdHui: string): string {
+  const d = prochaineEcheance(c, aujourdHui).date
+  return d ? d.slice(0, 7) : 'sans-date'
+}
+
+// ─── Parcours de préparation ────────────────────────────────────────
+
+export type Parcours = 'standard' | 'intensif' | 'commando' | 'derniere_ligne_droite' | 'session_suivante' | 'a_la_carte'
+
+export const PARCOURS: Record<Parcours, { titre: string; description: string }> = {
+  standard: {
+    titre: 'Parcours standard',
+    description: 'Test de niveau, tout le programme en modules hebdomadaires, 3 examens blancs, révisions.',
+  },
+  intensif: {
+    titre: 'Parcours intensif',
+    description: 'Programme classé par poids à l’examen, vos points faibles d’abord, un examen blanc par semaine.',
+  },
+  commando: {
+    titre: 'Parcours commando',
+    description: 'Seulement les thèmes qui rapportent le plus, technique d’examen, exercices quotidiens, 2 examens blancs.',
+  },
+  derniere_ligne_droite: {
+    titre: 'Dernière ligne droite',
+    description: 'Règles de l’épreuve, test technique, un examen blanc en conditions réelles et gestion du temps.',
+  },
+  session_suivante: {
+    titre: 'Préparer la session suivante',
+    description: 'Les inscriptions sont closes : on prépare sereinement la prochaine session.',
+  },
+  a_la_carte: {
+    titre: 'À votre rythme',
+    description: 'Examen disponible toute l’année : vous fixez la date, nous calons la préparation dessus.',
+  },
+}
+
+/**
+ * Parcours conseillé selon le temps restant avant l'épreuve (à défaut, avant la clôture).
+ * ≥ 12 semaines : standard · 6–11 : intensif · 2–5 : commando · < 2 : dernière ligne droite.
+ */
+export function parcoursConseille(c: Pick<Concours, 'statut' | 'date_limite' | 'date_epreuve'>, aujourdHui: string): Parcours {
+  const s = statutAffiche(c, aujourdHui)
+  if (s === 'permanent') return 'a_la_carte'
+  if (s === 'clos') return 'session_suivante'
+  const cible = c.date_epreuve ?? c.date_limite
+  if (!cible) return 'standard'
+  const semaines = Math.floor(joursAvant(cible, aujourdHui) / 7)
+  if (semaines >= 12) return 'standard'
+  if (semaines >= 6) return 'intensif'
+  if (semaines >= 2) return 'commando'
+  return 'derniere_ligne_droite'
+}
+
+/** Date au format « 15 janvier 2027 ». */
+export function dateLongue(dateIso: string): string {
+  return new Date(`${dateIso}T12:00:00Z`).toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  })
+}
+
+/** Libellé de mois « janvier 2027 » pour une clé AAAA-MM. */
+export function libelleMois(cle: string): string {
+  if (cle === 'sans-date') return 'Toute l’année et dates à confirmer'
+  const d = new Date(`${cle}-15T12:00:00Z`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+  return d.charAt(0).toUpperCase() + d.slice(1)
+}
+
+// ─── Demande d'inscription (formulaire public) ──────────────────────
+
+export const DemandeSchema = z.object({
+  concours_id: z.string().uuid(),
+  nom: z.string().trim().min(2, 'Nom requis').max(120),
+  email: z.union([z.literal(''), z.string().trim().toLowerCase().email('Email invalide').max(200)]).optional(),
+  pays: z.string().trim().max(60).optional(),
+  niveau: z.string().trim().max(120).optional(),
+  besoin: z.enum(BESOINS),
+  message: z.string().trim().max(1000).optional(),
+})

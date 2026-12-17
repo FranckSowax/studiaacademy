@@ -1,0 +1,86 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { requireAdmin } from '@/lib/auth/require-admin'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { STATUTS, STATUTS_INSCRIPTION, type Statut, type StatutInscription } from './regles'
+
+/** Gestes de l'équipe sur le calendrier des concours (/admin/concours). Chaque action commence par requireAdmin(). */
+
+type Resultat = { ok: true } | { ok: false; error: string }
+const INVALIDE: Resultat = { ok: false, error: 'Demande invalide.' }
+const IMPOSSIBLE: Resultat = { ok: false, error: 'Enregistrement impossible. Rechargez la page.' }
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function revalider() {
+  revalidatePath('/admin/concours')
+  revalidatePath('/concours', 'layout')
+  revalidatePath('/')
+}
+
+async function majConcours(id: string, champs: Record<string, unknown>): Promise<Resultat> {
+  await requireAdmin()
+  if (!UUID.test(id)) return INVALIDE
+  const { error } = await createAdminClient()
+    .from('concours')
+    .update({ ...champs, updated_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) return IMPOSSIBLE
+  revalider()
+  return { ok: true }
+}
+
+/** Publie ou retire une fiche du site. */
+export async function publierConcours(id: string, publie: boolean): Promise<Resultat> {
+  return majConcours(id, { publie: !!publie })
+}
+
+/** Met une fiche en avant dans la section de la page d'accueil. */
+export async function mettreEnAvant(id: string, misEnAvant: boolean): Promise<Resultat> {
+  return majConcours(id, { mis_en_avant: !!misEnAvant })
+}
+
+export interface ChampsModifiables {
+  statut: Statut
+  date_ouverture: string | null
+  date_limite: string | null
+  date_epreuve: string | null
+  dates_note: string | null
+  prepa_titre: string | null
+  prepa_prix_fcfa: number | null
+  notes_internes: string | null
+}
+
+const dateOk = (v: string | null) => v === null || /^\d{4}-\d{2}-\d{2}$/.test(v)
+const txt = (v: string | null, max: number) => (v && v.trim() ? v.trim().slice(0, max) : null)
+
+/** Corrige les dates, le statut, le titre et le prix de la préparation d'une fiche. */
+export async function modifierConcours(id: string, c: ChampsModifiables): Promise<Resultat> {
+  if (!(STATUTS as readonly string[]).includes(c.statut)) return INVALIDE
+  if (![c.date_ouverture, c.date_limite, c.date_epreuve].every(dateOk)) return INVALIDE
+  const prix = c.prepa_prix_fcfa
+  if (prix !== null && (!Number.isInteger(prix) || prix < 0 || prix > 50_000_000)) return INVALIDE
+  return majConcours(id, {
+    statut: c.statut,
+    date_ouverture: c.date_ouverture,
+    date_limite: c.date_limite,
+    date_epreuve: c.date_epreuve,
+    dates_note: txt(c.dates_note, 300),
+    prepa_titre: txt(c.prepa_titre, 160),
+    prepa_prix_fcfa: prix,
+    notes_internes: txt(c.notes_internes, 1000),
+  })
+}
+
+/** Fait avancer une demande reçue du site et note le suivi. */
+export async function suivreDemande(id: string, statut: StatutInscription, notes: string | null): Promise<Resultat> {
+  await requireAdmin()
+  if (!UUID.test(id) || !(STATUTS_INSCRIPTION as readonly string[]).includes(statut)) return INVALIDE
+  const { error } = await createAdminClient()
+    .from('concours_inscriptions')
+    .update({ statut, notes: txt(notes, 2000), updated_at: new Date().toISOString() })
+    .eq('id', id)
+  if (error) return IMPOSSIBLE
+  revalidatePath('/admin/concours')
+  return { ok: true }
+}

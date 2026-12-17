@@ -25,6 +25,7 @@ import {
   Gift,
   Presentation,
   Images,
+  Trophy,
 } from 'lucide-react'
 import { InboxNavBadge } from '@/components/inbox/InboxNavBadge'
 import { OuvrirStudiaLiveButton } from '@/components/studia-live/OuvrirStudiaLiveButton'
@@ -117,6 +118,11 @@ export function AdminSidebar({ className, formateursNonLus = 0 }: AdminSidebarPr
       title: 'Sessions Studia Live',
       href: '/admin/studia-live',
       icon: Radio,
+    },
+    {
+      title: 'Concours',
+      href: '/admin/concours',
+      icon: Trophy,
     },
     {
       title: 'Entreprise',

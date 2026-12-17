@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest'
+import {
+  aujourdhuiLibreville,
+  cleMois,
+  type Concours,
+  DemandeSchema,
+  FicheAgentSchema,
+  joursAvant,
+  libelleMois,
+  parcoursConseille,
+  plusProches,
+  prochaineEcheance,
+  slugifier,
+  statutAffiche,
+  trierCalendrier,
+} from './regles'
+
+const AUJ = '2026-12-17'
+
+const base = (over: Partial<Concours> = {}): Concours => ({
+  id: over.id ?? 'x',
+  slug: 'x',
+  famille: 'concours_emploi',
+  zone: 'afrique_centrale',
+  intitule: 'Concours',
+  organisme: 'Org',
+  resume: null,
+  nationalites: null,
+  conditions: null,
+  epreuves: null,
+  inscription_mode: null,
+  date_ouverture: null,
+  date_limite: null,
+  date_epreuve: null,
+  dates_note: null,
+  statut: 'prevu',
+  frais: null,
+  pieces: [],
+  etapes: [],
+  pieges: [],
+  url_officielle: null,
+  fiabilite: 'officiel',
+  date_verif: null,
+  prepa_titre: null,
+  prepa_description: null,
+  prepa_prix_fcfa: null,
+  priorite: 'P2',
+  mis_en_avant: false,
+  ...over,
+})
+
+describe('dates', () => {
+  it('compte les jours et donne la date de Libreville', () => {
+    expect(joursAvant('2027-01-15', AUJ)).toBe(29)
+    expect(joursAvant('2026-12-16', AUJ)).toBe(-1)
+    expect(aujourdhuiLibreville(new Date('2026-12-17T23:30:00Z'))).toBe('2026-12-18')
+  })
+
+  it('libellés de mois', () => {
+    expect(libelleMois('2027-01')).toBe('Janvier 2027')
+    expect(libelleMois('sans-date')).toMatch(/Toute l/)
+  })
+})
+
+describe('prochaineEcheance', () => {
+  it('prend la première date à venir', () => {
+    const c = base({ date_ouverture: '2026-12-01', date_limite: '2027-01-10', date_epreuve: '2027-02-01' })
+    expect(prochaineEcheance(c, AUJ)).toEqual({ date: '2027-01-10', quoi: 'cloture', jours: 24 })
+    expect(cleMois(c, AUJ)).toBe('2027-01')
+  })
+
+  it('aucune date future', () => {
+    expect(prochaineEcheance(base({ date_limite: '2026-01-01' }), AUJ).date).toBeNull()
+    expect(cleMois(base(), AUJ)).toBe('sans-date')
+  })
+})
+
+describe('statutAffiche', () => {
+  it('une fiche ouverte dont la clôture est passée est montrée close', () => {
+    expect(statutAffiche(base({ statut: 'ouvert', date_limite: '2026-12-01' }), AUJ)).toBe('clos')
+    expect(statutAffiche(base({ statut: 'ouvert', date_limite: '2027-01-01' }), AUJ)).toBe('ouvert')
+  })
+
+  it('une fiche permanente le reste', () => {
+    expect(statutAffiche(base({ statut: 'permanent', date_limite: '2020-01-01' }), AUJ)).toBe('permanent')
+  })
+})
+
+describe('parcoursConseille', () => {
+  it('suit le temps restant avant l’épreuve', () => {
+    expect(parcoursConseille(base({ date_epreuve: '2027-06-20' }), AUJ)).toBe('standard')
+    expect(parcoursConseille(base({ date_epreuve: '2027-02-12' }), AUJ)).toBe('intensif')
+    expect(parcoursConseille(base({ date_epreuve: '2027-01-15' }), AUJ)).toBe('commando')
+    expect(parcoursConseille(base({ date_epreuve: '2026-12-24' }), AUJ)).toBe('derniere_ligne_droite')
+  })
+
+  it('cas sans date, permanent et clos', () => {
+    expect(parcoursConseille(base(), AUJ)).toBe('standard')
+    expect(parcoursConseille(base({ statut: 'permanent' }), AUJ)).toBe('a_la_carte')
+    expect(parcoursConseille(base({ statut: 'clos' }), AUJ)).toBe('session_suivante')
+  })
+})
+
+describe('tri et sélection', () => {
+  const liste = [
+    base({ id: 'clos', statut: 'clos' }),
+    base({ id: 'perm', statut: 'permanent', priorite: 'P0' }),
+    base({ id: 'loin', date_limite: '2027-09-30' }),
+    base({ id: 'proche', date_limite: '2027-01-13' }),
+    base({ id: 'flou', statut: 'a_confirmer' }),
+  ]
+
+  it('datées d’abord, puis permanentes, à confirmer, closes', () => {
+    expect(trierCalendrier(liste, AUJ).map((c) => c.id)).toEqual(['proche', 'loin', 'perm', 'flou', 'clos'])
+  })
+
+  it('les plus proches mettent en avant les fiches choisies et excluent les closes', () => {
+    const avecAvant = liste.map((c) => (c.id === 'perm' ? { ...c, mis_en_avant: true } : c))
+    expect(plusProches(avecAvant, AUJ, 3).map((c) => c.id)).toEqual(['perm', 'proche', 'loin'])
+  })
+})
+
+describe('FicheAgentSchema', () => {
+  const fiche = {
+    ref_agent: 'CC-009',
+    famille: 'concours_emploi',
+    zone: 'afrique_centrale',
+    intitule: 'Concours BEAC – Agents d’Encadrement Supérieur',
+    organisme: 'BEAC',
+    statut: 'prevu',
+    url_officielle: 'https://www.beac.int/recrutement/',
+    date_verif: '2026-12-17',
+    pieces: ['Casier judiciaire < 3 mois'],
+  }
+
+  it('accepte une fiche sourcée et calcule le slug', () => {
+    const r = FicheAgentSchema.parse(fiche)
+    expect(r.slug).toBe('concours-beac-agents-d-encadrement-superieur')
+    expect(r.etapes).toEqual([])
+    expect(r.fiabilite).toBe('officiel')
+  })
+
+  it('refuse une fiche sans URL officielle, une zone inconnue ou une date mal formée', () => {
+    expect(FicheAgentSchema.safeParse({ ...fiche, url_officielle: undefined }).success).toBe(false)
+    expect(FicheAgentSchema.safeParse({ ...fiche, zone: 'asie' }).success).toBe(false)
+    expect(FicheAgentSchema.safeParse({ ...fiche, date_limite: '15/01/2027' }).success).toBe(false)
+  })
+})
+
+describe('slugifier et DemandeSchema', () => {
+  it('slug sans accents ni ponctuation', () => {
+    expect(slugifier('TCF Canada / TEF — Institut français')).toBe('tcf-canada-tef-institut-francais')
+  })
+
+  it('valide une demande', () => {
+    const ok = DemandeSchema.safeParse({
+      concours_id: '3f1c2b7a-6d5e-4f80-9a1b-2c3d4e5f6071',
+      nom: 'Marie Ndong',
+      email: '',
+      besoin: 'les_deux',
+    })
+    expect(ok.success).toBe(true)
+    expect(DemandeSchema.safeParse({ concours_id: 'x', nom: 'M', besoin: 'tout' }).success).toBe(false)
+  })
+})

@@ -4,6 +4,8 @@ import { SECTEURS } from '@/lib/secteurs'
 import { aiServices } from '@/lib/ai-services/definitions'
 import { getAppConfig } from '@/lib/config/app-config'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { lireConcoursPublies } from '@/lib/concours/service'
 
 // WHY: une seule source pour l'adresse du site, qui ignore aussi une variable laissée vide.
 const BASE_URL = getAppConfig().brand.siteUrl
@@ -32,6 +34,21 @@ async function formationsEnLigneRoutes(): Promise<MetadataRoute.Sitemap> {
   }
 }
 
+/** Fiches concours publiées ; une panne de la base renvoie une liste vide. */
+async function concoursRoutes(): Promise<MetadataRoute.Sitemap> {
+  try {
+    const liste = await lireConcoursPublies(createAdminClient())
+    return (liste ?? []).map((c) => ({
+      url: `${BASE_URL}/concours/${c.slug}`,
+      lastModified: new Date(),
+      changeFrequency: 'weekly' as const,
+      priority: 0.7,
+    }))
+  } catch {
+    return []
+  }
+}
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticRoutes = [
     '',
@@ -44,6 +61,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/entreprise/diagnostic',
     '/institut-francais',
     '/studia-labs',
+    '/concours',
     '/contact',
     '/about',
     '/pricing',
@@ -82,5 +100,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...metierRoutes,
     ...(await formationsEnLigneRoutes()),
     ...outilRoutes,
+    ...(await concoursRoutes()),
   ]
 }
