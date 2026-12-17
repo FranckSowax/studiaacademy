@@ -52,6 +52,17 @@ describe('refus par rôle', () => {
     ['deplacerRessource', () => actions.deplacerRessource(ENTREPRISE, ESPACE, R2, 'haut')],
     ['genererLienPartage', () => actions.genererLienPartage(ENTREPRISE, ESPACE)],
     ['revoquerLienPartage', () => actions.revoquerLienPartage(ENTREPRISE, ESPACE)],
+    [
+      'la page d’aperçu admin',
+      async () => (await import('@/app/(admin)/admin/entreprise/[id]/ressources/[espaceId]/page')).default({ params: Promise.resolve({ id: ENTREPRISE, espaceId: ESPACE }) }),
+    ],
+    [
+      'le téléchargement de l’aperçu admin',
+      async () =>
+        (await import('@/app/(admin)/admin/entreprise/[id]/ressources/[espaceId]/fichier/[fichierId]/route')).GET(new Request('https://localhost/x'), {
+          params: Promise.resolve({ id: ENTREPRISE, espaceId: ESPACE, fichierId: R1 }),
+        }),
+    ],
   ]
   it.each(ENTREES)('%s est refusé à un compte sans rôle d’équipe, avant toute lecture', async (_nom, appeler) => {
     etat.role = null
@@ -139,5 +150,23 @@ describe('détachement de la session', () => {
     expect(r.ok).toBe(false)
     expect(base.supprimes).toEqual([])
     expect(base.tables.company_sessions).toHaveLength(1)
+  })
+})
+
+describe('aperçu admin', () => {
+  const telecharger = async (entreprise: string, ressource: string) =>
+    (await import('@/app/(admin)/admin/entreprise/[id]/ressources/[espaceId]/fichier/[fichierId]/route')).GET(new Request('https://localhost/x'), {
+      params: Promise.resolve({ id: entreprise, espaceId: ESPACE, fichierId: ressource }),
+    })
+
+  it('télécharge un fichier d’un espace non publié', async () => {
+    const reponse = await telecharger(ENTREPRISE, R1)
+    expect(reponse.status).toBe(307)
+    expect(reponse.headers.get('location')).toBe(`https://stockage.test/${ESPACE}/${R1}.csv?token=t&download=a.csv`)
+    expect(reponse.headers.get('cache-control')).toBe('no-store')
+  })
+  it('ne sert pas le fichier par une autre entreprise, ni une ressource sans fichier', async () => {
+    expect((await telecharger(AUTRE_ENTREPRISE, R1)).status).toBe(404)
+    expect((await telecharger(ENTREPRISE, R2)).status).toBe(404)
   })
 })

@@ -47,8 +47,8 @@ export function RessourcesView({
                 <li key={r.id} className="space-y-2">
                   <h3 className="font-semibold text-gray-900">{r.titre}</h3>
                   {r.texte && <p className="whitespace-pre-wrap text-[15px] text-gray-700">{r.texte}</p>}
-                  {r.demandes.map((d) => (
-                    <CopierDemande key={d} texte={d} />
+                  {r.demandes.map((d, i) => (
+                    <CopierDemande key={`${i}-${d}`} texte={d} />
                   ))}
                   {r.fichier_chemin && (
                     <a

@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useTransition, type FormEvent } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowDown, ArrowUp, Copy, ExternalLink, Link2, Link2Off, Loader2, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Copy, Eye, Link2, Link2Off, Loader2, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { SessionEntreprise } from '@/lib/entreprise/dossier-regles'
@@ -131,6 +132,14 @@ function EspaceDeSession({ entrepriseId, session, espace }: { entrepriseId: stri
         <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${espace.publie ? 'bg-green-50 text-green-800' : 'bg-gray-100 text-gray-700'}`}>
           {espace.publie ? 'Publié' : 'Non publié'}
         </span>
+        {/* Aperçu admin : toujours disponible, même sans lien de partage et sans publication. */}
+        <Link
+          href={`/admin/entreprise/${entrepriseId}/ressources/${espace.id}`}
+          className="inline-flex min-h-[36px] items-center gap-1 rounded-md px-2 text-sm font-medium text-[#a84d16] hover:underline"
+        >
+          <Eye className="h-4 w-4" aria-hidden="true" />
+          Aperçu
+        </Link>
         <Button
           size="sm"
           variant="outline"
@@ -171,16 +180,10 @@ function EspaceDeSession({ entrepriseId, session, espace }: { entrepriseId: stri
           {lien ? <span className="break-all font-mono text-xs">{lien}</span> : espace.partage_actif ? 'Un lien de partage est actif.' : 'Aucun lien de partage.'}
         </span>
         {lien && (
-          <>
-            <Button size="sm" variant="outline" onClick={() => copierLien(lien)}>
-              <Copy className="mr-2 h-4 w-4" />
-              Copier
-            </Button>
-            <a href={lien} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm font-medium text-[#a84d16]">
-              <ExternalLink className="h-4 w-4" />
-              Aperçu
-            </a>
-          </>
+          <Button size="sm" variant="outline" onClick={() => copierLien(lien)}>
+            <Copy className="mr-2 h-4 w-4" />
+            Copier
+          </Button>
         )}
         <Button size="sm" variant="outline" disabled={occupe} onClick={creerLien}>
           {espace.partage_actif ? 'Remplacer le lien' : 'Générer un lien'}
