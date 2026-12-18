@@ -28,6 +28,7 @@ import { TYPES_ACCUEIL } from '@/lib/formations/type-formation'
 import { getPlacesFormations } from '@/lib/formations/places-data'
 import { HomeHeroSlider } from '@/components/home/HomeHeroSlider'
 import { ConcoursProchesSection } from '@/components/home/ConcoursProchesSection'
+import { PrepasGallery } from '@/components/home/PrepasGallery'
 import { PourquoiStudiaSection, StudiaLiveSection } from '@/components/home/StudiaLiveSection'
 import { createClient } from '@/lib/supabase/server'
 import { formationsIA, WHATSAPP_NUMBER } from '@/lib/formations-ia'
@@ -523,6 +524,9 @@ export default async function HomePage() {
               places={await getPlacesFormations(supabase)}
             />
           )}
+
+          {/* Préparations concours déjà créées, avec la couverture de leur formation */}
+          <PrepasGallery />
         </div>
       </section>
 
