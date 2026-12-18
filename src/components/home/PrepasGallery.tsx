@@ -30,7 +30,7 @@ function CartePrepaConcours({ p }: { p: CartePrepa }) {
           </div>
         )}
         <span
-          className="absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm"
+          className="absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-[11px] font-semibold text-white shadow-sm"
           style={{ backgroundColor: COULEURS_TYPE_FORMATION.preparation_concours }}
         >
           Préparation
