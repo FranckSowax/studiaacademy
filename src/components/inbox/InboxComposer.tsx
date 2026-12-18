@@ -51,9 +51,11 @@ interface InboxComposerProps {
   threadImages: ThreadImage[]
   onSent: (message: ThreadMessageDto | null) => void
   onThreadAction: (action: ThreadAction) => void
+  /** Texte à insérer venu du copilote ; un nouvel `id` déclenche l'insertion (jamais d'envoi). */
+  injection?: { id: number; text: string } | null
 }
 
-export function InboxComposer({ conversationId, contact, threadImages, onSent, onThreadAction }: InboxComposerProps) {
+export function InboxComposer({ conversationId, contact, threadImages, onSent, onThreadAction, injection }: InboxComposerProps) {
   const [text, setText] = useState(() => drafts.get(conversationId) ?? '')
   const [panel, setPanel] = useState<Panel>(null)
   const [cartTab, setCartTab] = useState<'offres' | 'fia'>('offres')
@@ -95,6 +97,16 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
       return next
     })
   }, [])
+
+  // Insertion demandée par le copilote : une seule fois par demande.
+  const injectedId = useRef<number | null>(null)
+  useEffect(() => {
+    if (!injection || injection.id === injectedId.current) return
+    injectedId.current = injection.id
+    const el = textareaRef.current
+    const needsSpace = el && el.value && !/\s$/.test(el.value.slice(0, el.selectionStart ?? el.value.length))
+    insert(needsSpace ? ` ${injection.text}` : injection.text)
+  }, [injection, insert])
 
   const send = async (body: Record<string, unknown>) => {
     setSending(true)
