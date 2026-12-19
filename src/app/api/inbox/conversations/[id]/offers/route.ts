@@ -4,6 +4,7 @@ import { getInboxIdentity } from '@/lib/inbox/identity'
 import { sendCoverFromInbox, sendOffersFromInbox } from '@/lib/inbox/offers'
 import { MAX_INTRO, MAX_SELECTION } from '@/lib/inbox/offers-rules'
 import { InboxSendError } from '@/lib/inbox/send'
+import { onceErrorStatus, requestIdOf, runOnce } from '@/lib/inbox/send-requests'
 import { WahaSendError } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
@@ -40,21 +41,32 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const { id } = await params
   if (!UUID_RE.test(id)) return NextResponse.json({ error: 'Conversation introuvable' }, { status: 404 })
 
-  const parsed = Schema.safeParse(await request.json().catch(() => null))
+  const body: unknown = await request.json().catch(() => null)
+  const parsed = Schema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: 'Demande invalide' }, { status: 400 })
+  const data = parsed.data
 
   try {
-    const result =
-      parsed.data.kind === 'selection'
-        ? await sendOffersFromInbox(me, id, {
-            keys: parsed.data.keys,
-            intro: parsed.data.intro,
-            covers: parsed.data.covers !== false,
-            firstName: parsed.data.firstName,
-          })
-        : await sendCoverFromInbox(me, id, parsed.data.key, parsed.data.caption ?? null, parsed.data.textFallback === true)
-    return NextResponse.json({ ok: true, ...result })
+    // Une même demande (double-clic, nouvel essai) ne part qu'une fois ; seul le nombre
+    // de messages envoyés est gardé pour répondre à un rejeu, jamais leur contenu.
+    const once = await runOnce(
+      { requestId: requestIdOf(body), conversationId: id, kind: data.kind, actorId: me.id },
+      () =>
+        data.kind === 'selection'
+          ? sendOffersFromInbox(me, id, {
+              keys: data.keys,
+              intro: data.intro,
+              covers: data.covers !== false,
+              firstName: data.firstName,
+            })
+          : sendCoverFromInbox(me, id, data.key, data.caption ?? null, data.textFallback === true),
+      { ref: (r) => ('sent' in r && typeof r.sent === 'number' ? { sent: r.sent } : null) },
+    )
+    if (once.replayed) return NextResponse.json({ ok: true, replayed: true, message: null, ...(once.result ?? {}) })
+    return NextResponse.json({ ok: true, ...once.value })
   } catch (error) {
+    const status = onceErrorStatus(error)
+    if (status) return NextResponse.json({ ok: false, error: (error as Error).message }, { status })
     if (error instanceof InboxSendError || error instanceof WahaSendError) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 502 })
     }

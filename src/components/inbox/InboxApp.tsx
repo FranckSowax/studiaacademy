@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ClipboardList, LayoutDashboard, Loader2, MessageCircle, Pin, Search } from 'lucide-react'
+import { ClipboardList, LayoutDashboard, ListTodo, Loader2, MessageCircle, Pin, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import {
@@ -102,6 +102,13 @@ export function InboxApp({ brandName, isAdmin, initialConversationId = null, ini
           <span title="Vos épingles (personnelles)">
             📌 <strong>{counts?.pinned ?? '…'}</strong>
           </span>
+          <Link
+            href="/messagerie/actions"
+            className="flex items-center gap-1 text-slate-500 hover:text-slate-900"
+            title="Tâches et relances en retard ou dues aujourd’hui"
+          >
+            <ListTodo className="size-4" /> <span className="hidden sm:inline">Mes actions</span>
+          </Link>
           <Link
             href="/messagerie/recherches"
             className="flex items-center gap-1 text-slate-500 hover:text-slate-900"

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getInboxIdentity } from '@/lib/inbox/identity'
 import { CartError, getCart, listCarts, MAX_CART_ITEMS, saveCart, sendCart } from '@/lib/inbox/cart'
+import { onceErrorStatus, requestIdOf, runOnce } from '@/lib/inbox/send-requests'
 import { WahaSendError } from '@/lib/whatsapp'
 
 export const dynamic = 'force-dynamic'
@@ -46,12 +47,13 @@ export async function POST(request: NextRequest) {
   const me = await getInboxIdentity()
   if (!me) return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })
 
-  const parsed = CartSchema.safeParse(await request.json().catch(() => null))
+  const body: unknown = await request.json().catch(() => null)
+  const parsed = CartSchema.safeParse(body)
   if (!parsed.success) return NextResponse.json({ error: 'Panier invalide' }, { status: 400 })
   const input = parsed.data
 
-  try {
-    let cart =
+  const save = async () => {
+    const cart =
       input.only_failed && input.cart_id
         ? await getCart(input.cart_id)
         : await saveCart(me, {
@@ -66,14 +68,28 @@ export async function POST(request: NextRequest) {
             items: input.items.map((i) => ({ sessionId: i.session_id, participants: i.participants })),
             confirmPhoneMismatch: input.confirm_phone_mismatch === true,
           })
-    if (!cart) return NextResponse.json({ error: 'Panier introuvable' }, { status: 404 })
+    if (!cart) throw new CartError('Panier introuvable', 'NOT_FOUND')
+    return cart
+  }
 
-    if (!input.send) return NextResponse.json({ cart, result: null })
+  try {
+    if (!input.send) return NextResponse.json({ cart: await save(), result: null })
 
-    const sent = await sendCart(me, cart.id, { onlyFailed: input.only_failed === true })
-    cart = sent.cart
-    return NextResponse.json({ cart, result: sent.result })
+    // Enregistrer puis envoyer : une même demande ne part qu'une fois. Seul
+    // l'identifiant du panier est gardé pour répondre à un rejeu.
+    const once = await runOnce(
+      { requestId: requestIdOf(body), conversationId: input.conversation_id, kind: 'cart', actorId: me.id },
+      async () => sendCart(me, (await save()).id, { onlyFailed: input.only_failed === true }),
+      { ref: (sent) => ({ cartId: sent.cart.id }) },
+    )
+    if (once.replayed) {
+      const cartId = typeof once.result?.cartId === 'string' ? once.result.cartId : null
+      return NextResponse.json({ cart: cartId ? await getCart(cartId) : null, result: null, replayed: true })
+    }
+    return NextResponse.json({ cart: once.value.cart, result: once.value.result })
   } catch (error) {
+    const status = onceErrorStatus(error)
+    if (status) return NextResponse.json({ error: (error as Error).message }, { status })
     if (error instanceof CartError) {
       return NextResponse.json({ error: error.message, code: error.code }, { status: error.code === 'NOT_FOUND' ? 404 : 400 })
     }

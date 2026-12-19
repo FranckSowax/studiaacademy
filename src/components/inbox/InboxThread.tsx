@@ -14,6 +14,7 @@ import {
   Pin,
   PinOff,
   RotateCcw,
+  Sparkles,
   StickyNote,
   UserCheck,
   UserMinus,
@@ -24,6 +25,8 @@ import { cn } from '@/lib/utils'
 import { formatRelativeTime, initials } from '@/lib/inbox/list'
 import type { ConversationDetail, ThreadMessageDto } from '@/lib/inbox/dto'
 import type { MessageStatus } from '@/lib/inbox/acks'
+import { usageOutcome } from '@/lib/copilot/suggestion-rules'
+import { CopilotPanel } from './CopilotPanel'
 import { InboxComposer } from './InboxComposer'
 
 const THREAD_POLL_MS = 6_000
@@ -82,8 +85,10 @@ function MessageBubble({ m }: { m: ThreadMessageDto }) {
   return (
     <div className={cn('flex', m.fromMe ? 'justify-end' : 'justify-start')}>
       <div
+        // Cible des liens « voir le message » du copilote.
+        id={`msg-${m.ref}`}
         className={cn(
-          'max-w-[85%] sm:max-w-[70%] rounded-2xl px-3 py-2 shadow-sm',
+          'max-w-[85%] sm:max-w-[70%] rounded-2xl px-3 py-2 shadow-sm transition-shadow',
           m.fromMe
             ? 'bg-emerald-50 text-slate-900 rounded-br-sm dark:bg-emerald-950 dark:text-slate-100'
             : 'bg-white text-slate-900 rounded-bl-sm dark:bg-slate-800 dark:text-slate-100',
@@ -174,6 +179,51 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
   const [busy, setBusy] = useState<string | null>(null)
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteDraft, setNoteDraft] = useState('')
+  // Copilote : ouvert à côté du fil sur grand écran, en volet sur petit écran.
+  const [copilotOpen, setCopilotOpen] = useState(true)
+  useEffect(() => {
+    if (!window.matchMedia('(min-width: 1600px)').matches) setCopilotOpen(false)
+  }, [])
+  /** Texte proposé par le copilote, inséré dans la zone de réponse (jamais envoyé). */
+  const [injection, setInjection] = useState<{ id: number; text: string } | null>(null)
+  const insertFromCopilot = useCallback((text: string) => {
+    setInjection({ id: Date.now(), text })
+    // En volet (petit écran), on le ferme pour laisser voir la zone de réponse.
+    if (!window.matchMedia('(min-width: 1600px)').matches) setCopilotOpen(false)
+  }, [])
+
+  // Mesure d'usage des suggestions : choisie, puis envoyée telle quelle ou modifiée.
+  const pendingSuggestion = useRef<{ conversationId: string; strategy: string; text: string } | null>(null)
+  const reportUsage = useCallback(
+    (strategy: string, outcome: 'chosen' | 'sent_as_is' | 'sent_modified') => {
+      void fetch(`/api/inbox/conversations/${conversationId}/copilot/suggestions`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ strategy, outcome }),
+      }).catch(() => undefined)
+    },
+    [conversationId],
+  )
+  const chooseSuggestion = useCallback(
+    (s: { strategy: string; text: string }) => {
+      pendingSuggestion.current = { conversationId, ...s }
+      reportUsage(s.strategy, 'chosen')
+      insertFromCopilot(s.text)
+    },
+    [conversationId, insertFromCopilot, reportUsage],
+  )
+  const onTextSent = useCallback(
+    (sent: string) => {
+      const pending = pendingSuggestion.current
+      pendingSuggestion.current = null
+      if (pending && pending.conversationId === conversationId) reportUsage(pending.strategy, usageOutcome(pending.text, sent))
+    },
+    [conversationId, reportUsage],
+  )
+  useEffect(() => {
+    pendingSuggestion.current = null
+  }, [conversationId])
+
   const scrollRef = useRef<HTMLDivElement>(null)
   const lastCountRef = useRef(0)
   /** Conversation affichée : une réponse tardive d'une autre conversation est ignorée. */
@@ -277,7 +327,8 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
   const title = detail.name ?? (detail.phoneDisplay || 'Contact WhatsApp (numéro non résolu)')
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full">
+    <div className="flex h-full min-w-0 flex-1 flex-col">
       {/* En-tête */}
       <header className="flex flex-wrap items-center gap-2 border-b bg-white px-3 py-2 dark:bg-slate-900">
         <Button variant="ghost" size="icon-sm" className="md:hidden" onClick={onBack} aria-label="Retour à la liste">
@@ -310,6 +361,14 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
               <UserCheck /> {assignedToOther ? 'Reprendre' : "M'attribuer"}
             </Button>
           )}
+          <Button
+            size="sm"
+            variant={copilotOpen ? 'secondary' : 'outline'}
+            onClick={() => setCopilotOpen((o) => !o)}
+            aria-pressed={copilotOpen}
+          >
+            <Sparkles /> Copilote
+          </Button>
           <Button
             size="sm"
             variant={noteOpen ? 'secondary' : 'outline'}
@@ -406,6 +465,8 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
         conversationId={conversationId}
         contact={{ name: detail.name, phone: detail.phoneDisplay || null }}
         threadImages={threadImages}
+        injection={injection}
+        onTextSent={onTextSent}
         onSent={() => {
           void load()
           onChanged()
@@ -425,6 +486,23 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
         <p className="bg-white px-3 pb-1 text-right text-[10px] text-slate-400 dark:bg-slate-900">
           Dernier message : {formatRelativeTime(detail.lastMessageAt)}
         </p>
+      )}
+    </div>
+
+      {/* Copilote : colonne à droite (grand écran) ou volet par-dessus le fil (petit écran) */}
+      {copilotOpen && (
+        <aside
+          aria-label="Copilote"
+          className="absolute inset-y-0 right-0 z-20 w-full max-w-sm border-l bg-slate-50 shadow-xl dark:bg-slate-950 min-[1600px]:static min-[1600px]:z-auto min-[1600px]:w-[340px] min-[1600px]:max-w-none min-[1600px]:shadow-none"
+        >
+          <CopilotPanel
+            conversationId={conversationId}
+            messageCount={messages.length}
+            onClose={() => setCopilotOpen(false)}
+            onInsert={insertFromCopilot}
+            onUseSuggestion={chooseSuggestion}
+          />
+        </aside>
       )}
     </div>
   )
