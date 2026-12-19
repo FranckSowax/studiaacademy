@@ -51,9 +51,21 @@ interface InboxComposerProps {
   threadImages: ThreadImage[]
   onSent: (message: ThreadMessageDto | null) => void
   onThreadAction: (action: ThreadAction) => void
+  /** Texte à insérer venu du copilote ; un nouvel `id` déclenche l'insertion (jamais d'envoi). */
+  injection?: { id: number; text: string } | null
+  /** Appelé après l'envoi réussi d'un texte (mesure d'usage des suggestions du copilote). */
+  onTextSent?: (text: string) => void
 }
 
-export function InboxComposer({ conversationId, contact, threadImages, onSent, onThreadAction }: InboxComposerProps) {
+export function InboxComposer({
+  conversationId,
+  contact,
+  threadImages,
+  onSent,
+  onThreadAction,
+  injection,
+  onTextSent,
+}: InboxComposerProps) {
   const [text, setText] = useState(() => drafts.get(conversationId) ?? '')
   const [panel, setPanel] = useState<Panel>(null)
   const [cartTab, setCartTab] = useState<'offres' | 'fia'>('offres')
@@ -62,8 +74,24 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  /**
+   * Identifiant de l'envoi en cours : gardé jusqu'au succès, réutilisé par un
+   * nouvel essai, pour que le serveur ne fasse jamais partir deux fois la
+   * même demande (double-clic, réseau qui hésite).
+   */
+  const requestIds = useRef(new Map<string, string>())
+  /** Un identifiant par sorte d'envoi (texte, fichier, cover) : un échec n'en mélange pas deux. */
+  const requestId = (kind: string) => {
+    const known = requestIds.current.get(kind)
+    if (known) return known
+    const id = crypto.randomUUID()
+    requestIds.current.set(kind, id)
+    return id
+  }
+  const requestDone = (kind: string) => requestIds.current.delete(kind)
 
   useEffect(() => {
+    requestIds.current.clear()
     setText(drafts.get(conversationId) ?? '')
     setPanel(null)
     setError(null)
@@ -96,6 +124,16 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
     })
   }, [])
 
+  // Insertion demandée par le copilote : une seule fois par demande.
+  const injectedId = useRef<number | null>(null)
+  useEffect(() => {
+    if (!injection || injection.id === injectedId.current) return
+    injectedId.current = injection.id
+    const el = textareaRef.current
+    const needsSpace = el && el.value && !/\s$/.test(el.value.slice(0, el.selectionStart ?? el.value.length))
+    insert(needsSpace ? ` ${injection.text}` : injection.text)
+  }, [injection, insert])
+
   const send = async (body: Record<string, unknown>) => {
     setSending(true)
     setError(null)
@@ -103,10 +141,11 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
       const res = await fetch(`/api/inbox/conversations/${conversationId}/send`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ ...body, requestId: requestId(String(body.kind)) }),
       })
       const data = await res.json()
       if (!res.ok || !data.ok) throw new Error(data.error ?? "L'envoi a échoué")
+      requestDone(String(body.kind))
       onSent(data.message ?? null)
       return true
     } catch (e) {
@@ -125,10 +164,11 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
       const res = await fetch(`/api/inbox/conversations/${conversationId}/offers`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ kind: 'cover', key: offer.key, caption: value, textFallback: true }),
+        body: JSON.stringify({ kind: 'cover', key: offer.key, caption: value, textFallback: true, requestId: requestId('proposal') }),
       })
       const data = await res.json()
       if (!res.ok || !data.ok) throw new Error(data.error ?? "L'envoi a échoué")
+      requestDone('proposal')
       onSent(data.message ?? null)
       return true
     } catch (e) {
@@ -147,6 +187,7 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
       setText('')
       setAttached(null)
       drafts.delete(conversationId)
+      onTextSent?.(value)
     }
   }
 
@@ -256,10 +297,11 @@ export function InboxComposer({ conversationId, contact, threadImages, onSent, o
                   const res = await fetch(`/api/inbox/conversations/${conversationId}/offers`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ kind: 'cover', key, caption }),
+                    body: JSON.stringify({ kind: 'cover', key, caption, requestId: requestId(`cover:${key}`) }),
                   })
                   const d = await res.json()
                   if (!res.ok || !d.ok) throw new Error(d.error ?? "L'envoi a échoué")
+                  requestDone(`cover:${key}`)
                   onSent(d.message ?? null)
                   setPanel(null)
                 } catch (e) {
