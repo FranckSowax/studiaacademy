@@ -29,7 +29,7 @@
 
 `stage.change` (ancienne et nouvelle étape, motif, proposition suivie ou non), `task.create` (type, délai en heures, confiée à un autre ou non), `task.done`, `task.cancel`, `company.link`. **Jamais** le brouillon ni l'intitulé d'une tâche.
 
-Migration : `supabase/migrations/20261231120000_copilot_tasks.sql` — table `wa_copilot_tasks` (une relance sans brouillon est refusée par la base), colonne `wa_conversations.copilot_company_id` (clé étrangère vers `company_profiles` posée si la table existe). Les colonnes d'étape existent depuis la phase 1.
+Migration : `supabase/migrations/20261231190000_copilot_tasks.sql` — table `wa_copilot_tasks` (une relance sans brouillon est refusée par la base), colonne `wa_conversations.copilot_company_id` (clé étrangère vers `company_profiles` posée si la table existe). Les colonnes d'étape existent depuis la phase 1.
 
 ## Ce qu'elle ne fait volontairement pas
 

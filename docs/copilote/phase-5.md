@@ -21,7 +21,7 @@
 - Aucun texte de message n'est stocké : seulement un nombre de messages envoyés ou l'identifiant du panier.
 - Sans identifiant (ancien écran resté ouvert), ou si la table `wa_send_requests` n’existe pas encore (application déployée avant la migration), l’envoi part comme avant, sans protection ; le serveur le signale en log.
 
-Migration : `supabase/migrations/20261230120000_inbox_send_requests.sql`.
+Migration : `supabase/migrations/20261231180000_inbox_send_requests.sql`.
 
 ## Ce qu'elle ne fait volontairement pas
 
