@@ -40,6 +40,26 @@ const syncedThisSession = new Set<string>()
  * 1 coche grise = envoyé · 2 grises = reçu · 2 bleues = lu ·
  * horloge = en attente · triangle rouge = échec · inconnu = 1 coche.
  */
+const COPILOT_PREF_KEY = 'inbox.copilotOpen'
+
+/** Choix mémorisé (true ouvert, false fermé), null si jamais choisi ou stockage indisponible. */
+function readCopilotPref(): boolean | null {
+  try {
+    const v = window.localStorage.getItem(COPILOT_PREF_KEY)
+    return v === '1' ? true : v === '0' ? false : null
+  } catch {
+    return null
+  }
+}
+
+function writeCopilotPref(open: boolean) {
+  try {
+    window.localStorage.setItem(COPILOT_PREF_KEY, open ? '1' : '0')
+  } catch {
+    // Navigation privée ou stockage plein : le choix vaut pour cette conversation seulement.
+  }
+}
+
 export function StatusTicks({ status, className }: { status: MessageStatus | null; className?: string }) {
   const base = cn('inline-block size-4 shrink-0', className)
   switch (status) {
@@ -181,9 +201,17 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
   const [noteDraft, setNoteDraft] = useState('')
   // Copilote : ouvert à côté du fil dès 1280 px (la barre latérale repliée libère la place),
   // en volet en dessous. Même seuil que les classes min-[1280px] du panneau plus bas.
+  // Sur grand écran, le choix ouvert / fermé est mémorisé sur cet appareil : fermé, il le reste
+  // d'une conversation à l'autre et après un rechargement.
   const [copilotOpen, setCopilotOpen] = useState(true)
   useEffect(() => {
-    if (!window.matchMedia('(min-width: 1280px)').matches) setCopilotOpen(false)
+    const wide = window.matchMedia('(min-width: 1280px)').matches
+    setCopilotOpen(wide && readCopilotPref() !== false)
+  }, [])
+  /** Ouverture ou fermeture demandée par la personne (bouton ou croix) : retenue sur grand écran. */
+  const chooseCopilot = useCallback((open: boolean) => {
+    setCopilotOpen(open)
+    if (window.matchMedia('(min-width: 1280px)').matches) writeCopilotPref(open)
   }, [])
   /** Texte proposé par le copilote, inséré dans la zone de réponse (jamais envoyé). */
   const [injection, setInjection] = useState<{ id: number; text: string } | null>(null)
@@ -373,7 +401,7 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
           <Button
             size="sm"
             variant={copilotOpen ? 'secondary' : 'outline'}
-            onClick={() => setCopilotOpen((o) => !o)}
+            onClick={() => chooseCopilot(!copilotOpen)}
             aria-pressed={copilotOpen}
             title="Copilote"
             aria-label="Copilote"
@@ -511,7 +539,7 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
           <CopilotPanel
             conversationId={conversationId}
             messageCount={messages.length}
-            onClose={() => setCopilotOpen(false)}
+            onClose={() => chooseCopilot(false)}
             onInsert={insertFromCopilot}
             onUseSuggestion={chooseSuggestion}
           />
