@@ -179,17 +179,18 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
   const [busy, setBusy] = useState<string | null>(null)
   const [noteOpen, setNoteOpen] = useState(false)
   const [noteDraft, setNoteDraft] = useState('')
-  // Copilote : ouvert à côté du fil sur grand écran, en volet sur petit écran.
+  // Copilote : ouvert à côté du fil dès 1280 px (la barre latérale repliée libère la place),
+  // en volet en dessous. Même seuil que les classes min-[1280px] du panneau plus bas.
   const [copilotOpen, setCopilotOpen] = useState(true)
   useEffect(() => {
-    if (!window.matchMedia('(min-width: 1600px)').matches) setCopilotOpen(false)
+    if (!window.matchMedia('(min-width: 1280px)').matches) setCopilotOpen(false)
   }, [])
   /** Texte proposé par le copilote, inséré dans la zone de réponse (jamais envoyé). */
   const [injection, setInjection] = useState<{ id: number; text: string } | null>(null)
   const insertFromCopilot = useCallback((text: string) => {
     setInjection({ id: Date.now(), text })
     // En volet (petit écran), on le ferme pour laisser voir la zone de réponse.
-    if (!window.matchMedia('(min-width: 1600px)').matches) setCopilotOpen(false)
+    if (!window.matchMedia('(min-width: 1280px)').matches) setCopilotOpen(false)
   }, [])
 
   // Mesure d'usage des suggestions : choisie, puis envoyée telle quelle ou modifiée.
@@ -377,7 +378,7 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
             title="Copilote"
             aria-label="Copilote"
           >
-            <Sparkles /> <span className="hidden @2xl:inline">Copilote</span>
+            <Sparkles /> Copilote
           </Button>
           <Button
             size="sm"
@@ -505,7 +506,7 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
       {copilotOpen && (
         <aside
           aria-label="Copilote"
-          className="absolute inset-y-0 right-0 z-20 w-full max-w-sm border-l bg-slate-50 shadow-xl dark:bg-slate-950 min-[1600px]:static min-[1600px]:z-auto min-[1600px]:w-[340px] min-[1600px]:max-w-none min-[1600px]:shadow-none"
+          className="absolute inset-y-0 right-0 z-20 w-full max-w-sm border-l bg-slate-50 shadow-xl dark:bg-slate-950 min-[1280px]:static min-[1280px]:z-auto min-[1280px]:w-[340px] min-[1280px]:max-w-none min-[1280px]:shadow-none"
         >
           <CopilotPanel
             conversationId={conversationId}
