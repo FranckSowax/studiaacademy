@@ -6,6 +6,7 @@
 // sans modèle : sans analyse v2, l'intention v1 sert de repli, étiquetée.
 
 import { formatMoney, getAppConfig } from '@/lib/config/app-config'
+import { OBJECTIONS } from '@/lib/inbox/analysis'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { analysisNeed, readStoredAnalysis, ANALYSIS_NEED_LABELS, type AnalysisNeed } from './analysis-rules'
 import { CRITERIA_LABELS, CRITERION_KEYS, FORMATION_TYPES, FORMATS, type CriterionKey } from './criteria'
@@ -43,6 +44,8 @@ export interface CopilotPanelDto {
   secondaryIntents: { key: CopilotIntent; label: string }[]
   language: string | null
   summary: string
+  /** Freins exprimés par le contact (libellés), d'après la dernière analyse. */
+  objections: string[]
   evidenceRefs: string[]
   criteria: FieldView[]
   facts: FieldView[]
@@ -208,6 +211,7 @@ export async function getCopilotPanel(conversationId: string, deps: { db?: Db } 
     secondaryIntents: (analysis?.secondaryIntents ?? []).map((k) => ({ key: k, label: INTENTS[k].label })),
     language: analysis?.language ?? null,
     summary: analysis?.summary ?? '',
+    objections: (analysis?.objections ?? []).map((o) => OBJECTIONS[o]),
     evidenceRefs: intentSource === 'model' ? (analysis?.evidenceRefs ?? []) : [],
     criteria,
     facts,
