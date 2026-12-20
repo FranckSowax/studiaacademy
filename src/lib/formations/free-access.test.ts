@@ -19,13 +19,13 @@ describe('estFormationGratuite', () => {
 })
 
 describe('accesFormationAutorise — réglage par défaut', () => {
-  it('formation gratuite : seuls le compte de démonstration et le compte administrateur passent', () => {
+  it('formation gratuite : seul le compte administrateur passe', () => {
     vi.stubEnv(VARIABLE, '')
     expect(accesFormationAutorise(GRATUITE, 'studiagabon@gmail.com')).toBe(true)
     expect(accesFormationAutorise(GRATUITE, 'StudiaGabon@Gmail.com')).toBe(true)
+    expect(accesFormationAutorise(GRATUITE, '  StudiaGabon@Gmail.COM ')).toBe(true)
     expect(accesFormationAutorise(GRATUITE, 'studiagabon2@gmail.com')).toBe(false)
-    expect(accesFormationAutorise(GRATUITE, 'demo@studia-academy.com')).toBe(true)
-    expect(accesFormationAutorise(GRATUITE, '  Demo@Studia-Academy.COM ')).toBe(true)
+    expect(accesFormationAutorise(GRATUITE, 'demo@studia-academy.com')).toBe(false)
     expect(accesFormationAutorise(GRATUITE, 'awa.ndong@exemple.ga')).toBe(false)
   })
 
@@ -64,9 +64,9 @@ describe('accesFormationAutorise — variable FREE_FORMATIONS_ALLOWED_EMAILS', (
     expect(accesFormationAutorise(GRATUITE, 'awa.ndong@exemple.ga')).toBe(true)
   })
 
-  it('variable mal remplie : retour au compte de démonstration, jamais ouvert à tous', () => {
+  it('variable mal remplie : retour au compte administrateur, jamais ouvert à tous', () => {
     vi.stubEnv(VARIABLE, ' , ,')
-    expect(accesFormationAutorise(GRATUITE, 'demo@studia-academy.com')).toBe(true)
+    expect(accesFormationAutorise(GRATUITE, 'studiagabon@gmail.com')).toBe(true)
     expect(accesFormationAutorise(GRATUITE, 'awa.ndong@exemple.ga')).toBe(false)
   })
 })
