@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, CheckCircle2, Loader2, Plus, RotateCcw, Save, Send, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -101,6 +101,8 @@ export function CartPanel({ conversationId, contact, onSent }: CartPanelProps) {
   const [pickSession, setPickSession] = useState('')
   const [pickParticipants, setPickParticipants] = useState(1)
   const [busy, setBusy] = useState<'save' | 'send' | 'retry' | null>(null)
+  /** Identifiant de l'envoi en cours : gardé jusqu'au succès (rien ne part deux fois). */
+  const requestIdRef = useRef<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [phoneMismatch, setPhoneMismatch] = useState(false)
   const [confirmPhone, setConfirmPhone] = useState(false)
@@ -179,12 +181,19 @@ export function CartPanel({ conversationId, contact, onSent }: CartPanelProps) {
           send: mode !== 'save',
           only_failed: mode === 'retry',
           confirm_phone_mismatch: confirmPhone,
+          requestId: mode === 'save' ? undefined : (requestIdRef.current ??= crypto.randomUUID()),
         }),
       })
       const d = await res.json()
       if (!res.ok) {
         if (d.code === 'PHONE_MISMATCH') setPhoneMismatch(true)
         throw new Error(d.error ?? 'Opération impossible')
+      }
+      if (mode !== 'save') requestIdRef.current = null
+      if (d.replayed) {
+        setSavedNotice('Cet envoi a déjà été traité : rien n’est reparti.')
+        await loadCarts()
+        return
       }
       setDraft((current) => ({ ...current, cartId: d.cart.id }))
       if (d.result) {

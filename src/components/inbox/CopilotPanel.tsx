@@ -31,6 +31,7 @@ import { FORMATION_TYPES, FORMATS } from '@/lib/copilot/criteria'
 import type { CopilotPanelDto, CopilotPanelResult, FieldView } from '@/lib/copilot/panel-state'
 import type { SectionId } from '@/lib/copilot/panel-plan'
 import type { SuggestOutcome } from '@/lib/copilot/suggest'
+import type { RecommendationsResult } from '@/lib/copilot/recommendations'
 import { INTENT_KEYS, INTENTS } from '@/lib/copilot/taxonomy'
 
 interface Outcome {
@@ -265,6 +266,109 @@ type Suggestion = { strategy: string; text: string }
  * ou une promesse ; l'écran dit combien. « Utiliser » remplit la zone de
  * réponse : un humain relit et envoie.
  */
+/**
+ * Recommandations du catalogue : trois offres au plus, classées par des règles
+ * visibles, avec critères remplis, écarts et fraîcheur. La fiche (prix, lien)
+ * est composée par le système ; « Mettre dans la réponse » ne l'envoie pas.
+ */
+function RecommendationsSection({
+  conversationId,
+  criteriaKey,
+  onInsert,
+}: {
+  conversationId: string
+  /** Change quand les critères changent : la liste se recalcule. */
+  criteriaKey: string
+  onInsert?: (text: string) => void
+}) {
+  // Chaque réponse est rangée avec la demande qu'elle sert : une réponse d'une
+  // autre conversation ou d'anciens critères ne s'affiche jamais.
+  const requestKey = `${conversationId}|${criteriaKey}`
+  const [loaded, setLoaded] = useState<{ key: string; result: RecommendationsResult | null; error: string | null } | null>(null)
+  const [showRules, setShowRules] = useState(false)
+
+  useEffect(() => {
+    let alive = true
+    fetch(`/api/inbox/conversations/${conversationId}/copilot/recommendations`, { cache: 'no-store' })
+      .then(async (res) => {
+        const data = await res.json()
+        if (!res.ok) throw new Error(data.error ?? 'Recommandations indisponibles')
+        if (alive) setLoaded({ key: requestKey, result: data.result, error: null })
+      })
+      .catch((e) => {
+        if (alive) setLoaded({ key: requestKey, result: null, error: e instanceof Error ? e.message : 'Recommandations indisponibles' })
+      })
+    return () => {
+      alive = false
+    }
+  }, [conversationId, requestKey])
+
+  const current = loaded?.key === requestKey ? loaded : null
+  const result = current?.result ?? null
+  const error = current?.error ?? null
+
+  return (
+    <section aria-label="Recommandations" className="rounded-lg border bg-white p-3 dark:bg-slate-900">
+      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:text-slate-300">
+        <ShoppingBag className="size-3.5" /> Recommandations
+      </h3>
+      {!result && !error && <Loader2 className="mt-2 size-4 animate-spin text-slate-400" />}
+      {error && <p className="mt-1 rounded bg-red-50 px-2 py-1 text-xs text-red-700">{error}</p>}
+      {result?.status === 'skipped' && <p className="mt-1 text-xs text-slate-500">{result.message}</p>}
+      {result?.status === 'ok' && result.items.length === 0 && (
+        <p className="mt-1 text-xs text-slate-500">Aucune offre ne correspond aux critères connus : utilisez l’exploration libre.</p>
+      )}
+      {result?.status === 'ok' && result.items.length > 0 && (
+        <>
+          <ul className="mt-2 space-y-2">
+            {result.items.map((r) => (
+              <li key={r.key} className="rounded border p-2">
+                <div className="flex items-start justify-between gap-2">
+                  <a href={r.url} target="_blank" rel="noopener noreferrer" className="text-sm font-semibold hover:underline">
+                    {r.title}
+                  </a>
+                  <span className="shrink-0 rounded bg-emerald-50 px-1.5 text-[10px] font-semibold text-emerald-800">{r.score}</span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  {r.groupLabel} · {r.priceLabel}
+                  {r.dateLabel ? ` · ${r.dateLabel}` : ''}
+                  {r.place ? ` · ${r.place}` : ''}
+                </p>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {r.matched.map((m) => (
+                    <span key={m.label} className="rounded bg-emerald-50 px-1.5 text-[10px] text-emerald-800">
+                      ✓ {m.label} +{m.weight}
+                    </span>
+                  ))}
+                  {r.gaps.map((g) => (
+                    <span key={g} className="rounded bg-amber-50 px-1.5 text-[10px] text-amber-800">
+                      {g}
+                    </span>
+                  ))}
+                </div>
+                <p className="mt-0.5 text-[10px] text-slate-400">{r.freshness}</p>
+                {onInsert && (
+                  <Button size="sm" variant="outline" className="mt-1.5" onClick={() => onInsert(r.presentation)}>
+                    <CornerDownLeft /> Mettre dans la réponse
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="mt-2 text-[11px] text-slate-500 underline" onClick={() => setShowRules((s) => !s)}>
+            {showRules ? 'Masquer' : 'Voir'} les règles du classement
+          </button>
+          {showRules && (
+            <p className="mt-1 text-[11px] text-slate-500">
+              Format respecté obligatoirement, puis : {result.rules.map((r) => `${r.label} +${r.weight}`).join(', ')}.
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
 function SuggestionsSection({
   conversationId,
   messageCount,
@@ -586,6 +690,15 @@ export function CopilotPanel({ conversationId, messageCount, onClose, onInsert, 
             </section>
           )
         })}
+
+        {/* Recommandations : seulement quand l'offre est prête à être proposée */}
+        {p.sections.some((s) => s.id === 'offers' && s.state === 'ready') && (
+          <RecommendationsSection
+            conversationId={conversationId}
+            criteriaKey={p.criteria.map((c) => `${c.key}=${String(c.value)}:${c.state}`).join('|')}
+            onInsert={onInsert}
+          />
+        )}
 
         {/* Ce qu'on sait — modifiable : la correction de l'équipe prime */}
         {(p.criteria.length > 0 || p.facts.length > 0) && (
