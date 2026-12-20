@@ -34,6 +34,7 @@ export function fakeDb(tables: Record<string, Row[]> = {}, primaryKeys: Record<s
     const q = {
       select: (_cols?: string, opts?: { count?: string; head?: boolean }) => ((countOnly = !!opts?.head), q),
       eq: (col: string, val: unknown) => (filters.push((r) => r[col] === val), q),
+      neq: (col: string, val: unknown) => (filters.push((r) => r[col] !== val), q),
       gte: (col: string, val: string) => (filters.push((r) => String(r[col]) >= val), q),
       lte: (col: string, val: string) => (filters.push((r) => String(r[col]) <= val), q),
       in: (col: string, vals: unknown[]) => (filters.push((r) => vals.includes(r[col])), q),

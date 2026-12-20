@@ -1,0 +1,244 @@
+// ============================================
+// Jade — réponse automatique aux clients (serveur uniquement)
+// ============================================
+// Appelée par le webhook WAHA après l'enregistrement d'un message du client.
+// Ne lève jamais : un échec de Jade laisse la conversation à l'équipe,
+// exactement comme avant.
+//
+// Arrêts : JADE_DISABLED=true (variable d'environnement), ou réglages du
+// copilote (wa_settings « copilot_settings ») : enabled=false ou
+// jadeEnabled=false.
+
+import { extractModelJson } from '@/lib/inbox/analysis'
+import { getAppConfig } from '@/lib/config/app-config'
+import { loadOffers } from '@/lib/inbox/offers'
+import { recordSentMessage } from '@/lib/inbox/send'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { markChatSeen, sendTextToChat } from '@/lib/whatsapp'
+import { sendOffersFromInbox } from '@/lib/inbox/offers'
+import { buildNumberedDialogue, dialogueUserMessage } from '@/lib/copilot/analysis-rules'
+import { makeChat, type ChatFn } from '@/lib/copilot/analyze'
+import { getCopilotPanel } from '@/lib/copilot/panel-state'
+import { getCopilotSettings, logCopilotEvent } from '@/lib/copilot/service'
+import { INTENTS } from '@/lib/copilot/taxonomy'
+import { jadeSystemPrompt, jadeUserMessage, type JadeCatalogueItem, type JadeContext } from './prompt'
+import {
+  handoverText,
+  jadeForcedOff,
+  jadeTextProblem,
+  JADE_DEBOUNCE_MS,
+  JADE_IDENTITY,
+  parseJadeDecision,
+  turnSkipReason,
+  type HandoverReason,
+  type SkipReason,
+  type ThreadLine,
+} from './rules'
+
+type Db = ReturnType<typeof createAdminClient>
+
+export type JadeOutcome =
+  | { status: 'skipped'; reason: SkipReason | 'not_found' | 'model' | 'newer_message' | 'none' }
+  | { status: 'replied'; offers: number }
+  | { status: 'handover'; reason: HandoverReason }
+  | { status: 'stop' }
+
+export interface JadeDeps {
+  db?: Db
+  chat?: ChatFn
+  now?: () => Date
+  wait?: (ms: number) => Promise<void>
+  /** Envoi d'un texte : renvoie la réponse brute de WAHA. */
+  sendText?: (chatId: string, text: string) => Promise<unknown>
+  sendOffers?: (conversationId: string, keys: string[]) => Promise<void>
+}
+
+const DAY_MS = 86_400_000
+const STOP_TEXT = 'C’est noté, vous ne recevrez plus de message de notre part.'
+const ms = (iso: string) => new Date(iso).getTime()
+const jadeChat = makeChat({ reasoning: false })
+
+async function readThread(db: Db, conversationId: string, limit: number): Promise<(ThreadLine & { type: string; ref: string })[]> {
+  const { data } = await db
+    .from('wa_messages')
+    .select('id, public_ref, from_me, sent_by, type, text, sent_at')
+    .eq('conversation_id', conversationId)
+    .order('sent_at', { ascending: false })
+    .limit(limit)
+  return ((data ?? []) as Record<string, unknown>[]).map((m) => ({
+    id: String(m.id),
+    ref: String(m.public_ref ?? m.id),
+    fromMe: m.from_me === true,
+    sentBy: typeof m.sent_by === 'string' ? m.sent_by : null,
+    type: String(m.type ?? 'chat'),
+    text: typeof m.text === 'string' ? m.text : null,
+    sentAt: String(m.sent_at),
+  }))
+}
+
+async function lastAudit(db: Db, conversationId: string, action: string, since: Date | null): Promise<string | null> {
+  let q = db.from('wa_copilot_audit').select('created_at').eq('conversation_id', conversationId).eq('action', action)
+  if (since) q = q.gte('created_at', since.toISOString())
+  const { data } = await q.order('created_at', { ascending: false }).limit(1)
+  const row = (data ?? [])[0] as { created_at?: string } | undefined
+  return row?.created_at ?? null
+}
+
+async function countAudit(db: Db, conversationId: string, action: string, since: Date): Promise<number> {
+  const { count } = await db
+    .from('wa_copilot_audit')
+    .select('id', { count: 'exact', head: true })
+    .eq('conversation_id', conversationId)
+    .eq('action', action)
+    .gte('created_at', since.toISOString())
+  return count ?? 0
+}
+
+async function context(conversationId: string, db: Db): Promise<{ ctx: JadeContext | null; handover: boolean }> {
+  try {
+    const panel = await getCopilotPanel(conversationId, { db })
+    if (!panel.enabled) return { ctx: null, handover: false }
+    const known = [...panel.criteria, ...panel.facts]
+      .filter((f) => f.display !== null && (f.state === 'detected' || f.state === 'corrected' || f.state === 'confirmed'))
+      .map((f) => `${f.label} : ${f.display}`)
+    return {
+      ctx: {
+        intentLabel: panel.intentLabel,
+        language: panel.language,
+        known,
+        nextQuestion: panel.qualification.nextQuestion,
+        objections: panel.objections,
+      },
+      handover: INTENTS[panel.intent].handover,
+    }
+  } catch {
+    return { ctx: null, handover: false }
+  }
+}
+
+async function catalogue(): Promise<JadeCatalogueItem[]> {
+  try {
+    return (await loadOffers()).map((o) => ({ key: o.key, group: o.group, title: o.title, subtitle: o.subtitle, category: o.category ?? null }))
+  } catch {
+    return []
+  }
+}
+
+/**
+ * Remet la conversation dans « à traiter » pour l'équipe : l'envoi de Jade
+ * l'a marquée répondue.
+ */
+async function giveBackToTeam(db: Db, conversationId: string): Promise<void> {
+  const { error } = await db.from('wa_conversations').update({ status: 'open', unread_count: 1 }).eq('id', conversationId).neq('status', 'closed')
+  if (error) console.error('[jade] conversation non rendue à l’équipe:', error.code ?? 'erreur')
+}
+
+/**
+ * Répond (ou non) au message `messageId` du client dans `conversationId`.
+ */
+export async function jadeOnClientMessage(conversationId: string, messageId: string, deps: JadeDeps = {}): Promise<JadeOutcome> {
+  const db = deps.db ?? createAdminClient()
+  const now = deps.now ?? (() => new Date())
+  const settings = await getCopilotSettings(db)
+  if (jadeForcedOff() || !settings.enabled || !settings.jadeEnabled) return { status: 'skipped', reason: 'disabled' }
+
+  await (deps.wait ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms))))(JADE_DEBOUNCE_MS)
+
+  const { data: conv } = await db.from('wa_conversations').select('id, chat_id, status').eq('id', conversationId).maybeSingle()
+  if (!conv) return { status: 'skipped', reason: 'not_found' }
+  const chatId = String(conv.chat_id)
+
+  const t = now()
+  const quietSince = new Date(t.getTime() - settings.jadeQuietHours * 3_600_000)
+  const [lines, lastHandoverAt, stoppedAt, repliesToday] = await Promise.all([
+    readThread(db, conversationId, settings.analysisMessages),
+    lastAudit(db, conversationId, 'jade.handover', quietSince),
+    lastAudit(db, conversationId, 'jade.stop', null),
+    countAudit(db, conversationId, 'jade.reply', new Date(t.getTime() - DAY_MS)),
+  ])
+  const skip = turnSkipReason({
+    messageId,
+    lines,
+    now: t,
+    quietHours: settings.jadeQuietHours,
+    lastHandoverAt,
+    stopped: stoppedAt !== null,
+    repliesToday,
+    maxRepliesPerDay: settings.jadeRepliesPerConversationPerDay,
+  })
+  if (skip) return { status: 'skipped', reason: skip }
+
+  const [{ ctx, handover: intentHandover }, offers] = await Promise.all([context(conversationId, db), catalogue()])
+  const sendText = deps.sendText ?? sendTextToChat
+  const send = async (text: string) => {
+    await markChatSeen(chatId).catch(() => undefined)
+    await recordSentMessage(await sendText(chatId, text), JADE_IDENTITY)
+  }
+  const handover = async (text: string, reason: HandoverReason): Promise<JadeOutcome> => {
+    await send(handoverText(text))
+    await giveBackToTeam(db, conversationId)
+    await logCopilotEvent({ actor: JADE_IDENTITY, action: 'jade.handover', conversationId, details: { reason } }, db)
+    return { status: 'handover', reason }
+  }
+
+  // Réclamation reconnue par le copilote : passage de main sans appeler le modèle.
+  if (intentHandover) return handover('', 'plainte')
+
+  const dialogue = buildNumberedDialogue(lines, settings.analysisMessages)
+  let raw: unknown
+  try {
+    const call = await (deps.chat ?? jadeChat)([
+      { role: 'system', content: jadeSystemPrompt(getAppConfig().brand.name) },
+      { role: 'user', content: dialogueUserMessage(jadeUserMessage(ctx, offers, dialogue.text), t) },
+    ])
+    raw = extractModelJson(call.content)
+  } catch (error) {
+    console.error('[jade] modèle indisponible:', error instanceof Error ? error.message.slice(0, 120) : 'erreur')
+    return { status: 'skipped', reason: 'model' }
+  }
+
+  // Le client a écrit pendant que Jade réfléchissait : la réponse partira pour le message suivant.
+  const fresh = await readThread(db, conversationId, 5)
+  const latestClient = fresh.filter((l) => !l.fromMe).sort((a, b) => ms(b.sentAt) - ms(a.sentAt))[0]
+  if (latestClient && latestClient.id !== messageId) return { status: 'skipped', reason: 'newer_message' }
+  const askedAt = ms(lines.find((x) => x.id === messageId)?.sentAt ?? t.toISOString())
+  if (fresh.some((l) => l.fromMe && ms(l.sentAt) > askedAt)) {
+    return { status: 'skipped', reason: 'already_answered' }
+  }
+
+  const decision = parseJadeDecision(raw)
+  try {
+    switch (decision.action) {
+      case 'none':
+        return { status: 'skipped', reason: 'none' }
+      case 'stop':
+        await send(decision.text && !jadeTextProblem(decision.text) ? decision.text : STOP_TEXT)
+        await giveBackToTeam(db, conversationId)
+        await logCopilotEvent({ actor: JADE_IDENTITY, action: 'jade.stop', conversationId }, db)
+        return { status: 'stop' }
+      case 'handover':
+        return await handover(decision.text, decision.reason)
+      case 'reply': {
+        const known = new Set(offers.map((o) => o.key))
+        const keys = decision.offers.filter((k) => known.has(k))
+        const problem = decision.text ? jadeTextProblem(decision.text) : null
+        if (problem) {
+          await logCopilotEvent({ actor: JADE_IDENTITY, action: 'jade.blocked', conversationId, details: { reason: problem } }, db)
+          return await handover('', 'filtre')
+        }
+        if (decision.text) await send(decision.text)
+        if (keys.length > 0) {
+          await (deps.sendOffers ??
+            ((id, k) => sendOffersFromInbox(JADE_IDENTITY, id, { keys: k, covers: true, assign: false }).then(() => undefined)))(conversationId, keys)
+        }
+        await logCopilotEvent({ actor: JADE_IDENTITY, action: 'jade.reply', conversationId, details: { offers: keys.length } }, db)
+        return { status: 'replied', offers: keys.length }
+      }
+    }
+  } catch (error) {
+    // Envoi WhatsApp en échec : la conversation reste à l'équipe.
+    console.error('[jade] envoi échoué:', error instanceof Error ? error.message.slice(0, 120) : 'erreur')
+    await giveBackToTeam(db, conversationId)
+    return { status: 'skipped', reason: 'model' }
+  }
+}
