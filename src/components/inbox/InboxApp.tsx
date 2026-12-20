@@ -89,17 +89,17 @@ export function InboxApp({ brandName, isAdmin, initialConversationId = null, ini
     <div className="flex h-full flex-col">
       {/* En-tête : compteurs d'équipe */}
       <header className="flex items-center gap-3 border-b bg-white px-4 py-2 dark:bg-slate-900">
-        <MessageCircle className="size-5 text-emerald-600" />
+        <MessageCircle className="size-5 shrink-0 text-emerald-600" />
         <h1 className="font-semibold">Messagerie</h1>
-        <span className="hidden text-xs text-slate-500 sm:inline">{brandName}</span>
-        <div className="ml-auto flex items-center gap-3 text-xs">
+        <span className="hidden text-xs text-slate-500 lg:inline">{brandName}</span>
+        <div className="ml-auto flex items-center gap-3 whitespace-nowrap text-xs">
           <span title="Conversations en attente de réponse">
             À répondre <strong className="text-red-600">{counts?.toReply ?? '…'}</strong>
           </span>
           <span title="Conversations qui vous sont attribuées">
             À vous <strong>{counts?.mine ?? '…'}</strong>
           </span>
-          <span title="Vos épingles (personnelles)">
+          <span title="Vos épingles (personnelles)" className="hidden sm:inline">
             📌 <strong>{counts?.pinned ?? '…'}</strong>
           </span>
           <Link
@@ -107,14 +107,14 @@ export function InboxApp({ brandName, isAdmin, initialConversationId = null, ini
             className="flex items-center gap-1 text-slate-500 hover:text-slate-900"
             title="Tâches et relances en retard ou dues aujourd’hui"
           >
-            <ListTodo className="size-4" /> <span className="hidden sm:inline">Mes actions</span>
+            <ListTodo className="size-4" /> <span className="hidden lg:inline">Mes actions</span>
           </Link>
           <Link
             href="/messagerie/recherches"
             className="flex items-center gap-1 text-slate-500 hover:text-slate-900"
             title="Recherches clients"
           >
-            <ClipboardList className="size-4" /> <span className="hidden sm:inline">Recherches</span>
+            <ClipboardList className="size-4" /> <span className="hidden lg:inline">Recherches</span>
           </Link>
           {isAdmin && (
             <Link
@@ -122,12 +122,12 @@ export function InboxApp({ brandName, isAdmin, initialConversationId = null, ini
               className="hidden items-center gap-1 text-slate-500 hover:text-slate-900 sm:flex"
               title="Mesures du copilote sur 30 jours"
             >
-              <BarChart3 className="size-4" /> Mesures
+              <BarChart3 className="size-4" /> <span className="hidden lg:inline">Mesures</span>
             </Link>
           )}
           {isAdmin && (
-            <Link href="/admin" className="hidden items-center gap-1 text-slate-500 hover:text-slate-900 sm:flex">
-              <LayoutDashboard className="size-4" /> Admin
+            <Link href="/admin" title="Administration" className="hidden items-center gap-1 text-slate-500 hover:text-slate-900 sm:flex">
+              <LayoutDashboard className="size-4" /> <span className="hidden lg:inline">Admin</span>
             </Link>
           )}
         </div>
@@ -137,7 +137,7 @@ export function InboxApp({ brandName, isAdmin, initialConversationId = null, ini
         {/* Volet gauche — conversations */}
         <aside
           className={cn(
-            'flex w-full flex-col border-r bg-white dark:bg-slate-900 md:w-[360px] lg:w-[400px]',
+            'flex w-full flex-col border-r bg-white dark:bg-slate-900 md:w-[300px] lg:w-[360px] xl:w-[400px]',
             selectedId ? 'hidden md:flex' : 'flex',
           )}
         >

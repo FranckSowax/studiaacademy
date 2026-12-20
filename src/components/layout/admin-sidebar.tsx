@@ -33,9 +33,11 @@ import { OuvrirStudiaLiveButton } from '@/components/studia-live/OuvrirStudiaLiv
 interface AdminSidebarProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Messages de formateurs non lus, lus côté serveur par le layout ; pastille de l'entrée Formateurs. */
   formateursNonLus?: number
+  /** Icônes seules (messagerie : la place va aux conversations). Les libellés restent lus par les lecteurs d'écran. */
+  collapsed?: boolean
 }
 
-export function AdminSidebar({ className, formateursNonLus = 0 }: AdminSidebarProps) {
+export function AdminSidebar({ className, formateursNonLus = 0, collapsed = false }: AdminSidebarProps) {
   const pathname = usePathname()
 
   const sidebarItems = [
@@ -149,24 +151,38 @@ export function AdminSidebar({ className, formateursNonLus = 0 }: AdminSidebarPr
   return (
     <div className={cn("pb-12 h-screen border-r bg-background", className)}>
       <div className="space-y-4 py-4">
-        <div className="px-3 py-2">
-          <h2 className="mb-2 px-4 text-lg font-semibold tracking-tight text-red-600">
-            Administration
-          </h2>
-          <OuvrirStudiaLiveButton className="mb-3 px-1" />
+        <div className={cn('py-2', collapsed ? 'px-2' : 'px-3')}>
+          {!collapsed && (
+            <>
+              <h2 className="mb-2 px-4 text-lg font-semibold tracking-tight text-red-600">
+                Administration
+              </h2>
+              <OuvrirStudiaLiveButton className="mb-3 px-1" />
+            </>
+          )}
           <div className="space-y-1">
             {sidebarItems.map((item) => (
               <Button
                 key={item.href}
                 variant={pathname === item.href ? "secondary" : "ghost"}
-                className="w-full justify-start"
+                className={cn('w-full', collapsed ? 'relative justify-center px-0' : 'justify-start')}
                 asChild
               >
-                <Link href={item.href}>
-                  <item.icon className="mr-2 h-4 w-4" />
-                  {item.title}
-                  {item.href === '/messagerie' && <InboxNavBadge />}
-                  {item.href === '/admin/formateurs' && formateursNonLus > 0 && (
+                <Link href={item.href} title={collapsed ? item.title : undefined} aria-label={collapsed ? item.title : undefined}>
+                  <item.icon className={cn('h-4 w-4', !collapsed && 'mr-2')} />
+                  {!collapsed && item.title}
+                  {item.href === '/messagerie' &&
+                    (collapsed ? (
+                      <span className="absolute right-0 top-0 scale-75">
+                        <InboxNavBadge />
+                      </span>
+                    ) : (
+                      <InboxNavBadge />
+                    ))}
+                  {collapsed && item.href === '/admin/formateurs' && formateursNonLus > 0 && (
+                    <span className="absolute right-1.5 top-1.5 size-2 rounded-full bg-[#e97e42]" aria-hidden />
+                  )}
+                  {!collapsed && item.href === '/admin/formateurs' && formateursNonLus > 0 && (
                     <span
                       className="ml-auto rounded-full bg-[#e97e42] px-1.5 text-[11px] font-semibold text-white"
                       aria-label={`${formateursNonLus} messages de formateurs non lus`}
