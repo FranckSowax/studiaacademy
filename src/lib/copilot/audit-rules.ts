@@ -19,6 +19,8 @@ export const AUDIT_ACTIONS = {
   send: 'Envoi depuis le copilote',
   'task.create': 'Tâche créée',
   'task.done': 'Tâche terminée',
+  'task.cancel': 'Tâche annulée',
+  'company.link': 'Dossier entreprise relié',
   transfer: 'Conversation transférée',
 } as const
 

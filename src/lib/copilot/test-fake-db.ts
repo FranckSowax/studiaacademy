@@ -2,7 +2,7 @@
 // Fausse base en mémoire pour les tests du copilote (jamais importée par l'app)
 // ============================================
 // Reproduit le sous-ensemble de PostgREST utilisé par le copilote :
-// select (dont count/head), eq, gte, not, or (verrou), order, limit,
+// select (dont count/head), eq, in, gte, lte, ilike, not, or (verrou), order, limit,
 // maybeSingle, update, upsert (clé simple ou composée), insert, delete.
 
 type Row = Record<string, unknown>
@@ -34,6 +34,13 @@ export function fakeDb(tables: Record<string, Row[]> = {}, primaryKeys: Record<s
       select: (_cols?: string, opts?: { count?: string; head?: boolean }) => ((countOnly = !!opts?.head), q),
       eq: (col: string, val: unknown) => (filters.push((r) => r[col] === val), q),
       gte: (col: string, val: string) => (filters.push((r) => String(r[col]) >= val), q),
+      lte: (col: string, val: string) => (filters.push((r) => String(r[col]) <= val), q),
+      in: (col: string, vals: unknown[]) => (filters.push((r) => vals.includes(r[col])), q),
+      ilike: (col: string, pattern: string) => {
+        const needle = pattern.replace(/%/g, '').toLowerCase()
+        filters.push((r) => String(r[col] ?? '').toLowerCase().includes(needle))
+        return q
+      },
       not: (col: string) => (filters.push((r) => r[col] != null), q),
       or: (expr: string) => {
         const cutoff = /lt\."([^"]+)"/.exec(expr)?.[1] ?? ''
