@@ -1,8 +1,9 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Images, Megaphone, MessageCircle } from 'lucide-react'
+import { Images, Megaphone, MessageCircle, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { InboxNavBadge } from './InboxNavBadge'
 
@@ -14,15 +15,28 @@ const ITEMS = [
 
 /**
  * Barre latérale des agents messagerie (sans accès à /admin) : Messagerie, Diffusion et Médiathèque.
- * Icônes seules sur mobile, libellés à partir de md.
+ * Repliée (icônes seules) à l'arrivée : la place va aux conversations. Un bouton
+ * la déplie à partir de md ; sur mobile elle reste en icônes.
  */
 export function AgentSidebar() {
   const pathname = usePathname()
+  const [open, setOpen] = useState(false)
+  const Toggle = open ? PanelLeftClose : PanelLeftOpen
   return (
     <nav
       aria-label="Espace messagerie"
-      className="flex w-14 shrink-0 flex-col gap-1 border-r bg-white p-2 dark:bg-slate-900 md:w-56"
+      className={cn('flex w-14 shrink-0 flex-col gap-1 border-r bg-white p-2 dark:bg-slate-900', open && 'md:w-56')}
     >
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-label={open ? 'Replier le menu' : 'Déplier le menu'}
+        title={open ? 'Replier le menu' : 'Déplier le menu'}
+        className="hidden items-center rounded-md px-2.5 py-2 text-slate-500 hover:bg-slate-50 hover:text-slate-900 dark:hover:bg-slate-800 md:flex"
+      >
+        <Toggle className="size-4" />
+      </button>
       {ITEMS.map((item) => {
         const active = pathname === item.href
         return (
@@ -39,9 +53,9 @@ export function AgentSidebar() {
             )}
           >
             <item.icon className="size-4 shrink-0" />
-            <span className="hidden md:inline">{item.title}</span>
+            <span className={cn('hidden', open && 'md:inline')}>{item.title}</span>
             {item.href === '/messagerie' && (
-              <span className="hidden md:ml-auto md:inline-flex">
+              <span className={cn('hidden', open && 'md:ml-auto md:inline-flex')}>
                 <InboxNavBadge />
               </span>
             )}

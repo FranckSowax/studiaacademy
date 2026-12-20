@@ -333,8 +333,10 @@ export function InboxComposer({
         </div>
       )}
 
-      <div className="flex items-end gap-2 p-2">
-        <div className="flex shrink-0 gap-0.5">
+      {/* Fil étroit : les outils passent sur leur propre ligne, la saisie garde toute la largeur. */}
+      <div className="@container p-2">
+      <div className="flex flex-wrap items-end gap-x-2 gap-y-1">
+        <div className="flex w-full shrink-0 gap-0.5 @xl:w-auto">
           <ToolButton active={panel === 'emoji'} onClick={() => toggle('emoji')} label="Émojis">
             <Smile />
           </ToolButton>
@@ -371,13 +373,14 @@ export function InboxComposer({
           rows={1}
           maxLength={4096}
           placeholder="Votre réponse au client… (Ctrl/⌘ + Entrée pour envoyer)"
-          className="min-h-10 flex-1 resize-none"
+          className="min-h-10 min-w-0 flex-1 resize-none"
           aria-label="Réponse au client"
         />
         <Button onClick={sendText} disabled={sending || !text.trim()} aria-label="Envoyer">
           {sending ? <Loader2 className="animate-spin" /> : <Send />}
-          <span className="hidden sm:inline">Envoyer</span>
+          <span className="hidden @md:inline">Envoyer</span>
         </Button>
+      </div>
       </div>
     </div>
   )

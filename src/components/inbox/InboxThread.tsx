@@ -330,7 +330,8 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
     <div className="relative flex h-full">
     <div className="flex h-full min-w-0 flex-1 flex-col">
       {/* En-tête */}
-      <header className="flex flex-wrap items-center gap-2 border-b bg-white px-3 py-2 dark:bg-slate-900">
+      {/* WHY: requête de conteneur — la largeur du fil dépend de la liste, du menu et du copilote, pas de l'écran. */}
+      <header className="@container flex items-center gap-2 border-b bg-white px-3 py-2 dark:bg-slate-900">
         <Button variant="ghost" size="icon-sm" className="md:hidden" onClick={onBack} aria-label="Retour à la liste">
           <ArrowLeft />
         </Button>
@@ -351,14 +352,21 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
             )}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {detail.assignedTo === meId ? (
-            <Button size="sm" variant="outline" onClick={() => act('release')} disabled={!!busy}>
-              <UserMinus /> Libérer
+            <Button size="sm" variant="outline" onClick={() => act('release')} disabled={!!busy} title="Libérer" aria-label="Libérer">
+              <UserMinus /> <span className="hidden @2xl:inline">Libérer</span>
             </Button>
           ) : (
-            <Button size="sm" variant="outline" onClick={() => act('assign')} disabled={!!busy}>
-              <UserCheck /> {assignedToOther ? 'Reprendre' : "M'attribuer"}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => act('assign')}
+              disabled={!!busy}
+              title={assignedToOther ? 'Reprendre' : "M'attribuer"}
+              aria-label={assignedToOther ? 'Reprendre' : "M'attribuer"}
+            >
+              <UserCheck /> <span className="hidden @2xl:inline">{assignedToOther ? 'Reprendre' : "M'attribuer"}</span>
             </Button>
           )}
           <Button
@@ -366,8 +374,10 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
             variant={copilotOpen ? 'secondary' : 'outline'}
             onClick={() => setCopilotOpen((o) => !o)}
             aria-pressed={copilotOpen}
+            title="Copilote"
+            aria-label="Copilote"
           >
-            <Sparkles /> Copilote
+            <Sparkles /> <span className="hidden @2xl:inline">Copilote</span>
           </Button>
           <Button
             size="sm"
@@ -376,8 +386,10 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
               setNoteDraft(detail.note ?? '')
               setNoteOpen((o) => !o)
             }}
+            title="Note interne"
+            aria-label="Note interne"
           >
-            <StickyNote /> Note
+            <StickyNote /> <span className="hidden @2xl:inline">Note</span>
           </Button>
           <Button
             size="icon-sm"
@@ -390,12 +402,12 @@ export function InboxThread({ conversationId, meId, onChanged, onBack }: InboxTh
             {detail.pinned ? <PinOff /> : <Pin />}
           </Button>
           {detail.status === 'closed' ? (
-            <Button size="sm" variant="outline" onClick={() => act('reopen')} disabled={!!busy}>
-              <RotateCcw /> Rouvrir
+            <Button size="sm" variant="outline" onClick={() => act('reopen')} disabled={!!busy} title="Rouvrir" aria-label="Rouvrir">
+              <RotateCcw /> <span className="hidden @2xl:inline">Rouvrir</span>
             </Button>
           ) : (
-            <Button size="sm" onClick={() => act('close')} disabled={!!busy}>
-              <CheckCircle2 /> Terminer
+            <Button size="sm" onClick={() => act('close')} disabled={!!busy} title="Terminer" aria-label="Terminer">
+              <CheckCircle2 /> <span className="hidden @2xl:inline">Terminer</span>
             </Button>
           )}
         </div>

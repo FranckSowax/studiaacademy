@@ -2,8 +2,8 @@ export const dynamic = 'force-dynamic'
 
 import { redirect } from 'next/navigation'
 import { AdminHeader } from '@/components/layout/admin-header'
-import { AdminSidebar } from '@/components/layout/admin-sidebar'
 import { AgentSidebar } from '@/components/inbox/AgentSidebar'
+import { InboxAdminAside } from '@/components/inbox/InboxAdminAside'
 import { totalNonLusAdmin } from '@/lib/formateur/messages'
 import { getInboxIdentity } from '@/lib/inbox/identity'
 
@@ -34,9 +34,7 @@ export default async function InboxLayout({ children }: { children: React.ReactN
     <div className="flex h-dvh flex-col overflow-hidden">
       <AdminHeader formateursNonLus={formateursNonLus} />
       <div className="flex min-h-0 flex-1">
-        <aside className="hidden w-64 shrink-0 overflow-y-auto border-r bg-background md:block">
-          <AdminSidebar className="h-auto min-h-full border-none" formateursNonLus={formateursNonLus} />
-        </aside>
+        <InboxAdminAside formateursNonLus={formateursNonLus} />
         <div className={`h-full min-w-0 flex-1 overflow-hidden ${FOND}`}>{children}</div>
       </div>
     </div>
