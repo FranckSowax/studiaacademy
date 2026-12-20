@@ -15,7 +15,7 @@ vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn() }))
 
 import { fakeDb } from '@/lib/copilot/test-fake-db'
 import { forbiddenReason } from '@/lib/copilot/reply-strategies'
-import { HANDOVER_TEXT, jadeSystemPrompt, jadeUserMessage } from './prompt'
+import { HANDOVER_TEXT, jadeSystemPrompt, jadeUserMessage, RYTHME_EN_LIGNE, STUDIA_LIVE_AVANTAGES } from './prompt'
 import { handoverText, jadeForcedOff, parseJadeDecision, turnSkipReason, type ThreadLine } from './rules'
 import { jadeOnClientMessage } from './service'
 
@@ -82,6 +82,10 @@ describe('Jade — consigne', () => {
     const prompt = jadeSystemPrompt('Studia Academy')
     expect(prompt).not.toMatch(/à compléter/i)
     expect(prompt).toContain('"action"')
+  })
+  it('les avantages de Studia Live et le rythme passent le filtre (Jade peut les reprendre)', () => {
+    for (const a of [...STUDIA_LIVE_AVANTAGES, RYTHME_EN_LIGNE ?? '']) expect(forbiddenReason(a)).toBeNull()
+    expect(jadeSystemPrompt('Studia Academy')).toContain('fiche de révision')
   })
   it('donne le catalogue sans prix', () => {
     const msg = jadeUserMessage(null, [{ key: 'formation:1', group: 'formation', title: 'IA au bureau', subtitle: null }], '#1 [Client] Bonjour')

@@ -37,9 +37,9 @@ Ses messages portent l'auteur `jade`. Elle ne devient jamais responsable d'une c
 
 `wa_copilot_audit` : `jade.reply`, `jade.handover` (motif), `jade.stop`, `jade.blocked` (motif du filtre). Aucun texte de message.
 
-## À compléter par l'équipe
+## Avantages de Studia Live
 
-`src/lib/jade/prompt.ts` : `STUDIA_LIVE_AVANTAGES` et `RYTHME_EN_LIGNE`, **sans chiffres**. Vides, Jade n'avance aucun autre avantage.
+`src/lib/jade/prompt.ts` : `STUDIA_LIVE_AVANTAGES` et `RYTHME_EN_LIGNE`, donnés par Franck le 20 décembre 2026. Toute modification s'écrit **sans chiffres** : le filtre rejetterait les réponses qui les reprennent.
 
 ## Limites connues
 

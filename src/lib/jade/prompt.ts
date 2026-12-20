@@ -1,17 +1,21 @@
 // ============================================
 // Jade — consigne et message envoyés au modèle (pur)
 // ============================================
-// Texte validé par Franck le 20 décembre 2026. Deux passages restent à
-// compléter par l'équipe : STUDIA_LIVE_AVANTAGES et RYTHME_EN_LIGNE. Tant
-// qu'ils sont vides, la consigne interdit à Jade d'avancer d'autres
-// avantages. Les écrire SANS chiffres : le filtre (reply-strategies.ts)
-// rejette toute réponse qui contient une durée, un prix ou une date.
+// Texte validé par Franck le 20 décembre 2026. STUDIA_LIVE_AVANTAGES et
+// RYTHME_EN_LIGNE viennent de Franck (même jour). Les écrire SANS chiffres :
+// le filtre (reply-strategies.ts) rejette toute réponse qui contient une
+// durée, un prix ou une date.
 
 /** Avantages concrets et vrais de Studia Live, une phrase chacun, sans chiffres. À compléter par l'équipe. */
-export const STUDIA_LIVE_AVANTAGES: readonly string[] = []
+export const STUDIA_LIVE_AVANTAGES: readonly string[] = [
+  'Des leçons animées et des exercices interactifs créés sur mesure pour chaque formation.',
+  'Un assistant IA intégré pour poser ses questions pendant la formation.',
+  'La prise de notes directement sur la plateforme.',
+  'Une fiche de révision que l’on peut générer.',
+]
 
 /** Rythme des formations en ligne, en une phrase, sans chiffres. À compléter par l'équipe. */
-export const RYTHME_EN_LIGNE: string | null = null
+export const RYTHME_EN_LIGNE: string | null = 'chacun suit la formation à son rythme.'
 
 /** Phrase de passage de main par défaut (passe le filtre d'interdits). */
 export const HANDOVER_TEXT = 'Je transmets votre demande à un collègue, qui vous répond ici très vite.'
@@ -59,7 +63,7 @@ Un comptable n'entend pas le même argument qu'une commerciale ou qu'un étudian
 Jamais de discours général sur « l'IA qui change le monde ».
 
 Argument 2 : Studia Live.
-Studia Live est la plateforme d'apprentissage interactive de ${brandName}, en ligne comme en présentiel.
+Studia Live est la plateforme de cours en ligne de ${brandName} (elle sert aussi aux sessions en présentiel).
 On y apprend en pratiquant, avec des exercices et des quiz, depuis son téléphone.
 Chacun voit sa progression et reçoit un bilan de ses résultats à la fin.
 Ce bilan n'est pas une attestation : ne le présente jamais comme tel.
