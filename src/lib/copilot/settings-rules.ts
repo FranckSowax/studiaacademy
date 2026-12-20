@@ -20,9 +20,15 @@ export interface CopilotSettings {
   followUpAfterHours: number
   /** Durée de vie du verrou d'analyse, en secondes. */
   lockSeconds: number
+  /** Jade répond seule aux clients (coupée aussi quand le copilote est coupé). */
+  jadeEnabled: boolean
+  /** Réponses de Jade au plus par conversation et par 24 h. */
+  jadeRepliesPerConversationPerDay: number
+  /** Heures de silence de Jade après un message d'un humain de l'équipe ou un passage de main. */
+  jadeQuietHours: number
 }
 
-type NumericSetting = Exclude<keyof CopilotSettings, 'enabled'>
+type NumericSetting = Exclude<keyof CopilotSettings, 'enabled' | 'jadeEnabled'>
 
 export const DEFAULT_COPILOT_SETTINGS: CopilotSettings = {
   enabled: true,
@@ -31,6 +37,9 @@ export const DEFAULT_COPILOT_SETTINGS: CopilotSettings = {
   suggestionsPerConversationPerDay: 20,
   followUpAfterHours: 48,
   lockSeconds: 120,
+  jadeEnabled: true,
+  jadeRepliesPerConversationPerDay: 40,
+  jadeQuietHours: 24,
 }
 
 /** Bornes de chaque réglage numérique [min, max]. */
@@ -40,6 +49,8 @@ export const SETTING_BOUNDS: Record<NumericSetting, [number, number]> = {
   suggestionsPerConversationPerDay: [1, 200],
   followUpAfterHours: [1, 720],
   lockSeconds: [30, 900],
+  jadeRepliesPerConversationPerDay: [1, 200],
+  jadeQuietHours: [1, 168],
 }
 
 const NUMERIC_KEYS = Object.keys(SETTING_BOUNDS) as NumericSetting[]
@@ -52,6 +63,7 @@ function asObject(v: unknown): Record<string, unknown> {
 function overlay(base: CopilotSettings, source: Record<string, unknown>): CopilotSettings {
   const out: CopilotSettings = { ...base }
   if (typeof source.enabled === 'boolean') out.enabled = source.enabled
+  if (typeof source.jadeEnabled === 'boolean') out.jadeEnabled = source.jadeEnabled
   for (const key of NUMERIC_KEYS) {
     const v = source[key]
     const [min, max] = SETTING_BOUNDS[key]

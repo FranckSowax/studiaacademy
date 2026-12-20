@@ -22,6 +22,10 @@ export const AUDIT_ACTIONS = {
   'task.cancel': 'Tâche annulée',
   'company.link': 'Dossier entreprise relié',
   transfer: 'Conversation transférée',
+  'jade.reply': 'Jade a répondu',
+  'jade.handover': 'Jade a passé la main',
+  'jade.stop': 'Le client ne veut plus être contacté (Jade)',
+  'jade.blocked': 'Réponse de Jade bloquée par le filtre',
 } as const
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS

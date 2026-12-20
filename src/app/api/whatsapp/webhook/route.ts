@@ -2,8 +2,11 @@ import { after, NextRequest, NextResponse } from 'next/server'
 import { describeWahaMessage } from '@/lib/inbox/waha-message'
 import { applyAck, ingestMessage, InboxMigrationMissingError } from '@/lib/inbox/ingest'
 import { isFreshEvent, verifyWahaSignature } from '@/lib/whatsapp/webhook'
+import { jadeOnClientMessage } from '@/lib/jade/service'
 
 export const dynamic = 'force-dynamic'
+// Jade attend quelques secondes puis appelle le modèle, après la réponse à WAHA.
+export const maxDuration = 300
 
 const MAX_BODY_BYTES = 512 * 1024
 
@@ -59,7 +62,12 @@ async function processEvent(event: { event?: unknown; payload?: unknown }): Prom
           // C'est ainsi qu'on découvre les types que WAHA envoie.
           console.warn('[waha-webhook] type de message inconnu:', described.message.rawType)
         }
-        await ingestMessage(described.message)
+        const result = await ingestMessage(described.message)
+        // Jade ne répond qu'à un message du client vu pour la première fois.
+        if (!described.message.fromMe && !result.duplicate) {
+          const outcome = await jadeOnClientMessage(result.conversationId, described.message.id)
+          if (outcome.status !== 'skipped') console.info('[jade]', outcome.status)
+        }
         return
       }
       case 'message.ack':

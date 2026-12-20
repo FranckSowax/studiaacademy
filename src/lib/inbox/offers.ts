@@ -142,9 +142,11 @@ async function finish(
   conv: Row,
   me: InboxIdentity,
   lastId: string | null,
+  assign = true,
 ): Promise<ThreadMessageDto | null> {
   // Première personne qui répond = responsable, comme pour un envoi simple.
-  if (!conv.assigned_to) {
+  // WHY: Jade n'en devient jamais responsable (assign = false) : la conversation reste à l'équipe.
+  if (assign && !conv.assigned_to) {
     await admin
       .from('wa_conversations')
       .update({ assigned_to: me.id, assigned_name: me.name, assigned_at: new Date().toISOString() })
@@ -166,7 +168,7 @@ const pause = () => new Promise((resolve) => setTimeout(resolve, SEND_PAUSE_MS))
 export async function sendOffersFromInbox(
   me: InboxIdentity,
   conversationId: string,
-  input: { keys: string[]; intro?: string | null; covers: boolean; firstName?: string | null },
+  input: { keys: string[]; intro?: string | null; covers: boolean; firstName?: string | null; assign?: boolean },
 ): Promise<OffersSendResult> {
   const keys = [...new Set(input.keys)].filter((k) => parseOfferKey(k))
   if (keys.length === 0) throw new InboxSendError('Aucune offre sélectionnée')
@@ -207,11 +209,11 @@ export async function sendOffersFromInbox(
   } catch (error) {
     // Envoi interrompu : on garde ce qui est parti, et on le dit.
     if (sent === 0) throw error
-    await finish(admin, conv as Row, me, lastId)
+    await finish(admin, conv as Row, me, lastId, input.assign !== false)
     const detail = error instanceof WahaSendError ? error.message : 'envoi interrompu'
     throw new InboxSendError(`${sent} message${sent > 1 ? 's' : ''} sur ${total} envoyé${sent > 1 ? 's' : ''} (${detail}).`)
   }
-  return { sent, total, message: await finish(admin, conv as Row, me, lastId) }
+  return { sent, total, message: await finish(admin, conv as Row, me, lastId, input.assign !== false) }
 }
 
 /** Longueur maximale d'une légende d'image ; au-delà, le texte part dans un second message. */
