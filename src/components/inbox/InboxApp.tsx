@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { ClipboardList, LayoutDashboard, ListTodo, Loader2, MessageCircle, Pin, Search } from 'lucide-react'
+import { BarChart3, ClipboardList, LayoutDashboard, ListTodo, Loader2, MessageCircle, Pin, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import {
@@ -116,6 +116,15 @@ export function InboxApp({ brandName, isAdmin, initialConversationId = null, ini
           >
             <ClipboardList className="size-4" /> <span className="hidden sm:inline">Recherches</span>
           </Link>
+          {isAdmin && (
+            <Link
+              href="/messagerie/mesures"
+              className="hidden items-center gap-1 text-slate-500 hover:text-slate-900 sm:flex"
+              title="Mesures du copilote sur 30 jours"
+            >
+              <BarChart3 className="size-4" /> Mesures
+            </Link>
+          )}
           {isAdmin && (
             <Link href="/admin" className="hidden items-center gap-1 text-slate-500 hover:text-slate-900 sm:flex">
               <LayoutDashboard className="size-4" /> Admin

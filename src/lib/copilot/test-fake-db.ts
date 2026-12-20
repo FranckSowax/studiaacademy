@@ -22,13 +22,14 @@ export function fakeDb(tables: Record<string, Row[]> = {}, primaryKeys: Record<s
     let countOnly = false
     let sort: { col: string; asc: boolean } | null = null
     let max = Infinity
+    let skip = 0
     const rows = () => {
       let out = t(name).filter((r) => filters.every((f) => f(r)))
       if (sort) {
         const { col, asc } = sort
         out = [...out].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1))
       }
-      return out.slice(0, max)
+      return out.slice(skip, skip + max)
     }
     const q = {
       select: (_cols?: string, opts?: { count?: string; head?: boolean }) => ((countOnly = !!opts?.head), q),
@@ -49,6 +50,7 @@ export function fakeDb(tables: Record<string, Row[]> = {}, primaryKeys: Record<s
       },
       order: (col: string, o?: { ascending?: boolean }) => ((sort = { col, asc: o?.ascending !== false }), q),
       limit: (n: number) => ((max = n), q),
+      range: (a: number, b: number) => ((skip = a), (max = b - a + 1), q),
       update: (p: Row) => ((patch = p), q),
       delete: () => ((remove = true), q),
       maybeSingle: async () => ({ data: rows()[0] ?? null, error: null }),

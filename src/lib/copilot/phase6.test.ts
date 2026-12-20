@@ -197,7 +197,7 @@ describe('tâches', () => {
       ['a', 'overdue', 'Mme Ndong'],
       ['b', 'today', '+24166000000'],
     ])
-    expect(mine.counts).toEqual({ overdue: 1, today: 1 })
+    expect(mine.counts).toEqual({ overdue: 1, today: 1, transfers: 0 })
     expect((await listActions({ me, scope: 'all' }, { db, now: NOW })).items.map((i) => i.id)).toEqual(['a', 'd', 'b'])
   })
 })

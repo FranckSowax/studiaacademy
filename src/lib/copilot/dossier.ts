@@ -10,6 +10,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { dossierStage, stageEvidence, type DossierStage } from './dossier-rules'
 import { getCopilotPanel, type FieldView } from './panel-state'
 import { checkTransition, LOST, type PipelineId, type StageEvidence } from './pipeline'
+import { opportunityScore, type OpportunityScore } from './score'
 import { logCopilotEvent } from './service'
 import type { Actor } from './tasks'
 
@@ -19,6 +20,8 @@ type Row = Record<string, unknown>
 export interface DossierDto extends DossierStage {
   enabled: true
   company: { id: string; name: string | null } | null
+  /** Score expliqué : il informe, il ne déclenche rien. */
+  score: OpportunityScore
 }
 
 export type DossierResult = DossierDto | { enabled: false }
@@ -45,13 +48,13 @@ async function exists(query: PromiseLike<{ data: unknown; error: unknown }>): Pr
   return !error && Array.isArray(data) && data.length > 0
 }
 
-async function load(conversationId: string, db: Db): Promise<{ dto: DossierDto; evidence: StageEvidence } | null> {
+async function load(conversationId: string, db: Db, now: Date = new Date()): Promise<{ dto: DossierDto; evidence: StageEvidence } | null> {
   const panel = await getCopilotPanel(conversationId, { db })
   if (!panel.enabled) return null
 
   const { data: convData, error: convError } = await db
     .from('wa_conversations')
-    .select('id, phone, copilot_pipeline, copilot_stage, copilot_stage_at, copilot_lost_reason, copilot_company_id')
+    .select('id, phone, last_inbound_at, copilot_pipeline, copilot_stage, copilot_stage_at, copilot_lost_reason, copilot_company_id')
     .eq('id', conversationId)
     .maybeSingle()
   // WHY: colonne absente (migration de la phase 6 pas encore appliquée) ≠ conversation inconnue.
@@ -77,9 +80,10 @@ async function load(conversationId: string, db: Db): Promise<{ dto: DossierDto; 
     companyId ? db.from('company_profiles').select('id, nom_entreprise').eq('id', companyId).maybeSingle() : Promise.resolve({ data: null, error: null }),
   ])
 
+  const known = knownFrom([...panel.criteria, ...panel.facts])
   const evidence = stageEvidence({
     intent: panel.intent,
-    known: knownFrom([...panel.criteria, ...panel.facts]),
+    known,
     offerSent: cartSent || selectionSent,
     inscriptionStatuses: inscriptions.error ? [] : ((inscriptions.data ?? []) as Row[]).map((i) => String(i.statut)),
     companyLinked: companyId !== null,
@@ -100,6 +104,16 @@ async function load(conversationId: string, db: Db): Promise<{ dto: DossierDto; 
       enabled: true,
       ...stage,
       company: companyId ? { id: companyId, name: companyRow ? String(companyRow.nom_entreprise ?? '') || null : null } : null,
+      score: opportunityScore({
+        intent: panel.intent,
+        known,
+        offerSent: evidence.offerSent,
+        enrollmentPending: evidence.enrollmentPending,
+        enrollmentPaid: evidence.enrollmentPaid,
+        lastInboundAt: typeof conv.last_inbound_at === 'string' ? conv.last_inbound_at : null,
+        stage: stage.stage,
+        now,
+      }),
     },
     evidence,
   }
