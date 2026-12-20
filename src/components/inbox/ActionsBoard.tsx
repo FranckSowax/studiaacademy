@@ -10,15 +10,22 @@ import { ArrowLeft, ListTodo, Loader2, MessageCircle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { ActionItem } from '@/lib/copilot/tasks'
 import { DUE_BUCKETS } from '@/lib/copilot/task-rules'
-import { TaskRow } from './CopilotDossier'
+import { TaskRow, type TaskOutcome } from './CopilotDossier'
 
 const POLL_MS = 60_000
 type Scope = 'mine' | 'all'
 
 interface Payload {
   items: ActionItem[]
-  counts: { overdue: number; today: number }
+  counts: { overdue: number; today: number; transfers: number }
+  meId: string
 }
+
+const GROUPS = [
+  { key: 'transfer', title: 'Transferts en attente' },
+  { key: 'overdue', title: DUE_BUCKETS.overdue },
+  { key: 'today', title: DUE_BUCKETS.today },
+] as const
 
 export function ActionsBoard() {
   const [scope, setScope] = useState<Scope>('mine')
@@ -51,7 +58,7 @@ export function ActionsBoard() {
   const current = loaded?.key === requestKey ? loaded : null
   const data = current?.data ?? (loaded?.key.startsWith(`${scope}|`) ? loaded.data : null)
 
-  async function close(id: string, status: 'done' | 'cancelled') {
+  async function close(id: string, status: TaskOutcome) {
     setBusy(true)
     setActionError(null)
     try {
@@ -79,7 +86,8 @@ export function ActionsBoard() {
         <h1 className="font-semibold">Mes actions du jour</h1>
         {data && (
           <span className="text-xs text-slate-500">
-            En retard <strong className="text-red-600">{data.counts.overdue}</strong> · Aujourd’hui <strong>{data.counts.today}</strong>
+            En retard <strong className="text-red-600">{data.counts.overdue}</strong> · Aujourd’hui <strong>{data.counts.today}</strong> ·
+            Transferts <strong>{data.counts.transfers}</strong>
           </span>
         )}
         <div className="ml-auto flex gap-1 text-xs" role="tablist" aria-label="Portée">
@@ -113,24 +121,25 @@ export function ActionsBoard() {
             </p>
           )}
           {data &&
-            (['overdue', 'today'] as const).map((bucket) => {
-              const items = data.items.filter((i) => i.bucket === bucket)
+            GROUPS.map(({ key: group, title }) => {
+              const items = data.items.filter((i) => (i.kind === 'transfer' ? 'transfer' : i.bucket) === group)
               if (items.length === 0) return null
               return (
-                <section key={bucket} aria-label={DUE_BUCKETS[bucket]} className="rounded-lg border bg-white p-3 dark:bg-slate-900">
+                <section key={group} aria-label={title} className="rounded-lg border bg-white p-3 dark:bg-slate-900">
                   <h2
                     className={cn(
                       'text-xs font-semibold uppercase tracking-wide',
-                      bucket === 'overdue' ? 'text-red-600' : 'text-slate-600',
+                      group === 'overdue' ? 'text-red-600' : 'text-slate-600',
                     )}
                   >
-                    {DUE_BUCKETS[bucket]} ({items.length})
+                    {title} ({items.length})
                   </h2>
                   <ul className="mt-1 divide-y">
                     {items.map((t) => (
                       <TaskRow
                         key={t.id}
                         t={t}
+                        meId={data.meId}
                         busy={busy}
                         onClose={(s) => void close(t.id, s)}
                         extra={

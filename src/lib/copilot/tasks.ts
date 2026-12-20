@@ -33,6 +33,7 @@ type Row = Record<string, unknown>
 export interface Actor {
   id: string
   name: string
+  role?: 'admin' | 'collab'
 }
 
 export interface TaskView {
@@ -51,6 +52,7 @@ export interface TaskView {
   closeReason: CloseReason | null
   closeReasonLabel: string | null
   closedAt: string | null
+  createdById: string
   createdByName: string | null
   createdAt: string
 }
@@ -69,12 +71,19 @@ export class TaskError extends Error {
   }
 }
 
-const COLS =
-  'id, conversation_id, kind, due_at, label, draft, assignee_id, assignee_name, status, close_reason, closed_at, created_by, created_by_name, created_at'
+export const TASK_COLS =
+  'id, conversation_id, kind, due_at, label, draft, assignee_id, assignee_name, status, close_reason, closed_at, closed_by, created_by, created_by_name, created_at'
 const CLOSED_SHOWN = 10
 const ACTIONS_LIMIT = 500
 
-function toView(r: Row, now: Date): TaskView {
+/** Un transfert fermé par son destinataire est accepté ou refusé, pas « fait » ou « annulé ». */
+function closeLabel(r: Row, reason: CloseReason | null): string | null {
+  if (!reason) return null
+  if (r.kind === 'transfer' && r.closed_by === r.assignee_id) return r.status === 'done' ? 'Accepté' : 'Refusé'
+  return CLOSE_REASONS[reason]
+}
+
+export function toView(r: Row, now: Date): TaskView {
   const kind = r.kind as TaskKind
   const status = r.status as TaskStatus
   const closeReason = (r.close_reason as CloseReason | null) ?? null
@@ -92,8 +101,9 @@ function toView(r: Row, now: Date): TaskView {
     status,
     statusLabel: TASK_STATUSES[status] ?? String(r.status),
     closeReason,
-    closeReasonLabel: closeReason ? CLOSE_REASONS[closeReason] : null,
+    closeReasonLabel: closeLabel(r, closeReason),
     closedAt: (r.closed_at as string | null) ?? null,
+    createdById: String(r.created_by ?? ''),
     createdByName: (r.created_by_name as string | null) ?? null,
     createdAt: String(r.created_at),
   }
@@ -143,7 +153,7 @@ export async function listConversationTasks(
   const now = deps.now ?? new Date()
   const { data, error } = await db
     .from('wa_copilot_tasks')
-    .select(COLS)
+    .select(TASK_COLS)
     .eq('conversation_id', conversationId)
     .order('due_at', { ascending: true })
     .limit(100)
@@ -165,11 +175,13 @@ export async function taskDefaults(deps: { db?: Db; now?: Date } = {}) {
   const now = deps.now ?? new Date()
   const settings = await getCopilotSettings(deps.db ?? createAdminClient())
   return {
-    kinds: TASK_KIND_KEYS.map((k) => ({ key: k, label: TASK_KINDS[k].label, dueAt: defaultDueAt(k, now, settings.followUpAfterHours) })),
+    // Un transfert a son propre formulaire (il change de responsable une fois accepté).
+    kinds: TASK_KIND_KEYS.filter((k) => k !== 'transfer').map((k) => ({ key: k, label: TASK_KINDS[k].label, dueAt: defaultDueAt(k, now, settings.followUpAfterHours) })),
     followUpDraft: DEFAULT_FOLLOW_UP_DRAFT,
   }
 }
 
+/** Nom du destinataire, vérifié : compte actif ayant la messagerie. */
 async function assigneeName(assigneeId: string, actor: Actor, db: Db): Promise<string> {
   if (assigneeId === actor.id) return actor.name
   const { data } = await db
@@ -191,13 +203,15 @@ export async function createTask(
   conversationId: string,
   raw: unknown,
   actor: Actor,
-  deps: { db?: Db; now?: Date } = {},
+  deps: { db?: Db; now?: Date; transfer?: boolean } = {},
 ): Promise<TaskView> {
   const db = deps.db ?? createAdminClient()
   const now = deps.now ?? new Date()
   const parsed = validateTaskInput(raw, now)
   if (!parsed.ok) throw new TaskError(400, parsed.reason)
   const input = parsed.value
+  // WHY: un transfert a ses propres vérifications (transfer.ts) ; il ne se crée pas comme une tâche ordinaire.
+  if (input.kind === 'transfer' && !deps.transfer) throw new TaskError(400, 'Utilisez « Transférer »')
 
   const { data: conv } = await db.from('wa_conversations').select('id').eq('id', conversationId).maybeSingle()
   if (!conv) throw new TaskError(404, 'Conversation introuvable')
@@ -222,9 +236,10 @@ export async function createTask(
   await logCopilotEvent(
     {
       actor,
-      action: 'task.create',
+      action: input.kind === 'transfer' ? 'transfer' : 'task.create',
       conversationId,
       details: {
+        ...(input.kind === 'transfer' ? { step: 'request' } : {}),
         kind: input.kind,
         assignedToOther: assigneeId !== actor.id,
         dueInHours: Math.round((new Date(input.dueAt).getTime() - now.getTime()) / 3600_000),
@@ -247,18 +262,22 @@ export async function closeTask(
 ): Promise<TaskView> {
   const db = deps.db ?? createAdminClient()
   const now = deps.now ?? new Date()
+  const { data: existing } = await db.from('wa_copilot_tasks').select('id, kind, created_by').eq('id', taskId).maybeSingle()
+  if (!existing) throw new TaskError(404, 'Tâche introuvable')
+  const before = existing as Row
+  if (before.kind === 'transfer') {
+    if (outcome === 'done') throw new TaskError(400, 'Un transfert s’accepte ou se refuse')
+    if (before.created_by !== actor.id && actor.role !== 'admin') throw new TaskError(403, 'Seul son auteur peut annuler ce transfert')
+  }
   const { data, error } = await db
     .from('wa_copilot_tasks')
     .update({ status: outcome, close_reason: outcome, closed_at: now.toISOString(), closed_by: actor.id })
     .eq('id', taskId)
     .eq('status', 'open')
-    .select(COLS)
+    .select(TASK_COLS)
   if (error) throw new TaskError(500, 'Tâche non mise à jour')
   const row = ((data ?? []) as Row[])[0]
-  if (!row) {
-    const { data: existing } = await db.from('wa_copilot_tasks').select('id').eq('id', taskId).maybeSingle()
-    throw existing ? new TaskError(409, 'Cette tâche est déjà fermée') : new TaskError(404, 'Tâche introuvable')
-  }
+  if (!row) throw new TaskError(409, 'Cette tâche est déjà fermée')
   await logCopilotEvent(
     {
       actor,
@@ -284,12 +303,12 @@ function contactName(c: Row | undefined): string {
 export async function listActions(
   input: { me: Actor; scope: 'mine' | 'all' },
   deps: { db?: Db; now?: Date } = {},
-): Promise<{ items: ActionItem[]; counts: { overdue: number; today: number } }> {
+): Promise<{ items: ActionItem[]; counts: { overdue: number; today: number; transfers: number }; meId: string }> {
   const db = deps.db ?? createAdminClient()
   const now = deps.now ?? new Date()
   const { data, error } = await db
     .from('wa_copilot_tasks')
-    .select(COLS)
+    .select(TASK_COLS)
     .eq('status', 'open')
     .lte('due_at', new Date(now.getTime() + TODAY_WINDOW_MS).toISOString())
     .order('due_at', { ascending: true })
@@ -302,7 +321,8 @@ export async function listActions(
   const views = rows
     .filter((r) => r.status === 'open')
     .map((r) => toView(r, now))
-    .filter((v) => v.bucket !== 'later')
+    // Un transfert attend une réponse : montré même si son échéance tombe après minuit.
+    .filter((v) => v.bucket !== 'later' || v.kind === 'transfer')
 
   const convIds = [...new Set(views.map((v) => v.conversationId))]
   const names = new Map<string, Row>()
@@ -314,8 +334,10 @@ export async function listActions(
   return {
     items,
     counts: {
-      overdue: items.filter((i) => i.bucket === 'overdue').length,
-      today: items.filter((i) => i.bucket === 'today').length,
+      overdue: items.filter((i) => i.kind !== 'transfer' && i.bucket === 'overdue').length,
+      today: items.filter((i) => i.kind !== 'transfer' && i.bucket === 'today').length,
+      transfers: items.filter((i) => i.kind === 'transfer').length,
     },
+    meId: input.me.id,
   }
 }

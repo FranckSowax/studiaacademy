@@ -17,11 +17,13 @@ import {
   ListTodo,
   Loader2,
   Plus,
+  Send,
   X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { DossierResult } from '@/lib/copilot/dossier'
+import type { OpportunityScore } from '@/lib/copilot/score'
 import type { PipelineId } from '@/lib/copilot/pipeline'
 import type { TaskView } from '@/lib/copilot/tasks'
 import type { TaskKind } from '@/lib/copilot/task-rules'
@@ -142,6 +144,8 @@ export function DossierSection({ conversationId, refreshKey }: { conversationId:
         )}
       </p>
 
+      <ScoreBlock score={dossier.score} />
+
       {dossier.suggestionDiffers && suggestedOption?.allowed && pipeline === dossier.pipeline && (
         <div className="mt-1.5 flex items-center gap-2 rounded bg-emerald-50 px-2 py-1 text-xs dark:bg-emerald-950">
           <span>
@@ -245,6 +249,45 @@ export function DossierSection({ conversationId, refreshKey }: { conversationId:
   )
 }
 
+const LEVEL_STYLE = {
+  high: 'bg-emerald-100 text-emerald-800',
+  medium: 'bg-amber-100 text-amber-800',
+  low: 'bg-slate-100 text-slate-600',
+} as const
+
+/** Score d'opportunité et ses règles : il informe, il ne déclenche rien. */
+function ScoreBlock({ score }: { score: OpportunityScore }) {
+  const [open, setOpen] = useState(false)
+  if (!score.applicable) return <p className="mt-1 text-[11px] text-slate-500">Sans score : {score.reason}</p>
+  return (
+    <div className="mt-1.5 text-xs">
+      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex items-center gap-1.5">
+        <span className={cn('rounded px-1.5 py-0.5 font-semibold', LEVEL_STYLE[score.level])}>{score.score}/100</span>
+        <span>Opportunité {score.levelLabel.toLowerCase()}</span>
+        <span className="text-[11px] text-slate-500 underline">{open ? 'masquer' : 'pourquoi ?'}</span>
+      </button>
+      {open && (
+        <ul className="mt-1 space-y-0.5">
+          {score.rules.map((r) => (
+            <li key={r.key} className="flex items-center gap-1.5">
+              {r.met ? (
+                <Check aria-label="Remplie" className="size-3 text-emerald-600" />
+              ) : (
+                <CircleDashed aria-label="Non remplie" className="size-3 text-slate-400" />
+              )}
+              <span className={r.met ? '' : 'text-slate-500'}>{r.label}</span>
+              <span className="ml-auto tabular-nums text-slate-500">
+                {r.met ? r.weight : 0} / {r.weight}
+              </span>
+            </li>
+          ))}
+          <li className="text-[10px] text-slate-400">Ramené sur 100 selon les règles utiles à cette intention. Il ne déclenche aucune action.</li>
+        </ul>
+      )}
+    </div>
+  )
+}
+
 function CompanyLink({
   company,
   busy,
@@ -335,15 +378,20 @@ interface TasksPayload {
   me: { id: string; name: string }
 }
 
+/** Fermeture d'une tâche ; « accepted » et « declined » sont la réponse à un transfert. */
+export type TaskOutcome = 'done' | 'cancelled' | 'accepted' | 'declined'
+
 export function TaskRow({
   t,
+  meId,
   onClose,
   onInsert,
   busy,
   extra,
 }: {
   t: TaskView
-  onClose?: (status: 'done' | 'cancelled') => void
+  meId?: string
+  onClose?: (status: TaskOutcome) => void
   onInsert?: (text: string) => void
   busy?: boolean
   extra?: React.ReactNode
@@ -364,16 +412,31 @@ export function TaskRow({
       {t.draft && t.status === 'open' && (
         <p className="mt-0.5 line-clamp-3 rounded bg-slate-50 p-1.5 italic text-slate-600 dark:bg-slate-800">{t.draft}</p>
       )}
-      {t.status === 'open' && onClose && (
+      {t.status === 'open' && onClose && t.kind === 'transfer' && t.assigneeId === meId && (
+        <div className="mt-1 flex flex-wrap items-center gap-1">
+          <Button size="sm" className="h-6 px-2 text-xs" disabled={busy} onClick={() => onClose('accepted')}>
+            <Check className="mr-1 size-3" /> Accepter
+          </Button>
+          <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={busy} onClick={() => onClose('declined')}>
+            <X className="mr-1 size-3" /> Refuser
+          </Button>
+          {t.createdByName && <span className="text-slate-500">proposé par {t.createdByName}</span>}
+        </div>
+      )}
+      {t.status === 'open' && onClose && !(t.kind === 'transfer' && t.assigneeId === meId) && (
         <div className="mt-1 flex flex-wrap gap-1">
           {t.draft && onInsert && (
             <Button size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => onInsert(t.draft as string)}>
               <CornerDownLeft className="mr-1 size-3" /> Mettre dans la réponse
             </Button>
           )}
-          <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={busy} onClick={() => onClose('done')}>
-            <Check className="mr-1 size-3" /> Fait
-          </Button>
+          {t.kind === 'transfer' ? (
+            <span className="self-center text-slate-500">en attente de sa réponse</span>
+          ) : (
+            <Button size="sm" variant="outline" className="h-6 px-2 text-xs" disabled={busy} onClick={() => onClose('done')}>
+              <Check className="mr-1 size-3" /> Fait
+            </Button>
+          )}
           {confirmCancel ? (
             <Button size="sm" variant="destructive" className="h-6 px-2 text-xs" disabled={busy} onClick={() => onClose('cancelled')}>
               Confirmer l’annulation
@@ -404,6 +467,7 @@ export function TasksSection({
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [transferring, setTransferring] = useState(false)
   const [showClosed, setShowClosed] = useState(false)
 
   useEffect(() => {
@@ -420,7 +484,7 @@ export function TasksSection({
   // WHY: pendant un rechargement, on garde la liste précédente de la même conversation (pas de clignotement).
   const data = current?.data ?? (loaded?.key.startsWith(`${conversationId}|`) ? loaded.data : null)
 
-  async function closeTask(id: string, status: 'done' | 'cancelled') {
+  async function closeTask(id: string, status: TaskOutcome) {
     setBusy(true)
     setActionError(null)
     try {
@@ -437,14 +501,17 @@ export function TasksSection({
     <section aria-label="Tâches" className={CARD}>
       <h3 className={TITLE}>
         <ListTodo className="size-3.5" /> Tâches et relances
-        {data && !creating && (
-          <button
-            type="button"
-            onClick={() => setCreating(true)}
-            className="ml-auto flex items-center gap-0.5 text-[10px] font-normal normal-case tracking-normal text-emerald-700 underline"
-          >
-            <Plus className="size-3" /> Nouvelle
-          </button>
+        {data && !creating && !transferring && (
+          <span className="ml-auto flex gap-2 text-[10px] font-normal normal-case tracking-normal text-emerald-700">
+            {!data.open.some((t) => t.kind === 'transfer') && (
+              <button type="button" onClick={() => setTransferring(true)} className="flex items-center gap-0.5 underline">
+                <Send className="size-3" /> Transférer
+              </button>
+            )}
+            <button type="button" onClick={() => setCreating(true)} className="flex items-center gap-0.5 underline">
+              <Plus className="size-3" /> Nouvelle
+            </button>
+          </span>
         )}
       </h3>
 
@@ -468,11 +535,22 @@ export function TasksSection({
         />
       )}
 
-      {data && data.open.length === 0 && !creating && <p className="mt-2 text-xs text-slate-500">Aucune tâche en cours.</p>}
+      {data && transferring && (
+        <TransferForm
+          conversationId={conversationId}
+          meId={data.me.id}
+          onDone={(sent) => {
+            setTransferring(false)
+            if (sent) setVersion((v) => v + 1)
+          }}
+        />
+      )}
+
+      {data && data.open.length === 0 && !creating && !transferring && <p className="mt-2 text-xs text-slate-500">Aucune tâche en cours.</p>}
       {data && data.open.length > 0 && (
         <ul className="mt-1 divide-y">
           {data.open.map((t) => (
-            <TaskRow key={t.id} t={t} busy={busy} onInsert={onInsert} onClose={(s) => void closeTask(t.id, s)} />
+            <TaskRow key={t.id} t={t} meId={data.me.id} busy={busy} onInsert={onInsert} onClose={(s) => void closeTask(t.id, s)} />
           ))}
         </ul>
       )}
@@ -496,6 +574,86 @@ export function TasksSection({
   )
 }
 
+/** Collègues actifs de la messagerie, sans soi. */
+function useTeam(meId: string) {
+  const [team, setTeam] = useState<{ id: string; name: string }[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    call<{ items: { id: string; name: string; active: boolean }[] }>('/api/inbox/collaborators')
+      .then((d) => alive && setTeam(d.items.filter((c) => c.active && c.id !== meId)))
+      .catch(() => alive && setTeam([]))
+    return () => {
+      alive = false
+    }
+  }, [meId])
+  return team
+}
+
+function TransferForm({ conversationId, meId, onDone }: { conversationId: string; meId: string; onDone: (sent: boolean) => void }) {
+  const team = useTeam(meId)
+  const [toId, setToId] = useState('')
+  const [reason, setReason] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit() {
+    setBusy(true)
+    setError(null)
+    try {
+      await call(`/api/inbox/conversations/${conversationId}/copilot/transfer`, {
+        method: 'POST',
+        body: JSON.stringify({ toId, reason: reason || null }),
+      })
+      onDone(true)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Transfert impossible')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      className="mt-2 space-y-1.5 rounded border border-dashed p-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit()
+      }}
+    >
+      <select
+        value={toId}
+        onChange={(e) => setToId(e.target.value)}
+        className="h-7 w-full rounded border bg-transparent px-1.5 text-xs"
+        aria-label="Transférer à"
+      >
+        <option value="">{team?.length === 0 ? 'Aucun autre collègue actif' : 'Transférer à…'}</option>
+        {(team ?? []).map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+      <input
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        maxLength={140}
+        placeholder="Motif (facultatif)"
+        aria-label="Motif du transfert"
+        className="h-7 w-full rounded border bg-transparent px-1.5 text-xs"
+      />
+      <p className="text-[10px] text-slate-400">La conversation ne change de responsable que si votre collègue accepte. Le client n’en est pas informé.</p>
+      {error && <p className="text-xs text-red-600">{error}</p>}
+      <div className="flex justify-end gap-1.5">
+        <Button type="button" size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => onDone(false)}>
+          Fermer
+        </Button>
+        <Button type="submit" size="sm" className="h-7 px-2 text-xs" disabled={busy || !toId}>
+          Proposer le transfert
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 function TaskForm({
   conversationId,
   defaults,
@@ -515,19 +673,9 @@ function TaskForm({
   const [label, setLabel] = useState('')
   const [draft, setDraft] = useState(defaults.followUpDraft)
   const [assigneeId, setAssigneeId] = useState(me.id)
-  const [team, setTeam] = useState<{ id: string; name: string }[]>([])
+  const team = useTeam(me.id)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-
-  useEffect(() => {
-    let alive = true
-    call<{ items: { id: string; name: string; active: boolean }[] }>('/api/inbox/collaborators')
-      .then((d) => alive && setTeam(d.items.filter((c) => c.active && c.id !== me.id)))
-      .catch(() => {})
-    return () => {
-      alive = false
-    }
-  }, [me.id])
 
   async function submit() {
     setBusy(true)
@@ -581,7 +729,7 @@ function TaskForm({
       </div>
       <select value={assigneeId} onChange={(e) => setAssigneeId(e.target.value)} className={field} aria-label="Pour">
         <option value={me.id}>Pour moi ({me.name})</option>
-        {team.map((c) => (
+        {(team ?? []).map((c) => (
           <option key={c.id} value={c.id}>
             Pour {c.name}
           </option>
