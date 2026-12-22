@@ -44,5 +44,5 @@ Ses messages portent l'auteur `jade`. Elle ne devient jamais responsable d'une c
 ## Limites connues
 
 - Le STOP arrête Jade, pas la prospection : l'équipe doit retirer le contact des envois.
-- Modèle : celui du copilote (`INBOX_COPILOT_MODEL`, sinon `INBOX_ANALYSIS_MODEL`), sans raisonnement.
+- Modèle : Claude Sonnet 5.6 par OpenRouter (`src/lib/jade/model.ts`), raisonnement au niveau `low` car ce modèle refuse qu'on le coupe. `JADE_MODEL` permet d'en changer sans toucher au code ; il faut `OPENROUTER_API_KEY`. L'analyse et les suggestions du copilote gardent leur propre modèle (`INBOX_COPILOT_MODEL`, sinon `INBOX_ANALYSIS_MODEL`).
 - Deux messages du client à quelques secondes d'intervalle pendant l'appel au modèle : la première réponse est abandonnée, la suivante répond aux deux.
