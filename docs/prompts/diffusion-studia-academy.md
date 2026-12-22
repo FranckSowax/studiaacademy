@@ -35,6 +35,8 @@
 - **Légende WhatsApp** = la fiche d'offre déjà envoyée par la messagerie (`offerCard`) :
   titre, sous-titre, type, durée ou date et lieu, prix, lien d'inscription.
 - **En-tête de créneau** : « 🎓 *{Catégorie}* » + nombre d'offres + rappel du site.
+- **Suppression automatique** : ce même passage horaire supprime les fichiers de la médiathèque de plus
+  de 3 jours (annonce, fichier dans le bucket `inbox-media`, ligne `wa_media_library`).
 - **Cron** : route `POST /api/inbox/jobs/diffusion`, protégée par `INBOX_CRON_SECRET`
   (`Authorization: Bearer …`) comme les autres tâches de la messagerie ; refus si le secret
   n'est pas configuré. À appeler chaque heure à la minute 10 (service cron Railway).
