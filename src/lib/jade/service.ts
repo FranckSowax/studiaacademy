@@ -17,10 +17,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { markChatSeen, sendTextToChat } from '@/lib/whatsapp'
 import { sendOffersFromInbox } from '@/lib/inbox/offers'
 import { buildNumberedDialogue, dialogueUserMessage } from '@/lib/copilot/analysis-rules'
-import { makeChat, type ChatFn } from '@/lib/copilot/analyze'
+import type { ChatFn } from '@/lib/copilot/analyze'
 import { getCopilotPanel } from '@/lib/copilot/panel-state'
 import { getCopilotSettings, logCopilotEvent } from '@/lib/copilot/service'
 import { INTENTS } from '@/lib/copilot/taxonomy'
+import { jadeChat } from './model'
 import { jadeSystemPrompt, jadeUserMessage, type JadeCatalogueItem, type JadeContext } from './prompt'
 import {
   handoverText,
@@ -56,7 +57,6 @@ export interface JadeDeps {
 const DAY_MS = 86_400_000
 const STOP_TEXT = 'C’est noté, vous ne recevrez plus de message de notre part.'
 const ms = (iso: string) => new Date(iso).getTime()
-const jadeChat = makeChat({ reasoning: false })
 
 async function readThread(db: Db, conversationId: string, limit: number): Promise<(ThreadLine & { type: string; ref: string })[]> {
   const { data } = await db

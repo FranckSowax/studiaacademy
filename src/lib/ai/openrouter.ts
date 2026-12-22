@@ -39,7 +39,8 @@ export class OpenRouterError extends Error {}
 export async function openRouterChat(options: {
   model: string
   messages: OpenRouterMessage[]
-  temperature?: number
+  /** 0,1 par défaut ; null : paramètre non envoyé (modèles qui le refusent, comme Claude Sonnet 5.6). */
+  temperature?: number | null
   maxTokens?: number
   /** Demande au modèle un objet JSON (response_format json_object), s'il le prend en charge. */
   jsonObject?: boolean
@@ -68,7 +69,7 @@ export async function openRouterChat(options: {
       body: JSON.stringify({
         model: options.model,
         messages: options.messages,
-        temperature: options.temperature ?? 0.1,
+        ...(options.temperature === null ? {} : { temperature: options.temperature ?? 0.1 }),
         max_tokens: options.maxTokens ?? 700,
         ...(options.jsonObject ? { response_format: { type: 'json_object' } } : {}),
         ...(options.reasoning ? { reasoning: options.reasoning } : {}),
