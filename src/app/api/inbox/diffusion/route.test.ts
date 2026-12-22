@@ -5,6 +5,9 @@ const identity = vi.hoisted(() => ({ getInboxIdentity: vi.fn() }))
 const admin = vi.hoisted(() => ({ createAdminClient: vi.fn() }))
 const runner = vi.hoisted(() => ({ runAllDrips: vi.fn(), runFlux: vi.fn(), diffusionInstalled: vi.fn() }))
 
+const purge = vi.hoisted(() => ({ purgeExpiredLibrary: vi.fn() }))
+
+vi.mock('@/lib/inbox/library-purge', () => purge)
 vi.mock('@/lib/inbox/identity', () => identity)
 vi.mock('@/lib/supabase/admin', () => admin)
 vi.mock('@/lib/diffusion/runner', async (original) => ({ ...(await original<object>()), ...runner }))
@@ -70,6 +73,22 @@ describe('tâche planifiée', () => {
     const ok = await CRON(req('/api/inbox/jobs/diffusion', { method: 'POST', headers: { authorization: 'Bearer secret-de-test-assez-long' } }))
     expect(ok.status).toBe(200)
     expect(runner.runAllDrips).toHaveBeenCalledWith({}, expect.objectContaining({ actor: 'cron' }))
+    vi.unstubAllEnvs()
+  })
+
+  it('nettoie la médiathèque au passage normal, jamais lors d’un essai, et survit à un échec', async () => {
+    vi.stubEnv('INBOX_CRON_SECRET', 'secret-de-test-assez-long')
+    runner.runAllDrips.mockResolvedValue([])
+    const run = (body?: unknown) =>
+      CRON(req('/api/inbox/jobs/diffusion', { method: 'POST', body, headers: { authorization: 'Bearer secret-de-test-assez-long' } }))
+    for (const body of [{ dry: true }, { force: true }, { slot: 1 }]) await run(body)
+    expect(purge.purgeExpiredLibrary).not.toHaveBeenCalled()
+    purge.purgeExpiredLibrary.mockResolvedValueOnce(4)
+    expect(await (await run()).json()).toEqual({ results: [], purged: 4 })
+    purge.purgeExpiredLibrary.mockRejectedValueOnce(new Error('stockage'))
+    const failed = await run()
+    expect(failed.status).toBe(200)
+    expect(await failed.json()).toEqual({ results: [], purged: null })
     vi.unstubAllEnvs()
   })
 })

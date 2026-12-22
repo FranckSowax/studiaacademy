@@ -9,6 +9,10 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
+import {
+  LIBRARY_RETENTION_DAYS,
+  libraryExpiresAt,
+} from "@/lib/inbox/library-retention";
 import { cn } from "@/lib/utils";
 
 interface LibraryFile {
@@ -227,7 +231,9 @@ export function MediathequeBoard() {
             <h1 className="text-xl font-semibold">Médiathèque</h1>
             <p className="text-sm text-slate-500">
               Visuels et vidéos de la messagerie, dont ceux générés chaque jour
-              par Maya. {annonces.length}/60 dans la Diffusion.
+              par Maya. {annonces.length}/60 dans la Diffusion. Chaque fichier
+              est supprimé automatiquement {LIBRARY_RETENTION_DAYS} jours après
+              son ajout.
             </p>
           </div>
           <button
@@ -334,6 +340,10 @@ export function MediathequeBoard() {
                     </p>
                     <p className="text-slate-500">
                       {quand(f.createdAt)} · {f.createdByName ?? "Équipe"}
+                    </p>
+                    <p className="text-slate-500">
+                      Suppression le{" "}
+                      {quand(libraryExpiresAt(f.createdAt).toISOString())}
                     </p>
                     {tropGrosPourWhatsApp(f) && (
                       <p className="rounded bg-amber-100 px-1.5 py-0.5 text-amber-800">
