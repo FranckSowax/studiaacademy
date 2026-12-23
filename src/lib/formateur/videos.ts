@@ -8,8 +8,16 @@ export interface VideoPage {
   titre: string
 }
 
-/** Le concept en images, de la description à la validation. */
-export const VIDEO_CONCEPT: VideoPage | null = null
+/** Le concept en images, de la description à la validation. Annonce l'essai de 24 h : la page ne l'affiche qu'avec lui. */
+export const VIDEO_CONCEPT: VideoPage | null = {
+  src: '/formateurs/concept.mp4',
+  affiche: '/formateurs/concept.jpg',
+  titre: 'Le parcours du formateur avec Studia, en vidéo',
+}
 
 /** Comment marche Studia Live, avec de vraies captures. */
-export const VIDEO_STUDIA_LIVE: VideoPage | null = null
+export const VIDEO_STUDIA_LIVE: VideoPage | null = {
+  src: '/formateurs/studia-live.mp4',
+  affiche: '/formateurs/studia-live.jpg',
+  titre: 'Comment marche Studia Live, en vidéo',
+}

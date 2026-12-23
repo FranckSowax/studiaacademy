@@ -68,11 +68,12 @@ export default async function FormateursPage({ searchParams }: { searchParams: P
   const { conditions } = await lireConditions(createAdminClient())
   const lignes = conditionsAffichees(conditions)
   const essai = essaiDisponible()
+  const videoConcept = essai ? VIDEO_CONCEPT : null
 
   return (
     <>
       <section className="bg-gradient-to-b from-[#fff7ed] to-white pb-16 pt-28">
-        <div className={`${CADRE} grid items-center gap-12 ${VIDEO_CONCEPT ? 'lg:grid-cols-2' : 'lg:grid-cols-[1.3fr_0.7fr]'}`}>
+        <div className={`${CADRE} grid items-center gap-12 ${videoConcept ? 'lg:grid-cols-2' : 'lg:grid-cols-[1.3fr_0.7fr]'}`}>
           <div>
             <h1 className="font-heading text-4xl font-extrabold leading-tight text-gray-900 md:text-5xl">Studia Live rend votre formation interactive</h1>
             <p className="mt-5 text-lg leading-relaxed text-gray-700">
@@ -92,7 +93,7 @@ export default async function FormateursPage({ searchParams }: { searchParams: P
             </div>
             <p className="mt-4 text-sm text-gray-600">Sans engagement, et sans envoyer vos supports.</p>
           </div>
-          {VIDEO_CONCEPT ? <LecteurVideo video={VIDEO_CONCEPT} /> : <StudiaLiveVideo />}
+          {videoConcept ? <LecteurVideo video={videoConcept} /> : <StudiaLiveVideo />}
         </div>
       </section>
 
