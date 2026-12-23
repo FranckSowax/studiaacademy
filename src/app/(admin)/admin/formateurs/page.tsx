@@ -1,8 +1,10 @@
 export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
+import { FormateursOnglets } from '@/components/admin/FormateursOnglets'
 import { FormateursListe, type LigneFormateurAdmin } from '@/components/admin/FormateursListe'
 import { requireAdmin } from '@/lib/auth/require-admin'
+import { compterDepotsATraiter } from '@/lib/formateur/depots'
 import { lireNonLusParFormateur } from '@/lib/formateur/messages'
 import {
   compterSessionsAnimees,
@@ -20,11 +22,12 @@ export default async function AdminFormateursPage() {
   await requireAdmin()
   const admin = createAdminClient()
 
-  const [fiches, sessions, aPayer, nonLus] = await Promise.all([
+  const [fiches, sessions, aPayer, nonLus, aTraiter] = await Promise.all([
     lireFichesFormateurs(admin),
     lireSessionsCloturees(admin),
     lireAPayerParFormateur(admin),
     lireNonLusParFormateur(admin),
+    compterDepotsATraiter(admin),
   ])
   // WHY: un montant ou un compteur illisible ne doit jamais s'afficher comme un zéro.
   const erreur = fiches.erreur ?? aPayer.erreur ?? nonLus.erreur ?? sessions.erreur
@@ -52,6 +55,7 @@ export default async function AdminFormateursPage() {
           Rémunérations et messages des formateurs. Pour désigner un formateur, donnez-lui le rôle « Formateur » dans Collaborateurs.
         </p>
       </div>
+      <FormateursOnglets actif="formateurs" aTraiter={aTraiter} />
       {erreur ? (
         <p role="alert" className="rounded-lg bg-red-50 p-4 text-sm text-red-700">{erreur}</p>
       ) : (

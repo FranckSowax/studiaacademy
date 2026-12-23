@@ -22,6 +22,10 @@ function isPdf(mime: string, name?: string): boolean {
   return mime === 'application/pdf' || (name?.toLowerCase().endsWith('.pdf') ?? false)
 }
 
+function isOffice(name?: string): boolean {
+  return /\.(docx|pptx)$/i.test(name ?? '')
+}
+
 function toDataUri(bytes: Uint8Array, mime: string): string {
   const base64 = Buffer.from(bytes).toString('base64')
   return `data:${mime};base64,${base64}`
@@ -93,6 +97,11 @@ async function ocrSingleFile(file: OcrFile): Promise<string> {
 
     // Gros PDF : découpe par lots
     return ocrLargePdf(bytes)
+  }
+
+  // ── Word / PowerPoint : lus directement par l'OCR, comme un document ──
+  if (isOffice(file.name)) {
+    return mistralDocumentOCR({ type: 'document_url', document_url: file.url })
   }
 
   // ── Image (manuscrit ou scan) ──

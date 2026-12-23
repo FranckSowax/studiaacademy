@@ -69,6 +69,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/institut-francais',
     '/studia-labs',
     '/concours',
+    '/formateurs',
     '/contact',
     '/about',
     '/pricing',

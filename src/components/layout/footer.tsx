@@ -14,6 +14,7 @@ const COLONNES = [
       { label: 'Collection Upgrade Métier', href: '/#metiers' },
       { label: 'Événements en présentiel', href: '/#evenements' },
       { label: 'Studia Live', href: '/#studia-live' },
+      { label: 'Devenir formateur', href: '/formateurs' },
     ],
   },
   {

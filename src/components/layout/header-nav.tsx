@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import Image from 'next/image'
 import { useState } from 'react'
 import { Menu, X, ArrowRight } from 'lucide-react'
@@ -26,7 +27,9 @@ export function HeaderNav({ userEmail, fondClair = false }: HeaderNavProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
   // WHY: le menu transparent à texte blanc est fait pour un haut de page sombre ; sur un fond
   // clair il serait illisible avant le défilement. `fondClair` force l'apparence « défilée ».
-  const scrolled = useScrolled(50) || fondClair
+  // Les pages formateurs partagent la mise en page publique : on les reconnaît à leur adresse.
+  const pathname = usePathname()
+  const scrolled = useScrolled(50) || fondClair || pathname.startsWith('/formateurs')
 
   return (
     <>

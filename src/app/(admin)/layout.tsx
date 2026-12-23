@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { AdminHeader } from '@/components/layout/admin-header'
 import { AdminSidebar } from '@/components/layout/admin-sidebar'
 import { requireAdmin } from '@/lib/auth/require-admin'
+import { compterDepotsATraiter } from '@/lib/formateur/depots'
 import { totalNonLusAdmin } from '@/lib/formateur/messages'
 
 export default async function AdminLayout({
@@ -11,8 +12,10 @@ export default async function AdminLayout({
   children: React.ReactNode
 }) {
   await requireAdmin()
-  // Pastille « Formateurs » : 0 si la table manque, le menu ne casse pas avant la migration.
-  const formateursNonLus = await totalNonLusAdmin()
+  // Pastille « Formateurs » : messages non lus et dépôts à traiter ; 0 si une table manque,
+  // le menu ne casse pas avant la migration.
+  const [messages, depots] = await Promise.all([totalNonLusAdmin(), compterDepotsATraiter()])
+  const formateursNonLus = messages + depots
 
   return (
     <div className="flex min-h-screen flex-col">
