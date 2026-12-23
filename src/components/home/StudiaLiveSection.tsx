@@ -96,7 +96,7 @@ function Fonction({ icon: Icon, titre, texte }: { icon: typeof Zap; titre: strin
 }
 
 /** Maquette décorative : l'écran projeté en salle et un téléphone de participant. */
-function MaquetteSalle() {
+export function MaquetteSalle() {
   const barres = [
     { lettre: 'A', label: 'Rôle · Contexte · Tâche · Format', part: 68, juste: true },
     { lettre: 'B', label: 'Une question la plus courte possible', part: 14 },
@@ -180,7 +180,7 @@ function MaquetteSalle() {
 }
 
 /** Maquette décorative : l'espace d'étude en ligne (chapitres, leçon, notes et assistant). */
-function MaquetteEnLigne() {
+export function MaquetteEnLigne() {
   return (
     <div aria-hidden="true" className="overflow-hidden rounded-2xl bg-white shadow-[0_30px_60px_-30px_rgba(15,13,11,0.45)] ring-1 ring-[#ece4d8]">
       <div className="flex items-center gap-1.5 border-b border-[#f3ede3] bg-[#fbf8f3] px-4 py-2.5">

@@ -25,7 +25,11 @@ import {
 import { champsFormationDuDepot, lireEtatFormation, rattacherFormation, slugFormation } from './depots-formation'
 import {
   blocageMiseEnVente,
+  blocageRelecture,
+  ADRESSE_STUDIA,
   extensionDe,
+  lireDateEntretien,
+  lireDateSignature,
   texteParts,
   TYPES_DOCUMENTS,
   validerAccord,
@@ -91,7 +95,60 @@ export async function mettreEnEtude(id: string): Promise<Resultat> {
   return { ok: true, message: 'Dossier en étude.' }
 }
 
-/** Envoie l'accord au formateur, qui l'accepte depuis son lien de suivi. */
+/** Date et heure d'un entretien, telles qu'on les écrit au formateur. */
+const dateEntretien = (iso: string) =>
+  new Date(iso).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Libreville' })
+
+/** Fixe ou déplace l'entretien dans les locaux de Studia, et prévient le formateur. */
+export async function planifierEntretien(id: string, quand: string): Promise<Resultat> {
+  const o = await ouvrir(id)
+  if ('ok' in o) return o
+  const { admin, depot } = o
+  const le = lireDateEntretien(quand, new Date())
+  if (!le) return { ok: false, error: 'Indiquez une date et une heure à venir.' }
+  // Un protocole déjà préparé reste prêt à signer quand on déplace la rencontre.
+  const vers = depot.statut === 'accord_propose' ? 'accord_propose' : 'entretien'
+  const r = await changerStatutDepot(admin, depot, vers, 'admin', { entretien_le: le, retour_formateur: null }, `entretien le ${dateEntretien(le)}`)
+  if (!r.ok) return r
+  revalider(depot)
+  return {
+    ok: true,
+    message: await prevenirFormateur(depot, `Rencontrons-nous pour parler de votre formation « ${depot.titre} » : ${dateEntretien(le)}, dans nos locaux, ${ADRESSE_STUDIA}. Pour changer de date :`),
+  }
+}
+
+/** Le protocole a été signé sur place : le formateur peut transmettre ses supports. */
+export async function enregistrerSignature(id: string, jour: string): Promise<Resultat> {
+  const o = await ouvrir(id)
+  if ('ok' in o) return o
+  const { admin, depot } = o
+  const le = lireDateSignature(jour, aujourdhuiLibreville())
+  if (!le) return { ok: false, error: 'Indiquez la date de signature, aujourd’hui au plus tard.' }
+  const r = await changerStatutDepot(admin, depot, 'accord_accepte', 'admin', { accord_accepte_le: le, retour_formateur: null }, texteParts(depot))
+  if (!r.ok) return r
+  revalider(depot)
+  return { ok: true, message: await prevenirFormateur(depot, `Le protocole d’accord de votre formation « ${depot.titre} » est signé. Vous pouvez transmettre vos supports ici :`) }
+}
+
+/** Envoie la version préparée au formateur, pour corrections ou validation. */
+export async function envoyerEnRelecture(id: string, lienSaisi: string): Promise<Resultat> {
+  const o = await ouvrir(id)
+  if ('ok' in o) return o
+  const { admin, depot } = o
+  const lien = lienSaisi.trim() || null
+  if (lien && (lien.length > 500 || !/^https?:\/\/\S+$/.test(lien))) return { ok: false, error: 'Le lien doit commencer par https://' }
+  if (!depot.formation_id) return { ok: false, error: 'Créez d’abord la fiche de la formation.' }
+  const { etat, erreur } = await lireEtatFormation(admin, depot.formation_id)
+  if (erreur || !etat) return { ok: false, error: erreur ?? 'La fiche de la formation est introuvable.' }
+  const blocage = blocageRelecture({ modalites: depot.modalites, formationId: depot.formation_id, lecons: etat.lecons, liveCode: etat.liveCode, lien })
+  if (blocage) return { ok: false, error: blocage }
+  const r = await changerStatutDepot(admin, depot, 'relecture', 'admin', { relecture_lien: lien, retour_formateur: null, validation_le: null })
+  if (!r.ok) return r
+  revalider(depot)
+  return { ok: true, message: await prevenirFormateur(depot, `Votre formation « ${depot.titre} » est prête à relire. Demandez vos corrections, ou validez la mise en ligne :`) }
+}
+
+/** Prépare le protocole : ses conditions sont lues par le formateur avant la signature sur place. */
 export async function proposerAccord(id: string, saisie: SaisieAccord): Promise<Resultat> {
   const o = await ouvrir(id)
   if ('ok' in o) return o
@@ -120,7 +177,7 @@ export async function proposerAccord(id: string, saisie: SaisieAccord): Promise<
   revalider(o.depot)
   return {
     ok: true,
-    message: await prevenirFormateur(o.depot, `Studia Academy vous propose un accord pour votre formation « ${o.depot.titre} ». Lisez-le et répondez ici :`),
+    message: await prevenirFormateur(o.depot, `Le protocole d’accord de votre formation « ${o.depot.titre} » est prêt. Lisez ses conditions avant la signature dans nos locaux :`),
   }
 }
 
@@ -155,7 +212,7 @@ export async function ouvrirEspaceFormateur(id: string): Promise<Resultat> {
   if ('ok' in o) return o
   const { admin, depot, userId } = o
   if (depot.collaborator_id) return { ok: false, error: 'Ce dossier est déjà relié à une fiche formateur.' }
-  if (!depot.accord_accepte_le) return { ok: false, error: 'Attendez que le formateur ait accepté l’accord.' }
+  if (!depot.accord_accepte_le) return { ok: false, error: 'Attendez la signature du protocole d’accord.' }
 
   const colonnes = 'id, role, is_active'
   const [parTelephone, parEmail] = await Promise.all([
@@ -188,10 +245,10 @@ export async function ouvrirEspaceFormateur(id: string): Promise<Resultat> {
   return { ok: true, message: existante ? 'Dossier relié à la fiche existante.' : 'Fiche formateur créée.' }
 }
 
-/** Fait passer un accord accepté en préparation (sans effet si c'est déjà fait). */
+/** Fait passer un protocole signé en préparation (sans effet si c'est déjà fait). */
 async function commencerPreparation(admin: Admin, depot: Depot): Promise<Resultat> {
   if (depot.statut === 'preparation') return { ok: true }
-  if (depot.statut !== 'accord_accepte') return { ok: false, error: 'Le formateur doit d’abord accepter l’accord.' }
+  if (depot.statut !== 'accord_accepte') return { ok: false, error: 'Le protocole d’accord doit d’abord être signé.' }
   return changerStatutDepot(admin, depot, 'preparation', 'admin')
 }
 
@@ -239,7 +296,7 @@ async function sourceDuDepot(admin: Admin, depot: Depot): Promise<{ ok: true; so
     return { ok: true, source: { type: 'pdf', files } }
   }
   if (depot.lien_support) return { ok: true, source: { type: 'url', url: depot.lien_support } }
-  return { ok: false, error: 'Ce dossier n’a ni support ni lien : demandez-les au formateur.' }
+  return { ok: false, error: 'Le formateur n’a pas encore transmis ses supports.' }
 }
 
 /**
@@ -333,11 +390,11 @@ export async function retirerDeLaVente(id: string): Promise<Resultat> {
   return { ok: true, message: 'Formation retirée de la vente.' }
 }
 
-/** Remet en préparation une formation retirée ; l'accord accepté reste valable. */
+/** Remet en préparation une formation retirée. Le protocole signé reste valable ; le formateur relit et valide de nouveau. */
 export async function reprendrePreparation(id: string): Promise<Resultat> {
   const o = await ouvrir(id)
   if ('ok' in o) return o
-  const r = await changerStatutDepot(o.admin, o.depot, 'preparation', 'admin')
+  const r = await changerStatutDepot(o.admin, o.depot, 'preparation', 'admin', { validation_le: null })
   if (!r.ok) return r
   revalider(o.depot)
   return { ok: true, message: 'Dossier de nouveau en préparation.' }
@@ -349,7 +406,7 @@ export async function enregistrerPartDue(id: string): Promise<Resultat> {
   if ('ok' in o) return o
   const { admin, depot, userId } = o
   if (!depot.collaborator_id) return { ok: false, error: 'Ouvrez d’abord l’espace du formateur.' }
-  if (!depot.accord_accepte_le) return { ok: false, error: 'L’accord en cours n’est pas accepté.' }
+  if (!depot.accord_accepte_le) return { ok: false, error: 'Le protocole en cours n’est pas signé.' }
   const { ventes, erreur } = await lireVentes(admin, depot)
   if (erreur) return { ok: false, error: erreur }
   if (ventes.reste < 1) return { ok: false, error: 'Aucune part à enregistrer.' }

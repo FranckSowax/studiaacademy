@@ -39,6 +39,10 @@ export const RATE_LIMITS = {
   formateurMessagePerAuthor: { limit: 30, windowSeconds: 3600 },
   /** Formations proposées sur /formateurs depuis une même IP. */
   depotFormateurPerIp: { limit: 5, windowSeconds: 3600 },
+  /** Essais de 24 h demandés sur /formateurs depuis une même IP. */
+  essaiFormateurPerIp: { limit: 5, windowSeconds: 3600 },
+  /** Ouvertures d'un même essai. */
+  essaiFormateurPerJeton: { limit: 40, windowSeconds: 3600 },
   /** Gestes sur un dossier de formateur (supports, accord), par lien de suivi. */
   depotFormateurPerJeton: { limit: 40, windowSeconds: 3600 },
   /** Envois de rapports WhatsApp par professeur. */

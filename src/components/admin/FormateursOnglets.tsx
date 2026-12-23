@@ -2,13 +2,14 @@ import Link from 'next/link'
 import { cn } from '@/lib/utils'
 
 const ONGLETS = [
-  { cle: 'depots', href: '/admin/formateurs/depots', label: 'Formations déposées' },
+  { cle: 'depots', href: '/admin/formateurs/depots', label: 'Formations proposées' },
   { cle: 'formateurs', href: '/admin/formateurs', label: 'Formateurs' },
+  { cle: 'essais', href: '/admin/formateurs/essais', label: 'Essais' },
   { cle: 'conditions', href: '/admin/formateurs/conditions', label: 'Conditions' },
 ] as const
 
 /**
- * Navigation entre les trois écrans « Formateurs » de l'Admin.
+ * Navigation entre les écrans « Formateurs » de l'Admin.
  *
  * @example
  * <FormateursOnglets actif="depots" aTraiter={2} />

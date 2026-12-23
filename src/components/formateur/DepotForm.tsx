@@ -3,8 +3,6 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { CheckCircle } from 'lucide-react'
-import { ChoixFichiers } from '@/components/formateur/ChoixFichiers'
-import { envoyerDocuments } from '@/components/formateur/envoi-documents'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,10 +10,10 @@ import { Textarea } from '@/components/ui/textarea'
 import { deposerFormation } from '@/lib/formateur/depots-actions'
 import {
   FORMULES_DEPOT,
+  GARANTIE_DROITS,
   LIBELLES_FORMULE,
   LIBELLES_MODALITE,
   MODALITES_DEPOT,
-  refusDocuments,
   type FormuleDepot,
   type ModaliteDepot,
 } from '@/lib/formateur/depots-regles'
@@ -25,14 +23,13 @@ const VIDE = {
   telephone: '',
   email: '',
   ville: '',
+  disponibilites: '',
   presentation: '',
   titre: '',
   domaine: '',
   description: '',
   public_vise: '',
   duree: '',
-  prix_souhaite_fcfa: '',
-  lien_support: '',
 }
 type Champs = typeof VIDE
 
@@ -49,19 +46,17 @@ function Champ({ id, label, aide, children }: { id: string; label: string; aide?
 }
 
 /**
- * Dépôt d'une formation par un formateur, sans compte. Le dossier est
- * enregistré d'abord, les supports envoyés ensuite : si l'envoi échoue, le
- * formateur les ajoute depuis son lien de suivi.
+ * Description d'une formation par un formateur, sans compte ni fichier : les
+ * supports ne se transmettent qu'après la signature du protocole d'accord.
  */
 export function DepotForm({ src }: { src: string | null }) {
   const [form, setForm] = useState<Champs>(VIDE)
-  const [formule, setFormule] = useState<FormuleDepot | null>(null)
+  const [formule, setFormule] = useState<FormuleDepot>('interactive')
   const [modalites, setModalites] = useState<ModaliteDepot[]>([])
   const [droits, setDroits] = useState(false)
-  const [fichiers, setFichiers] = useState<File[]>([])
-  const [etat, setEtat] = useState<'saisie' | 'envoi' | 'documents'>('saisie')
+  const [etat, setEtat] = useState<'saisie' | 'envoi'>('saisie')
   const [erreur, setErreur] = useState<string | null>(null)
-  const [fini, setFini] = useState<{ jeton: string; whatsapp: boolean; documents: string | null } | null>(null)
+  const [fini, setFini] = useState<{ jeton: string; whatsapp: boolean } | null>(null)
 
   const champ = (cle: keyof Champs) => ({
     id: `depot-${cle}`,
@@ -73,9 +68,6 @@ export function DepotForm({ src }: { src: string | null }) {
   async function envoyer(e: React.FormEvent) {
     e.preventDefault()
     setErreur(null)
-    if (!formule) return setErreur('Choisissez une formule.')
-    const refus = fichiers.length > 0 ? refusDocuments(fichiers.map((f) => ({ nom: f.name, taille: f.size })), 0) : null
-    if (refus) return setErreur(refus)
     if (!droits) return setErreur('Confirmez que vous avez les droits sur cette formation.')
     setEtat('envoi')
     const r = await deposerFormation({ ...form, formule, modalites, droits: true, src }).catch(() => ({
@@ -87,27 +79,19 @@ export function DepotForm({ src }: { src: string | null }) {
       setEtat('saisie')
       return
     }
-    let documents: string | null = null
-    if (fichiers.length > 0) {
-      setEtat('documents')
-      documents = await envoyerDocuments(r.jeton, fichiers)
-    }
-    setFini({ jeton: r.jeton, whatsapp: r.whatsapp, documents })
+    setFini({ jeton: r.jeton, whatsapp: r.whatsapp })
   }
 
   if (fini) {
     return (
       <div role="status" className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-emerald-900">
         <CheckCircle className="h-8 w-8 text-emerald-700" aria-hidden />
-        <p className="mt-3 font-heading text-lg font-extrabold">Votre formation est déposée</p>
+        <p className="mt-3 font-heading text-lg font-extrabold">Nous avons bien reçu votre description</p>
         <p className="mt-1 text-sm">
           {fini.whatsapp
-            ? 'Vous venez de recevoir votre lien de suivi sur WhatsApp. Nous vous répondrons au même endroit.'
-            : 'Gardez le lien de suivi ci-dessous : il vous permet de lire notre réponse et l’accord.'}
+            ? 'Vous venez de recevoir votre lien de suivi sur WhatsApp. Nous vous y proposerons une date d’entretien.'
+            : 'Nous vous écrirons sur WhatsApp pour fixer un entretien. Gardez aussi le lien de suivi ci-dessous.'}
         </p>
-        {fini.documents && (
-          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{fini.documents} Vous pouvez ajouter vos supports depuis votre dossier.</p>
-        )}
         <Link href={`/formateurs/suivi/${fini.jeton}`} className="mt-4 inline-flex rounded-xl bg-[#a84d16] px-5 py-3 font-semibold text-white hover:bg-[#8a3d12]">
           Ouvrir mon dossier
         </Link>
@@ -134,16 +118,13 @@ export function DepotForm({ src }: { src: string | null }) {
       <fieldset disabled={occupe} className="space-y-4">
         <legend className="font-heading text-lg font-bold text-gray-900">Votre formation</legend>
         <Champ id="depot-titre" label="Titre"><Input {...champ('titre')} required maxLength={160} placeholder="Ex. Excel pour les assistantes de direction" /></Champ>
-        <Champ id="depot-description" label="Ce que les participants apprennent">
-          <Textarea {...champ('description')} required rows={5} minLength={30} maxLength={4000} placeholder="Le programme, les exercices, ce qu’ils sauront faire à la fin." />
+        <Champ id="depot-description" label="Ce que les participants apprennent" aide="Quelques phrases suffisent. Gardez vos contenus et vos supports pour vous.">
+          <Textarea {...champ('description')} required rows={4} minLength={30} maxLength={4000} aria-describedby="depot-description-aide" placeholder="Le sujet, les grandes parties, ce qu’ils sauront faire à la fin." />
         </Champ>
         <div className="grid gap-4 sm:grid-cols-2">
           <Champ id="depot-domaine" label="Domaine (facultatif)"><Input {...champ('domaine')} maxLength={80} placeholder="Ex. Bureautique" /></Champ>
           <Champ id="depot-public_vise" label="Public visé (facultatif)"><Input {...champ('public_vise')} maxLength={300} placeholder="Ex. Débutants" /></Champ>
           <Champ id="depot-duree" label="Durée (facultatif)"><Input {...champ('duree')} maxLength={80} placeholder="Ex. 2 jours, ou 12 heures" /></Champ>
-          <Champ id="depot-prix_souhaite_fcfa" label="Prix souhaité en FCFA (facultatif)">
-            <Input {...champ('prix_souhaite_fcfa')} inputMode="numeric" placeholder="Ex. 25 000" />
-          </Champ>
         </div>
       </fieldset>
 
@@ -180,22 +161,24 @@ export function DepotForm({ src }: { src: string | null }) {
         </div>
       </fieldset>
 
-      <fieldset disabled={occupe} className="space-y-4">
-        <legend className="font-heading text-lg font-bold text-gray-900">Vos supports</legend>
-        <p className="text-sm text-gray-600">PDF, Word, PowerPoint ou images. 5 fichiers au plus, 50 Mo chacun. Vous pourrez aussi les ajouter plus tard.</p>
-        <ChoixFichiers id="depot-fichiers" fichiers={fichiers} onChange={setFichiers} disabled={occupe} />
-        <Champ id="depot-lien_support" label="Ou un lien (facultatif)"><Input {...champ('lien_support')} type="url" maxLength={500} placeholder="https://…" /></Champ>
+      <fieldset disabled={occupe}>
+        <legend className="font-heading text-lg font-bold text-gray-900">Notre rencontre</legend>
+        <div className="mt-4">
+          <Champ id="depot-disponibilites" label="Vos disponibilités (facultatif)" aide="L’entretien a lieu dans nos locaux, au Haut de Gué-Gué, à Libreville.">
+            <Input {...champ('disponibilites')} maxLength={300} aria-describedby="depot-disponibilites-aide" placeholder="Ex. en semaine après 16 h" />
+          </Champ>
+        </div>
       </fieldset>
 
       <div className="space-y-4">
         <label className="flex gap-3 text-sm text-gray-700">
           <input type="checkbox" required disabled={occupe} checked={droits} onChange={(e) => setDroits(e.target.checked)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#a84d16]" />
-          Je suis l’auteur de cette formation, ou j’ai le droit de la vendre. J’accepte que Studia Academy lise mon dossier et me
-          contacte sur WhatsApp.
+          Je suis l’auteur de cette formation, ou j’ai le droit de la vendre. J’accepte que Studia Academy me contacte sur WhatsApp.
         </label>
+        <p className="text-sm text-gray-700"><strong>{GARANTIE_DROITS}</strong> Envoyer cette description ne vous engage à rien.</p>
         {erreur && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>}
         <Button type="submit" disabled={occupe} className="h-12 w-full rounded-xl bg-[#a84d16] text-base text-white hover:bg-[#8a3d12]">
-          {etat === 'envoi' ? 'Enregistrement…' : etat === 'documents' ? 'Envoi de vos fichiers…' : 'Déposer ma formation'}
+          {occupe ? 'Envoi…' : 'Demander un entretien'}
         </Button>
       </div>
     </form>

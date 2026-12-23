@@ -52,6 +52,8 @@ export interface DemandeTicket {
   prenom: string
   academyUserId: string
   formationCode: string
+  /** Fin de l'accès, pour un essai ; absente : durée habituelle de Studia Live. */
+  accesJusqua?: Date
 }
 
 /** L'adresse d'entrée renvoyée doit être chez Studia Live (même origine
@@ -80,6 +82,7 @@ export async function demanderTicket(
     prenom: demande.prenom,
     academy_user_id: demande.academyUserId,
     formation_code: demande.formationCode,
+    ...(demande.accesJusqua ? { acces_jusqua: demande.accesJusqua.toISOString() } : {}),
   })
   const timestamp = String(Math.floor(Date.now() / 1000))
 
@@ -101,7 +104,13 @@ export async function demanderTicket(
       console.error(`[studia-live] ticket refusé (HTTP ${reponse.status})`)
       return null
     }
-    const donnees = (await reponse.json()) as { url?: unknown }
+    const donnees = (await reponse.json()) as { url?: unknown; acces_jusqua?: unknown }
+    // WHY: une version de Studia Live qui ignore la fin de l'essai ouvrirait
+    // l'accès habituel de 30 jours ; elle ne la reprend pas dans sa réponse.
+    if (demande.accesJusqua && donnees?.acces_jusqua !== demande.accesJusqua.toISOString()) {
+      console.error('[studia-live] ticket : durée d’essai non prise en charge')
+      return null
+    }
     const entree = adresseEntree(config, donnees?.url)
     if (!entree) console.error('[studia-live] ticket : réponse sans adresse d’entrée valide')
     return entree

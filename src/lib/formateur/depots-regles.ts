@@ -11,9 +11,12 @@ import { MONTANT_MAX } from './remuneration-regles'
 export const STATUTS_DEPOT = [
   'recu',
   'etude',
+  'entretien',
   'accord_propose',
   'accord_accepte',
   'preparation',
+  'relecture',
+  'valide',
   'en_ligne',
   'refuse',
   'retire',
@@ -23,9 +26,12 @@ export type StatutDepot = (typeof STATUTS_DEPOT)[number]
 export const LIBELLES_STATUT_DEPOT: Record<StatutDepot, string> = {
   recu: 'Reçu',
   etude: 'En étude',
-  accord_propose: 'Accord proposé',
-  accord_accepte: 'Accord accepté',
+  entretien: 'Entretien prévu',
+  accord_propose: 'Protocole à signer',
+  accord_accepte: 'Protocole signé',
   preparation: 'En préparation',
+  relecture: 'Relecture du formateur',
+  valide: 'Validé par le formateur',
   en_ligne: 'En vente',
   refuse: 'Refusé',
   retire: 'Retiré de la vente',
@@ -37,11 +43,11 @@ export type FormuleDepot = (typeof FORMULES_DEPOT)[number]
 export const LIBELLES_FORMULE: Record<FormuleDepot, { titre: string; texte: string }> = {
   telle_quelle: {
     titre: 'Ma formation telle quelle',
-    texte: 'Vous gardez votre contenu et votre déroulé. Nous créons la fiche de vente et vous donnez vos cours avec Studia Live.',
+    texte: 'Vous gardez votre contenu et votre déroulé, et vous donnez vos cours avec Studia Live.',
   },
   interactive: {
     titre: 'Ma formation, en version interactive',
-    texte: 'À partir de vos supports, l’équipe Studia prépare des leçons, des quiz et des exercices interactifs. Vous relisez avant la mise en ligne.',
+    texte: 'À partir de vos supports, l’équipe Studia prépare des leçons, des quiz et des exercices interactifs. Vous corrigez et vous validez.',
   },
 }
 
@@ -53,20 +59,25 @@ export const LIBELLES_MODALITE: Record<ModaliteDepot, string> = {
   presentiel: 'En présentiel, dans les locaux de Studia',
 }
 
+/** Garantie donnée au formateur : même texte sur la page publique, le suivi et le protocole. */
+export const GARANTIE_DROITS = 'Votre formation reste votre propriété. Studia n’en est que le distributeur.'
+
+/** Adresse de l'entretien et des cours en présentiel. */
+export const ADRESSE_STUDIA = 'Haut de Gué-Gué, Libreville'
+
 export type LocauxMode = 'inclus' | 'payant' | 'sans_objet'
 
 /** Les étapes annoncées au formateur, dans l'ordre : page publique et suivi du dossier. */
 export const ETAPES_FORMATEUR: { titre: string; texte: string }[] = [
-  { titre: 'Vous déposez votre formation', texte: 'Un formulaire, vos supports ou un lien. Sans créer de compte.' },
-  { titre: 'Nous l’étudions', texte: 'L’équipe lit votre dossier et vous répond sur WhatsApp.' },
-  { titre: 'Vous acceptez l’accord', texte: 'Prix de vente, votre part, usage des locaux\u00a0: tout est écrit. Rien n’est publié sans votre accord.' },
-  { titre: 'Nous préparons la formation', texte: 'Telle quelle, ou transformée en formation interactive à partir de vos supports.' },
-  { titre: 'Elle est mise en vente', texte: 'Sur Studia Academy, avec inscription et paiement en ligne.' },
-  { titre: 'Vous donnez vos cours', texte: 'Avec Studia Live, en ligne ou dans nos locaux à Libreville. Vous suivez vos ventes dans votre espace.' },
+  { titre: 'Vous décrivez votre formation', texte: 'Le sujet, le public, la durée. Aucun fichier à envoyer, aucun compte à créer.' },
+  { titre: 'On se rencontre à Libreville', texte: 'Un entretien dans nos locaux, au Haut de Gué-Gué, pour parler de votre formation et de vos conditions.' },
+  { titre: 'On signe un protocole d’accord', texte: 'Il vous garantit les pleins droits sur votre formation, et fixe le prix et votre part.' },
+  { titre: 'Vous transmettez vos supports', texte: 'Seulement après la signature. Studia crée alors la version interactive.' },
+  { titre: 'Vous corrigez et vous validez', texte: 'Vous relisez la version interactive et demandez vos corrections. Rien n’est en ligne sans votre accord.' },
 ]
 
 /**
- * Étape en cours (0 à 5) d'un dossier ; null s'il est refusé ou retiré.
+ * Étape en cours (0 à 4) d'un dossier, 5 quand toutes sont faites ; null s'il est refusé ou retiré.
  *
  * @example
  * etapeDuStatut('accord_propose') // 2
@@ -75,9 +86,12 @@ export function etapeDuStatut(statut: StatutDepot): number | null {
   const etapes: Record<StatutDepot, number | null> = {
     recu: 1,
     etude: 1,
+    entretien: 1,
     accord_propose: 2,
     accord_accepte: 3,
     preparation: 3,
+    relecture: 4,
+    valide: 5,
     en_ligne: 5,
     refuse: null,
     retire: null,
@@ -86,15 +100,21 @@ export function etapeDuStatut(statut: StatutDepot): number | null {
 }
 
 const TRANSITIONS: Record<StatutDepot, readonly StatutDepot[]> = {
-  recu: ['etude', 'accord_propose', 'refuse'],
-  etude: ['accord_propose', 'refuse'],
+  recu: ['etude', 'entretien', 'refuse'],
+  etude: ['entretien', 'accord_propose', 'refuse'],
+  entretien: ['entretien', 'accord_propose', 'etude', 'refuse'],
   accord_propose: ['accord_propose', 'accord_accepte', 'etude', 'refuse'],
   accord_accepte: ['preparation', 'accord_propose', 'retire'],
-  preparation: ['en_ligne', 'accord_propose', 'retire'],
+  preparation: ['relecture', 'accord_propose', 'retire'],
+  relecture: ['valide', 'preparation', 'retire'],
+  valide: ['en_ligne', 'preparation', 'retire'],
   en_ligne: ['retire'],
   refuse: ['etude'],
   retire: ['preparation'],
 }
+
+/** Le protocole est signé : c'est seulement là que le formateur transmet ses supports. */
+export const SUPPORTS_OUVERTS: readonly StatutDepot[] = ['accord_accepte', 'preparation', 'relecture']
 
 /**
  * Le dossier peut-il passer de `de` à `vers` ? Une formation en vente ne
@@ -109,9 +129,37 @@ export function transitionDepotPermise(de: StatutDepot, vers: StatutDepot): bool
 
 export const estStatutDepot = (v: unknown): v is StatutDepot => (STATUTS_DEPOT as readonly unknown[]).includes(v)
 
+/** Étapes où un message du formateur (changement, corrections) attend une réponse. */
+const AVEC_RETOUR: readonly StatutDepot[] = ['etude', 'preparation']
+
 /** Le dossier attend un geste de l'équipe (compteur du menu et filtre « À traiter »). */
 export function estATraiter(d: { statut: StatutDepot; retour_formateur: string | null }): boolean {
-  return d.statut === 'recu' || d.statut === 'accord_accepte' || (d.statut === 'etude' && d.retour_formateur !== null)
+  return ['recu', 'accord_accepte', 'valide'].includes(d.statut) || (AVEC_RETOUR.includes(d.statut) && d.retour_formateur !== null)
+}
+
+/**
+ * Date d'entretien saisie dans l'Admin (heure de Libreville, UTC+1 toute
+ * l'année), ou null si elle est illisible ou passée.
+ *
+ * @example
+ * lireDateEntretien('2027-01-12T10:00', new Date('2027-01-01')) // '2027-01-12T09:00:00.000Z'
+ */
+export function lireDateEntretien(valeur: unknown, maintenant: Date): string | null {
+  if (typeof valeur !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(valeur)) return null
+  const date = new Date(`${valeur}:00+01:00`)
+  return Number.isNaN(date.getTime()) || date <= maintenant ? null : date.toISOString()
+}
+
+/**
+ * Date de signature du protocole (jour), ou null si elle est illisible ou à venir.
+ *
+ * @example
+ * lireDateSignature('2027-01-12', '2027-01-12') // '2027-01-12T11:00:00.000Z'
+ */
+export function lireDateSignature(valeur: unknown, aujourdhui: string): string | null {
+  if (typeof valeur !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(valeur) || valeur > aujourdhui) return null
+  const date = new Date(`${valeur}T12:00:00+01:00`)
+  return Number.isNaN(date.getTime()) ? null : date.toISOString()
 }
 
 /**
@@ -171,6 +219,7 @@ export const DepotSchema = z.object({
   description: z.string().trim().min(30, 'Décrivez votre formation en quelques phrases (30 caractères au moins).').max(4000),
   public_vise: facultatif(300),
   duree: facultatif(80),
+  disponibilites: facultatif(300),
   prix_souhaite_fcfa: montantFacultatif,
   formule: z.enum(FORMULES_DEPOT, { error: 'Choisissez une formule.' }),
   modalites: z
@@ -315,7 +364,7 @@ export interface Accord {
 }
 
 /**
- * Accord envoyé au formateur : prix, locaux et part de chaque modalité prévue
+ * Conditions écrites dans le protocole : prix, locaux et part de chaque modalité prévue
  * sont obligatoires.
  *
  * @example
@@ -372,20 +421,31 @@ export function texteParts(a: { part_en_ligne_pct: number | null; part_presentie
  */
 export const partFormateur = (montant: number, pct: number) => Math.floor((montant * pct) / 100)
 
+interface PretAVendre {
+  modalites: ModaliteDepot[]
+  formationId: string | null
+  lecons: number
+  liveCode: string | null
+}
+
+/**
+ * Ce qui empêche d'envoyer la version au formateur, ou null si elle peut l'être.
+ * Un `lien` remplace les leçons quand la version est ailleurs.
+ */
+export function blocageRelecture(d: PretAVendre & { lien: string | null }): string | null {
+  if (!d.formationId) return 'Créez d’abord la fiche de la formation.'
+  if (d.lien || d.lecons > 0) return null
+  if (d.liveCode) return 'Cette formation est sur Studia Live : indiquez le lien de la version à relire.'
+  return d.modalites.includes('en_ligne') ? 'La formation n’a encore aucune leçon : ajoutez son contenu, ou le lien de la version à relire.' : null
+}
+
 /**
  * Ce qui empêche la mise en vente, ou null si tout est prêt.
  * WHY: une formation donnée seulement en présentiel se vend par ses dates ;
  * publier sa fiche en ligne vendrait un cours vide.
  */
-export function blocageMiseEnVente(d: {
-  statut: StatutDepot
-  modalites: ModaliteDepot[]
-  formationId: string | null
-  lecons: number
-  liveCode: string | null
-  datesPubliees: number
-}): string | null {
-  if (!transitionDepotPermise(d.statut, 'en_ligne')) return 'Le dossier doit être en préparation, avec un accord accepté.'
+export function blocageMiseEnVente(d: PretAVendre & { statut: StatutDepot; datesPubliees: number }): string | null {
+  if (!transitionDepotPermise(d.statut, 'en_ligne')) return 'Le formateur doit d’abord valider la mise en ligne.'
   if (!d.formationId) return 'Créez d’abord la fiche de la formation.'
   if (d.modalites.includes('en_ligne')) {
     return d.lecons > 0 || d.liveCode ? null : 'La formation n’a encore ni leçon ni code Studia Live : ajoutez son contenu avant de la vendre en ligne.'
