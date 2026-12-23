@@ -8,7 +8,9 @@ import {
   type Indicateur, type LigneBarre, type Periode, type TableauDeBord,
 } from '@/lib/admin/dashboard-metrics'
 import { BarresEmpilees, CourbeTendance } from '@/components/admin/dashboard/DashboardCharts'
+import { FenetresTaches } from '@/components/admin/dashboard/FenetresTaches'
 import { COULEURS } from '@/components/admin/dashboard/couleurs'
+import type { Fenetre } from '@/lib/admin/taches'
 import { formatNumber } from '@/lib/utils'
 
 const fcfa = (n: number) => `${formatNumber(n)} FCFA`
@@ -89,14 +91,17 @@ function ListeBarres({ lignes, vide, format = (l) => formatNumber(l.valeur) }: {
  * d'un tableau de bord déjà calculé (voir `calculerTableauDeBord`).
  *
  * @example
- * <DashboardView tableau={t} exemple={false} indisponibles={[]} />
+ * <DashboardView tableau={t} fenetres={fenetres} exemple={false} indisponibles={[]} />
  */
 export function DashboardView({
   tableau: t,
+  fenetres,
   exemple,
   indisponibles,
 }: {
   tableau: TableauDeBord
+  /** Tâches préparées par les agents, affichées en tête. */
+  fenetres: Fenetre[]
   /** Vrai : les chiffres affichés sont des données d'exemple, signalées comme telles. */
   exemple: boolean
   /** Sources de données qui n'ont pas pu être lues. */
@@ -176,6 +181,8 @@ export function DashboardView({
           </Link>
         </div>
       )}
+
+      <FenetresTaches fenetres={fenetres} />
 
       {/* Indicateurs */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">

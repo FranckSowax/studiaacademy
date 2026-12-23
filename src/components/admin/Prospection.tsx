@@ -239,7 +239,7 @@ export function VoletProspection({ companyId, dossier }: { companyId: string; do
   const enAttente = dossier.actions.filter((a) => ['email', 'whatsapp', 'linkedin'].includes(a.canal) && ['a_valider', 'echec'].includes(a.statut))
   const historique = dossier.actions.filter((a) => !enAttente.includes(a))
   return (
-    <section className="space-y-4 rounded-3xl border bg-[#fffaf5] p-5">
+    <section id="prospection" className="scroll-mt-20 space-y-4 rounded-3xl border bg-[#fffaf5] p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="font-heading text-lg font-bold">Prospection</h2>
