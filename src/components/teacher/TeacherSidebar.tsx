@@ -13,6 +13,7 @@ import {
   Library,
   Wallet,
   MessageSquare,
+  BookOpen,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { OuvrirStudiaLiveButton } from '@/components/studia-live/OuvrirStudiaLiveButton'
@@ -20,6 +21,7 @@ import type { CompteursMenu, EntreeMenu, IconeMenu } from '@/lib/formateur/acces
 
 const ICONES: Record<IconeMenu, typeof LayoutDashboard> = {
   accueil: LayoutDashboard,
+  formations: BookOpen,
   sessions: CalendarDays,
   participants: Users,
   ressources: Library,

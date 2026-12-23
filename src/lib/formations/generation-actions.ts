@@ -2,6 +2,8 @@
 
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { champsFormationDuDepot, depotDeLaGeneration, rattacherFormation } from '@/lib/formateur/depots-formation'
 import { genererPresentationFormation } from '@/lib/mistral'
 import type { OutlineSection } from '@/types/generation'
 
@@ -182,6 +184,12 @@ export async function publishGeneration(
       // Conserve un texte neutre par défaut.
     }
 
+    // WHY: la formation d'un formateur reste en brouillon, avec son prix : elle
+    // n'est vendue que depuis son dossier, une fois l'accord accepté.
+    const admin = createAdminClient()
+    const depot = await depotDeLaGeneration(admin, generationId)
+    if (depot.erreur) return { success: false, error: depot.erreur }
+
     const { data: formation, error: fErr } = await supabase
       .from('formations')
       .insert({
@@ -193,11 +201,13 @@ export async function publishGeneration(
         description,
         objectifs,
         is_published: true,
+        ...(depot.depot ? champsFormationDuDepot(depot.depot) : {}),
       })
       .select('id')
       .single()
     if (fErr) return { success: false, error: fErr.message }
     formationId = formation.id
+    if (depot.depot) await rattacherFormation(admin, depot.depot.id, formation.id as string)
 
     await supabase
       .from('formation_generations')

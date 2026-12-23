@@ -14,6 +14,7 @@ export const SITE_REQUEST_KINDS = [
   'contact',
   'partenariat',
   'concours',
+  'formateur',
 ] as const
 
 export type SiteRequestKind = (typeof SITE_REQUEST_KINDS)[number]
@@ -28,6 +29,8 @@ export interface SiteRequest {
   details?: string | null
   /** Chemin de la page d'origine (ex. « /formations/ia-recrutement »). */
   page?: string | null
+  /** Adresse complète de suivi de la demande, si elle en a une. */
+  lienSuivi?: string | null
 }
 
 /** Origine enregistrée sur la conversation (colonne wa_conversations.source). */
@@ -46,6 +49,7 @@ const KIND_LABELS: Record<SiteRequestKind, string> = {
   contact: 'votre message',
   partenariat: 'votre demande de partenariat',
   concours: 'votre demande de préparation au concours',
+  formateur: 'votre proposition de formation',
 }
 
 /** Libellé court affiché dans /messagerie (« venu du site · … »). */
@@ -57,6 +61,7 @@ export const SITE_KIND_SHORT: Record<SiteRequestKind, string> = {
   contact: 'formulaire de contact',
   partenariat: 'partenariat',
   concours: 'prépa concours',
+  formateur: 'dépôt formateur',
 }
 
 export const MAX_DETAILS_LENGTH = 1000
@@ -97,6 +102,7 @@ export function buildSiteRequestAck(request: SiteRequest): string {
     `Nous avons bien reçu ${KIND_LABELS[request.kind]}${title ? ` « ${title} »` : ''} sur le site Studia Academy.`,
   ]
   if (details) lines.push(`Votre message : « ${details} »`)
+  if (request.lienSuivi) lines.push(`Suivez votre dossier ici : ${request.lienSuivi}`)
   lines.push('Un conseiller vous répond ici même, sur WhatsApp. À très vite !')
   return lines.join('\n')
 }

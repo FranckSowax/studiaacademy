@@ -25,6 +25,12 @@ describe('buildSiteRequestAck', () => {
     expect(line?.endsWith('… »')).toBe(true)
   })
 
+  it('donne au formateur son lien de suivi', () => {
+    const text = buildSiteRequestAck({ kind: 'formateur', title: 'Excel', lienSuivi: 'https://exemple.test/formateurs/suivi/abc' })
+    expect(text).toContain('votre proposition de formation « Excel »')
+    expect(text).toContain('Suivez votre dossier ici : https://exemple.test/formateurs/suivi/abc')
+  })
+
   it('ignore un message vide', () => {
     expect(buildSiteRequestAck({ kind: 'devis', details: '   ' })).not.toContain('Votre message')
   })
