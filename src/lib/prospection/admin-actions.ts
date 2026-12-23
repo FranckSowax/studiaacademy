@@ -1,6 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
+import { NOTE_COURRIER } from '@/lib/admin/taches'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { estUuid } from '@/lib/entreprise/dossier-regles'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -108,6 +109,13 @@ export async function ajouterNote(companyId: string, note: string): Promise<Resu
   const r = await suivreProspect(createAdminClient(), companyId, { note }, { type: 'equipe', id: userId })
   revalider(companyId)
   return r.ok ? { ok: true } : { ok: false, error: r.error }
+}
+
+/** Courrier papier déposé : la note datée au suivi le retire du tableau de bord. */
+export async function marquerCourrierDepose(companyId: string): Promise<Resultat> {
+  const r = await ajouterNote(companyId, NOTE_COURRIER)
+  if (r.ok) revalidatePath('/admin')
+  return r
 }
 
 /** Désinscrit un contact (réponse « STOP », demande orale) : ses messages en attente sont annulés. */

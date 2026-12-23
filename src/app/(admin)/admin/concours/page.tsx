@@ -6,9 +6,10 @@ import { aujourdhuiLibreville } from '@/lib/concours/regles'
 import { lireInscriptions, lireTousConcours } from '@/lib/concours/service'
 import { createAdminClient } from '@/lib/supabase/admin'
 
-/** Admin — concours et certifications : fiches de l'agent Cléo et demandes de préparation. */
-export default async function AdminConcoursPage() {
+/** Admin — concours et certifications : fiches de l'agent Cléo et demandes de préparation. `?fiche=` ou `?demande=` ouvre la bonne ligne. */
+export default async function AdminConcoursPage({ searchParams }: { searchParams: Promise<{ fiche?: string; demande?: string }> }) {
   await requireAdmin()
+  const { fiche, demande } = await searchParams
   const admin = createAdminClient()
   const [fiches, demandes] = await Promise.all([lireTousConcours(admin), lireInscriptions(admin)])
   if (!fiches || !demandes) {
@@ -19,5 +20,5 @@ export default async function AdminConcoursPage() {
       </div>
     )
   }
-  return <ConcoursAdmin fiches={fiches} demandes={demandes} aujourdHui={aujourdhuiLibreville()} />
+  return <ConcoursAdmin fiches={fiches} demandes={demandes} aujourdHui={aujourdhuiLibreville()} ouvrir={{ fiche, demande }} />
 }

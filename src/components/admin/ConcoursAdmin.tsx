@@ -40,11 +40,13 @@ import type { ConcoursAdmin, InscriptionConcours } from '@/lib/concours/service'
 interface Props {
   fiches: ConcoursAdmin[]
   demandes: InscriptionConcours[]
+  /** Ligne à montrer à l'arrivée (lien du tableau de bord). */
+  ouvrir?: { fiche?: string; demande?: string }
   aujourdHui: string
 }
 
 /** Admin — calendrier de Cléo (publication, corrections, prix) et demandes reçues du site. */
-export function ConcoursAdmin({ fiches, demandes, aujourdHui }: Props) {
+export function ConcoursAdmin({ fiches, demandes, aujourdHui, ouvrir }: Props) {
   const nouvelles = demandes.filter((d) => d.statut === 'nouvelle').length
   const brouillons = fiches.filter((f) => !f.publie).length
   return (
@@ -59,7 +61,7 @@ export function ConcoursAdmin({ fiches, demandes, aujourdHui }: Props) {
           </Link>
         </p>
       </div>
-      <Tabs defaultValue={nouvelles ? 'demandes' : 'fiches'}>
+      <Tabs defaultValue={ouvrir?.fiche ? 'fiches' : ouvrir?.demande || nouvelles ? 'demandes' : 'fiches'}>
         <TabsList>
           <TabsTrigger value="fiches">
             Fiches ({fiches.length}){brouillons ? ` · ${brouillons} brouillon${brouillons > 1 ? 's' : ''}` : ''}
@@ -69,7 +71,7 @@ export function ConcoursAdmin({ fiches, demandes, aujourdHui }: Props) {
           </TabsTrigger>
         </TabsList>
         <TabsContent value="fiches" className="mt-4">
-          <Fiches fiches={fiches} aujourdHui={aujourdHui} />
+          <Fiches fiches={fiches} aujourdHui={aujourdHui} ouverte={ouvrir?.fiche} />
         </TabsContent>
         <TabsContent value="demandes" className="mt-4">
           <Demandes demandes={demandes} />
@@ -109,10 +111,10 @@ function useAction() {
   return { enCours, erreur, lancer }
 }
 
-function Fiches({ fiches, aujourdHui }: { fiches: ConcoursAdmin[]; aujourdHui: string }) {
+function Fiches({ fiches, aujourdHui, ouverte }: { fiches: ConcoursAdmin[]; aujourdHui: string; ouverte?: string }) {
   const [zone, setZone] = useState<Zone | ''>('')
   const [vue, setVue] = useState<'toutes' | 'brouillons' | 'publiees'>('toutes')
-  const [edition, setEdition] = useState<string | null>(null)
+  const [edition, setEdition] = useState<string | null>(ouverte ?? null)
   const { enCours, erreur, lancer } = useAction()
 
   const liste = useMemo(
@@ -146,7 +148,7 @@ function Fiches({ fiches, aujourdHui }: { fiches: ConcoursAdmin[]; aujourdHui: s
         {liste.map((f) => {
           const e = prochaineEcheance(f, aujourdHui)
           return (
-            <div key={f.id} className="rounded-xl border bg-white p-4">
+            <div key={f.id} id={`fiche-${f.id}`} className="scroll-mt-20 rounded-xl border bg-white p-4">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <VignetteConcours c={f} taille="sm" />
                 <div className="min-w-0 flex-1">
@@ -463,7 +465,7 @@ function Demandes({ demandes }: { demandes: InscriptionConcours[] }) {
       </div>
       {liste.length === 0 && <p className="rounded-lg border bg-white p-6 text-center text-sm text-gray-500">Aucune demande.</p>}
       {liste.map((d) => (
-        <div key={d.id} className="rounded-xl border bg-white p-4 text-sm">
+        <div key={d.id} id={`demande-${d.id}`} className="scroll-mt-20 rounded-xl border bg-white p-4 text-sm">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <p className="font-semibold text-gray-900">

@@ -7,6 +7,8 @@ import {
   calculerTableauDeBord, isPeriode, tranches, type DonneesBrutes, type Periode,
 } from '@/lib/admin/dashboard-metrics'
 import { donneesExemple } from '@/lib/admin/dashboard-demo'
+import { fenetresExemple } from '@/lib/admin/taches-demo'
+import { lireFenetres } from '@/lib/admin/taches-lecture'
 import { DashboardView } from '@/components/admin/dashboard/DashboardView'
 
 export const metadata: Metadata = { title: 'Vue d’ensemble — Studia Admin', robots: { index: false } }
@@ -86,6 +88,7 @@ async function lireDonnees(periode: Periode, maintenant: Date): Promise<{ donnee
  * /admin — vue d'ensemble : indicateurs de toutes les activités (comptes,
  * inscriptions en ligne, présentiel, paiements, contacts WhatsApp) sur une
  * période, comparés à la période précédente, avec les graphiques de suivi.
+ * En tête, les fenêtres « À faire » : tâches préparées par les agents.
  * `?p=30j|90j|12m` choisit la période ; `?demo=1` affiche des données d'exemple.
  */
 export default async function AdminOverviewPage({ searchParams }: { searchParams: Promise<{ p?: string; demo?: string }> }) {
@@ -95,8 +98,15 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
   const exemple = demo === '1'
   const maintenant = horloge()
 
-  const { donnees, indisponibles } = exemple
-    ? { donnees: donneesExemple(maintenant), indisponibles: [] as string[] }
-    : await lireDonnees(periode, maintenant)
-  return <DashboardView tableau={calculerTableauDeBord(donnees, periode, maintenant)} exemple={exemple} indisponibles={indisponibles} />
+  const [{ donnees, indisponibles }, fenetres] = exemple
+    ? [{ donnees: donneesExemple(maintenant), indisponibles: [] as string[] }, fenetresExemple()]
+    : await Promise.all([lireDonnees(periode, maintenant), lireFenetres(createAdminClient(), maintenant)])
+  return (
+    <DashboardView
+      tableau={calculerTableauDeBord(donnees, periode, maintenant)}
+      fenetres={fenetres}
+      exemple={exemple}
+      indisponibles={indisponibles}
+    />
+  )
 }
