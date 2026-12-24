@@ -10,11 +10,11 @@ import { estATraiter, estStatutDepot, LIBELLES_FORMULE, LIBELLES_STATUT_DEPOT, S
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cn } from '@/lib/utils'
 
-export const metadata: Metadata = { title: 'Formations déposées | Admin Studia' }
+export const metadata: Metadata = { title: 'Formations proposées | Admin Studia' }
 
 const date = (iso: string) => new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Libreville' })
 
-/** Admin — les formations déposées par les formateurs, à étudier puis à suivre jusqu'à la vente. */
+/** Admin — les formations proposées par les formateurs, de l'entretien à la vente. */
 export default async function AdminDepotsPage({ searchParams }: { searchParams: Promise<{ statut?: string }> }) {
   await requireAdmin()
   const { statut } = await searchParams
@@ -36,7 +36,7 @@ export default async function AdminDepotsPage({ searchParams }: { searchParams: 
         <h1 className="text-3xl font-bold tracking-tight">Formateurs</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Les formations proposées sur{' '}
-          <Link href="/formateurs" target="_blank" className="text-[#a84d16] hover:underline">la page formateurs</Link>, de l’étude à la vente.
+          <Link href="/formateurs" target="_blank" className="text-[#a84d16] hover:underline">la page formateurs</Link>, de l’entretien à la vente.
         </p>
       </div>
       <FormateursOnglets actif="depots" aTraiter={aTraiter.length} />
@@ -53,7 +53,7 @@ export default async function AdminDepotsPage({ searchParams }: { searchParams: 
           )}
           {depots.length === 0 ? (
             <p className="rounded-2xl border border-dashed bg-white p-8 text-center text-sm text-gray-600">
-              Aucune formation déposée. Partagez l’adresse studia.academy/formateurs aux formateurs : leurs dossiers arriveront ici.
+              Aucune formation proposée. Partagez l’adresse studia.academy/formateurs aux formateurs : leurs dossiers arriveront ici.
             </p>
           ) : (
             <>
@@ -69,14 +69,14 @@ export default async function AdminDepotsPage({ searchParams }: { searchParams: 
                   </Link>
                 ))}
               </nav>
-              <div className="overflow-x-auto rounded-2xl border bg-white" role="region" aria-label="Formations déposées" tabIndex={0}>
+              <div className="overflow-x-auto rounded-2xl border bg-white" role="region" aria-label="Formations proposées" tabIndex={0}>
                 <table className="w-full min-w-[760px] text-sm">
                   <thead className="bg-[#fbf8f3] text-left text-xs text-gray-600">
                     <tr>
                       <th scope="col" className="px-4 py-2.5 font-semibold">Formation</th>
                       <th scope="col" className="px-4 py-2.5 font-semibold">Formule</th>
                       <th scope="col" className="px-4 py-2.5 font-semibold">Étape</th>
-                      <th scope="col" className="px-4 py-2.5 font-semibold">Déposée le</th>
+                      <th scope="col" className="px-4 py-2.5 font-semibold">Proposée le</th>
                       <th scope="col" className="px-4 py-2.5 font-semibold">Canal</th>
                     </tr>
                   </thead>
@@ -91,6 +91,12 @@ export default async function AdminDepotsPage({ searchParams }: { searchParams: 
                         <td className="px-4 py-3">
                           <BadgeStatutDepot statut={d.statut} />
                           {d.statut === 'etude' && d.retour_formateur && <span className="mt-1 block text-xs text-orange-900">Changement demandé</span>}
+                          {d.statut === 'preparation' && d.retour_formateur && <span className="mt-1 block text-xs text-orange-900">Corrections demandées</span>}
+                          {d.statut === 'entretien' && d.entretien_le && (
+                            <span className="mt-1 block text-xs text-gray-600">
+                              {new Date(d.entretien_le).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Libreville' })}
+                            </span>
+                          )}
                         </td>
                         <td className="whitespace-nowrap px-4 py-3 text-gray-700">{date(d.created_at)}</td>
                         <td className="px-4 py-3 text-gray-700">{d.src ?? 'Direct'}</td>

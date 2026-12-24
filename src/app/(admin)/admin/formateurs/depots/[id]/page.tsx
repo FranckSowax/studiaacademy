@@ -6,7 +6,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft, ExternalLink, FileText } from 'lucide-react'
-import { AccordForm, BoutonCopier, BoutonDepot, NoteForm, PreparerFormation, RefusForm } from '@/components/admin/DepotActions'
+import { AccordForm, BoutonCopier, BoutonDepot, EntretienForm, NoteForm, PreparerFormation, RefusForm, RelectureForm, SignatureForm } from '@/components/admin/DepotActions'
 import { BadgeStatutDepot } from '@/components/formateur/BadgeStatutDepot'
 import { DetailAccord } from '@/components/formateur/DetailAccord'
 import { requireAdmin } from '@/lib/auth/require-admin'
@@ -15,6 +15,7 @@ import { lienSuivi, lireConditions, lireDepot, lireDocuments, lireEvenements, li
 import { lireEtatFormation } from '@/lib/formateur/depots-formation'
 import {
   blocageMiseEnVente,
+  blocageRelecture,
   LIBELLES_FORMULE,
   LIBELLES_MODALITE,
   transitionDepotPermise,
@@ -22,9 +23,10 @@ import {
   type SaisieAccord,
 } from '@/lib/formateur/depots-regles'
 import { formatFcfa } from '@/lib/formateur/remuneration-regles'
+import { aujourdhuiLibreville } from '@/lib/formateur/sessions'
 import { createAdminClient } from '@/lib/supabase/admin'
 
-export const metadata: Metadata = { title: 'Formation déposée | Admin Studia' }
+export const metadata: Metadata = { title: 'Formation proposée | Admin Studia' }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const H2 = 'font-heading text-lg font-bold text-gray-900'
@@ -33,6 +35,8 @@ const LIEN = 'text-[#a84d16] hover:underline'
 
 const moment = (iso: string) =>
   new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Libreville' })
+/** Valeur d'un champ « date et heure », à l'heure de Libreville (UTC+1 toute l'année). */
+const champDate = (iso: string) => new Date(new Date(iso).getTime() + 3_600_000).toISOString().slice(0, 16)
 const AUTEURS = { formateur: 'Formateur', admin: 'Studia', agent: 'Agent' } as const
 
 /** Accord pré-rempli : la dernière proposition, sinon les souhaits du formateur et les conditions par défaut. */
@@ -61,7 +65,7 @@ function Info({ titre, children }: { titre: string; children: React.ReactNode })
   )
 }
 
-/** Admin — un dossier : l'étudier, proposer l'accord, préparer la formation, la vendre, compter la part due. */
+/** Admin — un dossier : entretien, protocole signé, préparation, relecture du formateur, vente, part due. */
 export default async function AdminDepotPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin()
   const { id } = await params
@@ -81,16 +85,20 @@ export default async function AdminDepotPage({ params }: { params: Promise<{ id:
   const { statut } = depot
   const etat = formation.etat
   const enPreparation = statut === 'accord_accepte' || statut === 'preparation'
+  const avantVente = enPreparation || statut === 'relecture' || statut === 'valide'
   const accordModifiable = transitionDepotPermise(statut, 'accord_propose')
   const blocage = etat
     ? blocageMiseEnVente({ statut, modalites: depot.modalites, formationId: depot.formation_id, lecons: etat.lecons, liveCode: etat.liveCode, datesPubliees: etat.datesPubliees })
+    : null
+  const blocageAvantRelecture = etat
+    ? blocageRelecture({ modalites: depot.modalites, formationId: depot.formation_id, lecons: etat.lecons, liveCode: etat.liveCode, lien: null })
     : null
 
   return (
     <div className="max-w-6xl space-y-6">
       <Link href="/admin/formateurs/depots" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-[#a84d16]">
         <ArrowLeft className="h-4 w-4" aria-hidden />
-        Formations déposées
+        Formations proposées
       </Link>
       <div>
         <div className="flex flex-wrap items-center gap-3">
@@ -105,26 +113,42 @@ export default async function AdminDepotPage({ params }: { params: Promise<{ id:
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
         <div className="min-w-0 space-y-6">
           {/* Le geste attendu à cette étape */}
-          {(statut === 'recu' || statut === 'etude' || statut === 'accord_propose') && (
+          {(statut === 'recu' || statut === 'etude' || statut === 'entretien') && (
             <section className={BLOC}>
-              <h2 className={H2}>{statut === 'accord_propose' ? 'Accord envoyé, réponse attendue' : 'Répondre au formateur'}</h2>
-              {statut === 'recu' && <BoutonDepot id={id} geste="etude" />}
+              <h2 className={H2}>{statut === 'entretien' ? 'Entretien prévu' : 'Fixer l’entretien'}</h2>
               {statut === 'etude' && depot.retour_formateur && (
                 <p className="whitespace-pre-line rounded-xl bg-orange-50 p-3 text-sm text-orange-950">
                   <strong>Changement demandé :</strong> {depot.retour_formateur}
                 </p>
               )}
-              {statut === 'accord_propose' ? (
-                <>
-                  <DetailAccord accord={depot} />
-                  <details>
-                    <summary className="cursor-pointer text-sm font-medium text-gray-700">Changer la proposition</summary>
-                    <div className="mt-4"><AccordForm id={id} initial={accordInitial(depot, conditions)} modalites={depot.modalites} renvoi /></div>
-                  </details>
-                </>
-              ) : (
-                <AccordForm id={id} initial={accordInitial(depot, conditions)} modalites={depot.modalites} renvoi={depot.accord_propose_le !== null} />
+              {depot.disponibilites && <p className="text-sm text-gray-700"><strong>Ses disponibilités :</strong> {depot.disponibilites}</p>}
+              <EntretienForm key={depot.entretien_le ?? 'nouveau'} id={id} initial={depot.entretien_le ? champDate(depot.entretien_le) : ''} />
+              {statut === 'recu' && <BoutonDepot id={id} geste="etude" />}
+              {transitionDepotPermise(statut, 'accord_propose') && (
+                <details open={statut === 'entretien' || depot.accord_propose_le !== null}>
+                  <summary className="cursor-pointer text-sm font-medium text-gray-700">Préparer le protocole d’accord</summary>
+                  <div className="mt-4"><AccordForm id={id} initial={accordInitial(depot, conditions)} modalites={depot.modalites} renvoi={depot.accord_propose_le !== null} /></div>
+                </details>
               )}
+              <RefusForm id={id} />
+            </section>
+          )}
+
+          {statut === 'accord_propose' && (
+            <section className={BLOC}>
+              <h2 className={H2}>Protocole à signer sur place</h2>
+              {depot.entretien_le && <p className="text-sm text-gray-700">Entretien le {moment(depot.entretien_le)}.</p>}
+              <DetailAccord accord={depot} />
+              <p><Link href={`/protocole-formateur/${id}`} target="_blank" className={`text-sm font-medium ${LIEN}`}>Ouvrir le protocole à imprimer</Link></p>
+              <SignatureForm id={id} aujourdhui={aujourdhuiLibreville()} />
+              <details>
+                <summary className="cursor-pointer text-sm font-medium text-gray-700">Changer les conditions</summary>
+                <div className="mt-4"><AccordForm id={id} initial={accordInitial(depot, conditions)} modalites={depot.modalites} renvoi /></div>
+              </details>
+              <details>
+                <summary className="cursor-pointer text-sm font-medium text-gray-700">{depot.entretien_le ? 'Déplacer l’entretien' : 'Fixer l’entretien'}</summary>
+                <div className="mt-4"><EntretienForm key={depot.entretien_le ?? 'nouveau'} id={id} initial={depot.entretien_le ? champDate(depot.entretien_le) : ''} /></div>
+              </details>
               <RefusForm id={id} />
             </section>
           )}
@@ -137,9 +161,18 @@ export default async function AdminDepotPage({ params }: { params: Promise<{ id:
             </section>
           )}
 
-          {(enPreparation || statut === 'en_ligne' || statut === 'retire') && (
+          {(avantVente || statut === 'en_ligne' || statut === 'retire') && (
             <section className={BLOC}>
-              <h2 className={H2}>{statut === 'en_ligne' ? 'Formation en vente' : statut === 'retire' ? 'Formation retirée de la vente' : 'Préparer et mettre en vente'}</h2>
+              <h2 className={H2}>{statut === 'en_ligne' ? 'Formation en vente' : statut === 'retire' ? 'Formation retirée de la vente' : statut === 'relecture' ? 'Relecture en cours chez le formateur' : statut === 'valide' ? 'Validée par le formateur' : 'Préparer la formation'}</h2>
+              {enPreparation && depot.retour_formateur && (
+                <p className="whitespace-pre-line rounded-xl bg-orange-50 p-3 text-sm text-orange-950">
+                  <strong>Corrections demandées :</strong> {depot.retour_formateur}
+                </p>
+              )}
+              {enPreparation && !depot.formation_id && documents.documents.length === 0 && !depot.lien_support && (
+                <p className="text-sm text-gray-700">Le formateur n’a pas encore transmis ses supports.</p>
+              )}
+              {statut === 'relecture' && <p className="text-sm text-gray-700">Il demande ses corrections ou valide la mise en ligne depuis son lien de suivi.</p>}
               {formation.erreur && <p role="alert" className="text-sm text-red-700">{formation.erreur}</p>}
               {!depot.formation_id && enPreparation && (
                 depot.generation_id ? (
@@ -184,7 +217,13 @@ export default async function AdminDepotPage({ params }: { params: Promise<{ id:
                   </p>
                 </>
               )}
-              {enPreparation && etat && (
+              {statut === 'preparation' && etat && (
+                <div className="border-t pt-4">
+                  {blocageAvantRelecture && <p className="mb-2 text-sm text-gray-600">{blocageAvantRelecture}</p>}
+                  <RelectureForm id={id} lienInitial={depot.relecture_lien ?? ''} lienRequis={blocageAvantRelecture !== null} />
+                </div>
+              )}
+              {statut === 'valide' && etat && (
                 <div className="border-t pt-4">
                   {blocage && <p className="mb-2 text-sm text-gray-600">{blocage}</p>}
                   <BoutonDepot id={id} geste="vente" principal disabled={blocage !== null} />
@@ -213,7 +252,7 @@ export default async function AdminDepotPage({ params }: { params: Promise<{ id:
                       ([lieu, v, pct]) =>
                         v.nombre > 0 && (
                           <li key={lieu}>
-                            {lieu} : {formatFcfa(v.total)}, {pct === null ? <strong className="text-red-700">aucune part prévue dans l’accord</strong> : `part de ${pct} % : ${formatFcfa(v.part)}`}
+                            {lieu} : {formatFcfa(v.total)}, {pct === null ? <strong className="text-red-700">aucune part prévue dans le protocole</strong> : `part de ${pct} % : ${formatFcfa(v.part)}`}
                           </li>
                         ),
                     )}
@@ -230,10 +269,11 @@ export default async function AdminDepotPage({ params }: { params: Promise<{ id:
                   <BoutonDepot id={id} geste="espace" />
                 </div>
               )}
+              <p className="text-sm"><Link href={`/protocole-formateur/${id}`} target="_blank" className={LIEN}>Voir le protocole</Link></p>
               {enPreparation && accordModifiable && (
                 <details>
-                  <summary className="cursor-pointer text-sm font-medium text-gray-700">Changer l’accord</summary>
-                  <p className="mt-2 text-sm text-gray-600">Le formateur devra accepter la nouvelle version.</p>
+                  <summary className="cursor-pointer text-sm font-medium text-gray-700">Changer les conditions</summary>
+                  <p className="mt-2 text-sm text-gray-600">Le protocole devra être signé de nouveau.</p>
                   <div className="mt-4"><AccordForm id={id} initial={accordInitial(depot, conditions)} modalites={depot.modalites} renvoi /></div>
                 </details>
               )}

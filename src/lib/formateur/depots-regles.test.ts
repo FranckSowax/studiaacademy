@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest'
 import {
   ActionAgentSchema,
   blocageMiseEnVente,
+  blocageRelecture,
   DepotSchema,
   estATraiter,
   estJeton,
+  lireDateEntretien,
+  lireDateSignature,
   lireSrc,
   partFormateur,
   refusDocuments,
@@ -58,20 +61,36 @@ describe('dépôt', () => {
 })
 
 describe('étapes', () => {
-  it('rien n’est vendu sans accord accepté puis préparation', () => {
-    for (const de of ['recu', 'etude', 'accord_propose', 'accord_accepte', 'refuse', 'retire'] as const) {
+  it('rien n’est vendu sans protocole signé puis validation du formateur', () => {
+    for (const de of ['recu', 'etude', 'entretien', 'accord_propose', 'accord_accepte', 'preparation', 'relecture', 'refuse', 'retire'] as const) {
       expect(transitionDepotPermise(de, 'en_ligne')).toBe(false)
     }
-    expect(transitionDepotPermise('preparation', 'en_ligne')).toBe(true)
+    expect(transitionDepotPermise('valide', 'en_ligne')).toBe(true)
     expect(transitionDepotPermise('en_ligne', 'accord_propose')).toBe(false)
   })
   it('compte les dossiers qui attendent l’équipe', () => {
     expect(estATraiter({ statut: 'etude', retour_formateur: null })).toBe(false)
     expect(estATraiter({ statut: 'etude', retour_formateur: 'Prix trop bas' })).toBe(true)
     expect(estATraiter({ statut: 'accord_accepte', retour_formateur: null })).toBe(true)
+    expect(estATraiter({ statut: 'preparation', retour_formateur: 'Corriger la leçon 2' })).toBe(true)
+    expect(estATraiter({ statut: 'relecture', retour_formateur: null })).toBe(false)
+  })
+  it('lit les dates à l’heure de Libreville', () => {
+    const maintenant = new Date('2027-01-01T00:00:00Z')
+    expect(lireDateEntretien('2027-01-12T10:00', maintenant)).toBe('2027-01-12T09:00:00.000Z')
+    expect(lireDateEntretien('2026-01-12T10:00', maintenant)).toBeNull()
+    expect(lireDateEntretien('demain', maintenant)).toBeNull()
+    expect(lireDateSignature('2027-01-02', '2027-01-01')).toBeNull()
+  })
+  it('ne fait pas relire une formation vide', () => {
+    const base = { formationId: 'f', lecons: 0, liveCode: null, lien: null, modalites: ['en_ligne' as const] }
+    expect(blocageRelecture(base)).toMatch(/aucune leçon/)
+    expect(blocageRelecture({ ...base, liveCode: 'abc' })).toMatch(/lien/)
+    expect(blocageRelecture({ ...base, lien: 'https://exemple.test' })).toBeNull()
+    expect(blocageRelecture({ ...base, lecons: 3 })).toBeNull()
   })
   it('ne met pas en vente un cours vide', () => {
-    const base = { statut: 'preparation' as const, formationId: 'f', lecons: 0, liveCode: null, datesPubliees: 0 }
+    const base = { statut: 'valide' as const, formationId: 'f', lecons: 0, liveCode: null, datesPubliees: 0 }
     expect(blocageMiseEnVente({ ...base, modalites: ['en_ligne'] })).toMatch(/ni leçon/)
     expect(blocageMiseEnVente({ ...base, modalites: ['en_ligne'], liveCode: 'ABC' })).toBeNull()
     expect(blocageMiseEnVente({ ...base, modalites: ['presentiel'] })).toMatch(/date en présentiel/)

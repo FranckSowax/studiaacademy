@@ -11,7 +11,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 
 export const metadata: Metadata = { title: 'Mes formations | Studia Academy' }
 
-/** Formations déposées par le formateur connecté : étape, ventes et part. */
+/** Formations proposées par le formateur connecté : étape, ventes et part. */
 export default async function MesFormationsPage() {
   const acces = await lireAccesFormateur()
   if (!acces) redirect('/login')
@@ -29,14 +29,14 @@ export default async function MesFormationsPage() {
           <p className="mt-1 text-sm text-gray-500">Vos formations proposées à Studia Academy et leurs ventes.</p>
         </div>
         <Link href="/formateurs#deposer" className="rounded-xl bg-[#a84d16] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#8a3d12]">
-          Déposer une formation
+          Proposer une formation
         </Link>
       </div>
       {erreur ? (
         <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">Vos formations sont momentanément indisponibles.</p>
       ) : depots.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-[#f0ebe3] p-6 text-center text-sm text-gray-500">
-          Aucune formation reliée à votre espace. Une formation déposée apparaît ici après l’accord avec Studia Academy.
+          Aucune formation reliée à votre espace. Une formation proposée apparaît ici après la signature du protocole d’accord.
         </p>
       ) : (
         <ul className="space-y-3">
@@ -58,7 +58,7 @@ export default async function MesFormationsPage() {
                   </p>
                 )}
                 <Link href={`/formateurs/suivi/${d.jeton}`} className="mt-2 inline-block text-sm font-medium text-[#a84d16] hover:underline">
-                  Voir le dossier et l’accord
+                  Voir le dossier et le protocole
                 </Link>
               </li>
             )

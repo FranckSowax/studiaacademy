@@ -4,10 +4,10 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Check, FileText } from 'lucide-react'
-import { AjoutDocuments, ReponseAccord } from '@/components/formateur/SuiviActions'
+import { AjoutDocuments, ReponseFormateur } from '@/components/formateur/SuiviActions'
 import { DetailAccord } from '@/components/formateur/DetailAccord'
 import { lireDepot, lireDocuments } from '@/lib/formateur/depots'
-import { estJeton, ETAPES_FORMATEUR, etapeDuStatut, LIBELLES_FORMULE, LIBELLES_MODALITE, type StatutDepot } from '@/lib/formateur/depots-regles'
+import { ADRESSE_STUDIA, estJeton, ETAPES_FORMATEUR, etapeDuStatut, GARANTIE_DROITS, LIBELLES_FORMULE, LIBELLES_MODALITE, SUPPORTS_OUVERTS, type StatutDepot } from '@/lib/formateur/depots-regles'
 import { afficherNumeroWhatsApp, WHATSAPP_NUMBER } from '@/lib/formations-ia'
 import { consumeRateLimit, currentClientIp, type RateLimitRule } from '@/lib/security/rate-limit'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -23,11 +23,14 @@ export const metadata: Metadata = {
 const LECTURES_PAR_IP: RateLimitRule = { limit: 300, windowSeconds: 3600 }
 
 const SITUATIONS: Record<StatutDepot, string> = {
-  recu: 'Nous avons bien reçu votre formation. L’équipe va l’étudier et vous répondra sur WhatsApp.',
-  etude: 'L’équipe étudie votre formation et vous répondra sur WhatsApp.',
-  accord_propose: 'Nous vous proposons un accord. Lisez-le, puis acceptez-le ou demandez un changement.',
-  accord_accepte: 'Vous avez accepté l’accord. Nous préparons la suite.',
-  preparation: 'Nous préparons votre formation pour la mise en vente.',
+  recu: 'Nous avons bien reçu la description de votre formation. Nous vous écrivons sur WhatsApp pour fixer un entretien.',
+  etude: 'L’équipe étudie votre demande et vous répond sur WhatsApp.',
+  entretien: 'Nous vous attendons dans nos locaux pour parler de votre formation.',
+  accord_propose: 'Votre protocole d’accord est prêt. Lisez ses conditions : nous le signons ensemble, dans nos locaux.',
+  accord_accepte: 'Votre protocole d’accord est signé. Vous pouvez transmettre vos supports.',
+  preparation: 'Nous préparons votre formation. Vous la relirez avant sa mise en ligne.',
+  relecture: 'Votre formation est prête à relire. Demandez vos corrections, ou validez sa mise en ligne.',
+  valide: 'Vous avez validé la mise en ligne. Nous mettons votre formation en vente.',
   en_ligne: 'Votre formation est en vente. Donnez vos cours avec Studia Live et suivez vos ventes dans votre espace formateur.',
   refuse: 'Nous ne pouvons pas donner suite à cette formation.',
   retire: 'Cette formation n’est plus en vente. Vos participants gardent leur accès.',
@@ -56,7 +59,8 @@ export default async function SuiviDepotPage({ params }: { params: Promise<{ jet
   const { documents } = await lireDocuments(admin, depot.id)
 
   const etape = etapeDuStatut(depot.statut)
-  const ajoutPossible = !['en_ligne', 'refuse', 'retire'].includes(depot.statut)
+  const supportsOuverts = SUPPORTS_OUVERTS.includes(depot.statut)
+  const rencontre = depot.entretien_le && ['entretien', 'accord_propose'].includes(depot.statut) ? depot.entretien_le : null
 
   return (
     <div className="mx-auto max-w-5xl px-4 pb-20 pt-28 sm:px-6">
@@ -71,13 +75,46 @@ export default async function SuiviDepotPage({ params }: { params: Promise<{ jet
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_18rem]">
         <div className="min-w-0 space-y-10">
-          {depot.accord_propose_le && depot.statut !== 'etude' && depot.statut !== 'refuse' && (
+          {rencontre && (
+            <section aria-labelledby="entretien" className="rounded-2xl border border-[#f0ebe3] bg-white p-6">
+              <h2 id="entretien" className="font-heading text-xl font-bold text-gray-900">Notre rendez-vous</h2>
+              <p className="mt-3 text-lg font-semibold text-gray-900 first-letter:uppercase">
+                <time dateTime={rencontre}>
+                  {new Date(rencontre).toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Libreville' })}
+                </time>
+              </p>
+              <p className="mt-1 text-gray-700">Studia Academy, {ADRESSE_STUDIA}</p>
+              <p className="mt-3 text-sm text-gray-600">Cet entretien ne vous engage à rien.</p>
+              {depot.statut === 'entretien' && <ReponseFormateur jeton={jeton} type="changement" />}
+            </section>
+          )}
+
+          {depot.statut === 'relecture' && (
+            <section aria-labelledby="relecture" className="rounded-2xl border border-[#f0ebe3] bg-white p-6">
+              <h2 id="relecture" className="font-heading text-xl font-bold text-gray-900">Votre version à relire</h2>
+              <p className="mt-2 text-gray-700">Rien n’est en ligne sans votre accord.</p>
+              {depot.relecture_lien ? (
+                <a href={depot.relecture_lien} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex rounded-xl border border-gray-900 px-5 py-2.5 text-sm font-semibold text-gray-900 hover:bg-gray-50">
+                  Ouvrir la formation
+                </a>
+              ) : (
+                <Link href={`/formateurs/suivi/${jeton}/relecture`} className="mt-4 inline-flex rounded-xl border border-gray-900 px-5 py-2.5 text-sm font-semibold text-gray-900 hover:bg-gray-50">
+                  Ouvrir la formation
+                </Link>
+              )}
+              <ReponseFormateur jeton={jeton} type="corrections" />
+            </section>
+          )}
+
+          {depot.accord_propose_le && depot.statut !== 'etude' && depot.statut !== 'entretien' && depot.statut !== 'refuse' && (
             <section aria-labelledby="accord" className="rounded-2xl border border-[#f0ebe3] bg-white p-6">
               <h2 id="accord" className="font-heading text-xl font-bold text-gray-900">
-                {depot.accord_accepte_le ? 'Votre accord' : 'L’accord proposé'}
+                {depot.accord_accepte_le
+                  ? `Votre protocole, signé le ${new Date(depot.accord_accepte_le).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Libreville' })}`
+                  : 'Votre protocole d’accord, à signer ensemble'}
               </h2>
               <DetailAccord accord={depot} />
-              {depot.statut === 'accord_propose' && <ReponseAccord jeton={jeton} proposeLe={depot.accord_propose_le} />}
+              {depot.statut === 'accord_propose' && <ReponseFormateur jeton={jeton} type="changement" />}
             </section>
           )}
 
@@ -87,6 +124,13 @@ export default async function SuiviDepotPage({ params }: { params: Promise<{ jet
             </Link>
           )}
 
+          {['recu', 'etude', 'entretien'].includes(depot.statut) && (
+            <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+              <strong>{GARANTIE_DROITS}</strong> N’envoyez aucun fichier pour le moment : vos supports se transmettent après la signature.
+            </p>
+          )}
+
+          {(supportsOuverts || documents.length > 0) && (
           <section aria-labelledby="supports">
             <h2 id="supports" className="font-heading text-xl font-bold text-gray-900">Vos supports</h2>
             {documents.length > 0 ? (
@@ -101,8 +145,9 @@ export default async function SuiviDepotPage({ params }: { params: Promise<{ jet
             ) : (
               <p className="mt-2 text-sm text-gray-600">Aucun fichier pour le moment.{depot.lien_support ? ' Nous avons bien votre lien.' : ''}</p>
             )}
-            {ajoutPossible && <AjoutDocuments jeton={jeton} />}
+            {supportsOuverts && <AjoutDocuments jeton={jeton} />}
           </section>
+          )}
         </div>
 
         <aside className="space-y-8">

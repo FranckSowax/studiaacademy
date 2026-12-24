@@ -26,7 +26,11 @@ import { INDISPONIBLE } from './remuneration'
 type Admin = ReturnType<typeof createAdminClient>
 
 export const MIGRATION_DEPOTS = 'Appliquez la migration 20270101120000_formateur_depots.sql pour activer cette page.'
-const erreurDe = (code: string | undefined) => (TABLE_ABSENTE.has(code ?? '') ? MIGRATION_DEPOTS : INDISPONIBLE)
+export const MIGRATION_PARCOURS = 'Appliquez la migration 20270102120000_formateur_entretien_essai.sql pour activer cette étape.'
+/** Colonne absente, ou étape refusée par l'ancienne règle de la table. */
+const PARCOURS_ABSENT = new Set(['42703', 'PGRST204', '23514'])
+export const erreurDe = (code: string | undefined) =>
+  TABLE_ABSENTE.has(code ?? '') ? MIGRATION_DEPOTS : PARCOURS_ABSENT.has(code ?? '') ? MIGRATION_PARCOURS : INDISPONIBLE
 
 export interface Depot {
   id: string
@@ -43,6 +47,7 @@ export interface Depot {
   description: string
   public_vise: string | null
   duree: string | null
+  disponibilites?: string | null
   prix_souhaite_fcfa: number | null
   formule: FormuleDepot
   modalites: ModaliteDepot[]
@@ -55,7 +60,12 @@ export interface Depot {
   locaux_tarif_fcfa: number | null
   accord_precisions: string | null
   accord_propose_le: string | null
+  /** Date de signature du protocole. */
   accord_accepte_le: string | null
+  // Absents tant que la migration 20270102120000 n'est pas appliquée.
+  entretien_le?: string | null
+  relecture_lien?: string | null
+  validation_le?: string | null
   retour_formateur: string | null
   motif_refus: string | null
   etude: FicheEtude | null
@@ -205,7 +215,7 @@ export async function compterDepotsATraiter(admin: Admin = createAdminClient()):
   const { data, error } = await admin
     .from('formateur_depots')
     .select('statut, retour_formateur')
-    .in('statut', ['recu', 'accord_accepte', 'etude'])
+    .in('statut', ['recu', 'etude', 'accord_accepte', 'preparation', 'valide'])
   if (error) return 0
   return ((data ?? []) as Pick<Depot, 'statut' | 'retour_formateur'>[]).filter(estATraiter).length
 }

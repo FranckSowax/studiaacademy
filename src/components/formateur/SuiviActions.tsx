@@ -7,17 +7,30 @@ import { envoyerDocuments } from '@/components/formateur/envoi-documents'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
-import { accepterAccord, demanderChangement } from '@/lib/formateur/depots-actions'
+import { demanderChangement, demanderCorrections, validerVersion } from '@/lib/formateur/depots-actions'
 
 const COUPURE = { ok: false as const, error: 'Connexion interrompue. Réessayez.' }
+const PRINCIPAL = 'rounded-xl bg-[#a84d16] text-white hover:bg-[#8a3d12]'
 
-/** Réponse du formateur à l'accord affiché : l'accepter, ou demander un changement. */
-export function ReponseAccord({ jeton, proposeLe }: { jeton: string; proposeLe: string }) {
+const MESSAGES = {
+  changement: { action: demanderChangement, ouvrir: 'Demander un changement', label: 'Que souhaitez-vous changer ?' },
+  corrections: { action: demanderCorrections, ouvrir: 'Demander des corrections', label: 'Que faut-il corriger ?' },
+} as const
+
+/**
+ * Réponse du formateur : un message à l'équipe et, en relecture, la validation
+ * de la mise en ligne, confirmée dans la page.
+ *
+ * @example
+ * <ReponseFormateur jeton={jeton} type="corrections" />
+ */
+export function ReponseFormateur({ jeton, type }: { jeton: string; type: keyof typeof MESSAGES }) {
   const router = useRouter()
   const [enCours, lancer] = useTransition()
-  const [changer, setChanger] = useState(false)
+  const [mode, setMode] = useState<'choix' | 'message' | 'validation'>('choix')
   const [message, setMessage] = useState('')
   const [erreur, setErreur] = useState<string | null>(null)
+  const m = MESSAGES[type]
 
   const envoyer = (action: () => Promise<{ ok: true } | { ok: false; error: string }>) =>
     lancer(async () => {
@@ -26,30 +39,39 @@ export function ReponseAccord({ jeton, proposeLe }: { jeton: string; proposeLe: 
       if (r.ok) router.refresh()
       else setErreur(r.error)
     })
+  const annuler = <Button type="button" variant="outline" disabled={enCours} onClick={() => setMode('choix')} className="rounded-xl">Annuler</Button>
 
   return (
     <div className="mt-5 space-y-4">
-      {changer ? (
+      {mode === 'message' && (
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            envoyer(() => demanderChangement(jeton, message))
+            envoyer(() => m.action(jeton, message))
           }}
           className="space-y-3"
         >
-          <Label htmlFor="changement">Que souhaitez-vous changer ?</Label>
-          <Textarea id="changement" required rows={3} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} />
+          <Label htmlFor="message-studia">{m.label}</Label>
+          <Textarea id="message-studia" required rows={4} maxLength={1000} value={message} onChange={(e) => setMessage(e.target.value)} />
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={enCours} className="rounded-xl bg-[#a84d16] text-white hover:bg-[#8a3d12]">{enCours ? 'Envoi…' : 'Envoyer ma demande'}</Button>
-            <Button type="button" variant="outline" disabled={enCours} onClick={() => setChanger(false)} className="rounded-xl">Revenir à l’accord</Button>
+            <Button type="submit" disabled={enCours} className={PRINCIPAL}>{enCours ? 'Envoi…' : 'Envoyer'}</Button>
+            {annuler}
           </div>
         </form>
-      ) : (
+      )}
+      {mode === 'validation' && (
+        <div className="space-y-3 rounded-xl bg-[#fbf8f3] p-4">
+          <p className="text-sm text-gray-800">Vous autorisez Studia Academy à mettre cette version en vente.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={enCours} onClick={() => envoyer(() => validerVersion(jeton))} className={PRINCIPAL}>{enCours ? 'Enregistrement…' : 'Oui, je valide'}</Button>
+            {annuler}
+          </div>
+        </div>
+      )}
+      {mode === 'choix' && (
         <div className="flex flex-wrap gap-2">
-          <Button disabled={enCours} onClick={() => envoyer(() => accepterAccord(jeton, proposeLe))} className="rounded-xl bg-[#a84d16] text-white hover:bg-[#8a3d12]">
-            {enCours ? 'Enregistrement…' : 'J’accepte cet accord'}
-          </Button>
-          <Button variant="outline" disabled={enCours} onClick={() => setChanger(true)} className="rounded-xl">Demander un changement</Button>
+          {type === 'corrections' && <Button onClick={() => setMode('validation')} className={PRINCIPAL}>Valider la mise en ligne</Button>}
+          <Button variant="outline" onClick={() => setMode('message')} className="rounded-xl">{m.ouvrir}</Button>
         </div>
       )}
       {erreur && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{erreur}</p>}
@@ -57,7 +79,7 @@ export function ReponseAccord({ jeton, proposeLe }: { jeton: string; proposeLe: 
   )
 }
 
-/** Ajout de supports à un dossier déjà déposé. */
+/** Envoi des supports, ouvert après la signature du protocole. */
 export function AjoutDocuments({ jeton }: { jeton: string }) {
   const router = useRouter()
   const [fichiers, setFichiers] = useState<File[]>([])

@@ -13,14 +13,11 @@ import { consumeRateLimit, currentClientIp, RATE_LIMITS } from '@/lib/security/r
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
 import { changerStatutDepot, lienSuivi, lireDepot, lireDocuments, noterEvenement, type Depot } from './depots'
-import { BUCKET_DEPOTS, DepotSchema, estJeton, extensionDe, refusDocuments, texteParts, type SaisieDepot, type StatutDepot } from './depots-regles'
+import { BUCKET_DEPOTS, DepotSchema, estJeton, extensionDe, refusDocuments, SUPPORTS_OUVERTS, type SaisieDepot, type StatutDepot } from './depots-regles'
 
 type Echec = { ok: false; error: string }
 const TROP: Echec = { ok: false, error: 'Trop de demandes. Réessayez plus tard.' }
 const INTROUVABLE: Echec = { ok: false, error: 'Dossier introuvable. Vérifiez votre lien de suivi.' }
-
-/** Étapes pendant lesquelles le formateur peut encore ajouter des supports. */
-const AJOUT_PERMIS: StatutDepot[] = ['recu', 'etude', 'accord_propose', 'accord_accepte', 'preparation']
 
 function revalider(depot: Pick<Depot, 'id' | 'jeton'>) {
   revalidatePath('/admin/formateurs', 'layout')
@@ -34,9 +31,9 @@ async function prevenirEquipe(texte: string): Promise<void> {
 }
 
 /**
- * Enregistre une formation proposée sur /formateurs et renvoie le jeton de
- * suivi. Les supports sont envoyés ensuite (`preparerDocuments`) : un envoi
- * interrompu ne fait pas perdre le dossier.
+ * Enregistre la description d'une formation proposée sur /formateurs et renvoie
+ * le jeton de suivi. Les supports ne se transmettent qu'après la signature du
+ * protocole d'accord (`preparerDocuments`).
  *
  * @example
  * const r = await deposerFormation({ nom: 'Awa', telephone: '077 00 00 00', …, droits: true })
@@ -46,17 +43,17 @@ export async function deposerFormation(saisie: SaisieDepot): Promise<{ ok: true;
   if (!lu.success) return { ok: false, error: lu.error.issues[0]?.message ?? 'Formulaire invalide.' }
   if (!(await consumeRateLimit(`depot-formateur:ip:${await currentClientIp()}`, RATE_LIMITS.depotFormateurPerIp))) return TROP
 
-  const { droits, ...valeurs } = lu.data
+  const { droits, disponibilites, ...valeurs } = lu.data
   void droits // case cochée, vérifiée par le schéma ; la date est posée en base
   const admin = createAdminClient()
   const jeton = randomBytes(24).toString('base64url')
-  const { data, error } = await admin.from('formateur_depots').insert({ ...valeurs, jeton }).select('id').single()
+  const { data, error } = await admin.from('formateur_depots').insert({ ...valeurs, ...(disponibilites ? { disponibilites } : {}), jeton }).select('id').single()
   if (error || !data) {
     console.error(`[depots] dépôt non enregistré: ${error?.code ?? ''}`)
     return { ok: false, error: 'Dépôt impossible pour le moment. Réessayez ou écrivez-nous sur WhatsApp.' }
   }
   const id = data.id as string
-  await noterEvenement(admin, id, { auteur: 'formateur', type: 'statut', texte: 'Dossier déposé' })
+  await noterEvenement(admin, id, { auteur: 'formateur', type: 'statut', texte: 'Formation décrite' })
 
   const accuse = await acknowledgeSiteRequest(valeurs.telephone, {
     kind: 'formateur',
@@ -65,7 +62,7 @@ export async function deposerFormation(saisie: SaisieDepot): Promise<{ ok: true;
     page: '/formateurs',
     lienSuivi: lienSuivi(jeton),
   })
-  await prevenirEquipe(`Nouvelle formation déposée : « ${valeurs.titre} » par ${valeurs.nom}. À étudier dans l'Admin, Formateurs > Formations déposées.`)
+  await prevenirEquipe(`Nouvelle formation proposée : « ${valeurs.titre} » par ${valeurs.nom}. Entretien à programmer dans l'Admin, Formateurs > Formations proposées.`)
   revalider({ id, jeton })
   return { ok: true, jeton, whatsapp: accuse.sent }
 }
@@ -90,7 +87,7 @@ export async function preparerDocuments(
   const acces = await depotDuJeton(jeton)
   if ('ok' in acces) return acces
   const { admin, depot } = acces
-  if (!AJOUT_PERMIS.includes(depot.statut)) return { ok: false, error: 'Ce dossier n’accepte plus de documents.' }
+  if (!SUPPORTS_OUVERTS.includes(depot.statut)) return { ok: false, error: 'Les supports se transmettent après la signature du protocole d’accord.' }
   if (!Array.isArray(fichiers)) return { ok: false, error: 'Ajoutez au moins un fichier.' }
   const liste = fichiers.map((f) => ({ nom: String(f?.nom ?? '').trim().slice(-200), taille: Number(f?.taille) }))
   const recus = await lireDocuments(admin, depot.id)
@@ -132,51 +129,52 @@ export async function confirmerDocuments(jeton: string): Promise<{ ok: true; rec
   }
   if (recus > 0) {
     await noterEvenement(admin, depot.id, { auteur: 'formateur', type: 'note', texte: `${recus} document${recus > 1 ? 's' : ''} ajouté${recus > 1 ? 's' : ''}` })
+    await prevenirEquipe(`${depot.nom} a transmis ses supports pour « ${depot.titre} ».`)
     revalider(depot)
   }
   return { ok: true, recus }
 }
 
-/**
- * Le formateur accepte l'accord affiché.
- * WHY: `proposeLe` est la version qu'il a sous les yeux ; si l'admin en a
- * envoyé une autre entre-temps, l'acceptation est refusée.
- */
-export async function accepterAccord(jeton: string, proposeLe: string): Promise<{ ok: true } | Echec> {
+/** Enregistre un geste du formateur puis prévient l'équipe. */
+async function repondre(
+  jeton: string,
+  attendus: StatutDepot[],
+  vers: StatutDepot,
+  valeurs: Partial<Depot>,
+  detail: string,
+  avis: (d: Depot) => string,
+): Promise<{ ok: true } | Echec> {
   const acces = await depotDuJeton(jeton)
   if ('ok' in acces) return acces
   const { admin, depot } = acces
-  if (depot.statut !== 'accord_propose') return { ok: false, error: 'Aucun accord n’attend votre réponse.' }
-  const { data, error } = await admin
-    .from('formateur_depots')
-    .update({ statut: 'accord_accepte', accord_accepte_le: new Date().toISOString(), retour_formateur: null })
-    .eq('id', depot.id)
-    .eq('statut', 'accord_propose')
-    .eq('accord_propose_le', String(proposeLe))
-    .select('id')
-  if (error) return { ok: false, error: 'Enregistrement impossible. Réessayez.' }
-  if ((data ?? []).length === 0) return { ok: false, error: 'La proposition a changé. Rechargez la page pour lire la nouvelle version.' }
-  await noterEvenement(admin, depot.id, {
-    auteur: 'formateur',
-    type: 'statut',
-    texte: `Accord accepté — ${depot.prix_vente_fcfa} FCFA, ${texteParts(depot)}`,
-  })
-  await prevenirEquipe(`${depot.nom} a accepté l'accord pour « ${depot.titre} ». La préparation peut commencer.`)
+  if (!attendus.includes(depot.statut)) return { ok: false, error: 'Votre dossier a changé d’étape. Rechargez la page.' }
+  const r = await changerStatutDepot(admin, depot, vers, 'formateur', valeurs, detail)
+  if (!r.ok) return { ok: false, error: 'Enregistrement impossible. Rechargez la page et réessayez.' }
+  await prevenirEquipe(avis(depot))
   revalider(depot)
   return { ok: true }
 }
 
-/** Le formateur demande un changement : le dossier revient en étude, avec son message. */
+const lireMessage = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, 1000) : '')
+
+/** Avant la signature : autre date d'entretien ou autres conditions. Le dossier revient à l'équipe. */
 export async function demanderChangement(jeton: string, message: string): Promise<{ ok: true } | Echec> {
-  const texte = typeof message === 'string' ? message.trim().slice(0, 1000) : ''
+  const texte = lireMessage(message)
   if (!texte) return { ok: false, error: 'Dites-nous ce que vous souhaitez changer.' }
-  const acces = await depotDuJeton(jeton)
-  if ('ok' in acces) return acces
-  const { admin, depot } = acces
-  if (depot.statut !== 'accord_propose') return { ok: false, error: 'Aucun accord n’attend votre réponse.' }
-  const r = await changerStatutDepot(admin, depot, 'etude', 'formateur', { retour_formateur: texte }, `changement demandé : ${texte}`)
-  if (!r.ok) return r
-  await prevenirEquipe(`${depot.nom} demande un changement sur l'accord de « ${depot.titre} ».`)
-  revalider(depot)
-  return { ok: true }
+  return repondre(jeton, ['entretien', 'accord_propose'], 'etude', { retour_formateur: texte }, `changement demandé : ${texte}`, (d) =>
+    `${d.nom} demande un changement pour « ${d.titre} » : ${texte}`)
+}
+
+/** Le formateur demande des corrections sur la version à relire. */
+export async function demanderCorrections(jeton: string, message: string): Promise<{ ok: true } | Echec> {
+  const texte = lireMessage(message)
+  if (!texte) return { ok: false, error: 'Écrivez les corrections à faire.' }
+  return repondre(jeton, ['relecture'], 'preparation', { retour_formateur: texte }, `corrections demandées : ${texte}`, (d) =>
+    `${d.nom} demande des corrections sur « ${d.titre} ».`)
+}
+
+/** Le formateur valide la version relue : elle peut être mise en vente. */
+export async function validerVersion(jeton: string): Promise<{ ok: true } | Echec> {
+  return repondre(jeton, ['relecture'], 'valide', { validation_le: new Date().toISOString(), retour_formateur: null }, 'mise en ligne autorisée', (d) =>
+    `${d.nom} a validé « ${d.titre} ». La formation peut être mise en vente.`)
 }

@@ -37,8 +37,8 @@ vi.mock('@/lib/whatsapp', async (original) => ({
 }))
 
 import { POST } from '@/app/api/agent/formateurs/[id]/route'
-import { accepterAccord } from './depots-actions'
-import { enregistrerPartDue, mettreEnVente, proposerAccord } from './depots-admin-actions'
+import { demanderChangement, demanderCorrections, preparerDocuments, validerVersion } from './depots-actions'
+import { enregistrerPartDue, enregistrerSignature, envoyerEnRelecture, mettreEnVente, planifierEntretien, proposerAccord } from './depots-admin-actions'
 
 const ACCORD = { prix: '25 000', partEnLigne: '50', partPresentiel: '40', locauxMode: 'inclus', locauxTarif: '', precisions: '' }
 
@@ -79,18 +79,27 @@ beforeEach(() => {
 })
 
 describe('accord', () => {
-  it('s’envoie au formateur avec son lien, puis s’accepte', async () => {
-    preparer({})
+  it('va de l’entretien à la signature, et n’ouvre les supports qu’après', async () => {
+    preparer({ statut: 'recu' })
+    expect((await proposerAccord(DEPOT, ACCORD)).ok).toBe(false)
+    expect((await planifierEntretien(DEPOT, '2020-01-01T10:00')).ok).toBe(false)
+    expect((await planifierEntretien(DEPOT, '2099-01-12T10:00')).ok).toBe(true)
+    expect(depot()).toMatchObject({ statut: 'entretien', entretien_le: '2099-01-12T09:00:00.000Z' })
+    expect(envois[0]).toContain('Haut de Gué-Gué')
     expect((await proposerAccord(DEPOT, ACCORD)).ok).toBe(true)
     expect(depot()).toMatchObject({ statut: 'accord_propose', prix_vente_fcfa: 25000, part_en_ligne_pct: 50, part_presentiel_pct: 40 })
-    expect(envois[0]).toContain(`/formateurs/suivi/${JETON}`)
-    expect((await accepterAccord(JETON, depot().accord_propose_le as string)).ok).toBe(true)
-    expect(depot().statut).toBe('accord_accepte')
+    expect(envois[1]).toContain(`/formateurs/suivi/${JETON}`)
+    expect(await preparerDocuments(JETON, [{ nom: 'cours.pdf', taille: 10 }])).toMatchObject({ ok: false, error: expect.stringMatching(/après la signature/) })
+    expect((await enregistrerSignature(DEPOT, '2099-01-12')).ok).toBe(false)
+    expect((await enregistrerSignature(DEPOT, '2026-12-20')).ok).toBe(true)
+    expect(depot()).toMatchObject({ statut: 'accord_accepte', accord_accepte_le: '2026-12-20T11:00:00.000Z' })
   })
-  it('refuse d’accepter une proposition remplacée entre-temps', async () => {
-    preparer({ ...VENDU, statut: 'accord_propose', accord_accepte_le: null })
-    expect((await accepterAccord(JETON, '2026-12-01T00:00:00.000Z')).ok).toBe(false)
-    expect(depot().statut).toBe('accord_propose')
+  it('renvoie à l’équipe un changement demandé avant la signature, pas après', async () => {
+    preparer({ statut: 'entretien' })
+    expect((await demanderChangement(JETON, 'Plutôt jeudi')).ok).toBe(true)
+    expect(depot()).toMatchObject({ statut: 'etude', retour_formateur: 'Plutôt jeudi' })
+    preparer({ ...VENDU, statut: 'preparation' })
+    expect((await demanderChangement(JETON, 'Autre prix')).ok).toBe(false)
   })
   it('fige la part d’un lieu où il y a eu des ventes, pas l’autre', async () => {
     preparer({ ...VENDU, statut: 'preparation' }, { ...VENTES, presentiel_reservations: [] })
@@ -102,6 +111,27 @@ describe('accord', () => {
     etat.admin = false
     await expect(proposerAccord(DEPOT, ACCORD)).rejects.toThrow()
     expect(etat.base.acces).toBe(0)
+  })
+})
+
+describe('relecture', () => {
+  const FICHE = { formations: [{ id: FORMATION, titre: 'Excel', slug: 'x', is_published: false, live_code: null }], formation_lessons: [{ id: 'l1', formation_id: FORMATION }] }
+  it('ne met en vente qu’après les corrections et la validation du formateur', async () => {
+    preparer({ ...VENDU, statut: 'preparation' }, FICHE)
+    expect((await mettreEnVente(DEPOT)).ok).toBe(false)
+    expect((await validerVersion(JETON)).ok).toBe(false)
+    expect((await envoyerEnRelecture(DEPOT, '')).ok).toBe(true)
+    expect((await demanderCorrections(JETON, 'Leçon 2 : un chiffre faux')).ok).toBe(true)
+    expect(depot()).toMatchObject({ statut: 'preparation', retour_formateur: 'Leçon 2 : un chiffre faux' })
+    expect((await envoyerEnRelecture(DEPOT, '')).ok).toBe(true)
+    expect((await validerVersion(JETON)).ok).toBe(true)
+    expect(depot()).toMatchObject({ statut: 'valide', validation_le: expect.any(String), retour_formateur: null })
+    expect((await mettreEnVente(DEPOT)).ok).toBe(true)
+    expect(etat.base.lignes('formations')[0].is_published).toBe(true)
+  })
+  it('refuse un lien qui n’est pas une adresse web', async () => {
+    preparer({ ...VENDU, statut: 'preparation' }, FICHE)
+    expect((await envoyerEnRelecture(DEPOT, 'javascript:alert(1)')).ok).toBe(false)
   })
 })
 

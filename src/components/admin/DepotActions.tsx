@@ -12,9 +12,12 @@ import {
   creerFicheFormation,
   enregistrerConditions,
   enregistrerPartDue,
+  enregistrerSignature,
+  envoyerEnRelecture,
   mettreEnEtude,
   mettreEnVente,
   ouvrirEspaceFormateur,
+  planifierEntretien,
   proposerAccord,
   refuserDepot,
   reprendrePreparation,
@@ -179,7 +182,82 @@ function ChampsLocaux({ mode, tarif, onMode, onTarif, vide, children }: {
 
 const texte = (n: number | null) => (n === null ? '' : String(n))
 
-/** Accord envoyé au formateur, pré-rempli avec les conditions par défaut ou l'accord précédent. */
+/** Entretien dans les locaux de Studia : le fixer, ou le déplacer. */
+export function EntretienForm({ id, initial }: { id: string; initial: string }) {
+  const [quand, setQuand] = useState(initial)
+  const { enCours, retour, lancer } = useGeste()
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        lancer(() => planifierEntretien(id, quand))
+      }}
+      className="space-y-2"
+    >
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="entretien">Date et heure (Libreville)</Label>
+          <Input id="entretien" type="datetime-local" required value={quand} onChange={(e) => setQuand(e.target.value)} className="bg-white" />
+        </div>
+        <Button type="submit" disabled={enCours} variant={initial ? 'outline' : 'default'} className={initial ? 'rounded-xl' : PRINCIPAL}>
+          {enCours ? 'Envoi…' : initial ? 'Déplacer l’entretien' : 'Fixer l’entretien'}
+        </Button>
+      </div>
+      <p className="text-xs text-gray-500">Le formateur reçoit la date et l’adresse sur WhatsApp.</p>
+      <MessageRetour retour={retour} />
+    </form>
+  )
+}
+
+/** Enregistre la signature sur place : le formateur peut ensuite transmettre ses supports. */
+export function SignatureForm({ id, aujourdhui }: { id: string; aujourdhui: string }) {
+  const [jour, setJour] = useState(aujourdhui)
+  const { enCours, retour, lancer } = useGeste()
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        lancer(() => enregistrerSignature(id, jour))
+      }}
+      className="space-y-2"
+    >
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="signature">Signé le</Label>
+          <Input id="signature" type="date" required max={aujourdhui} value={jour} onChange={(e) => setJour(e.target.value)} className="bg-white" />
+        </div>
+        <Button type="submit" disabled={enCours} className={PRINCIPAL}>{enCours ? 'Enregistrement…' : 'Le protocole est signé'}</Button>
+      </div>
+      <p className="text-xs text-gray-500">Le formateur est prévenu sur WhatsApp et peut transmettre ses supports.</p>
+      <MessageRetour retour={retour} />
+    </form>
+  )
+}
+
+/** Envoie la version préparée au formateur, pour corrections ou validation. */
+export function RelectureForm({ id, lienInitial, lienRequis }: { id: string; lienInitial: string; lienRequis: boolean }) {
+  const [lien, setLien] = useState(lienInitial)
+  const { enCours, retour, lancer } = useGeste()
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        lancer(() => envoyerEnRelecture(id, lien))
+      }}
+      className="space-y-3"
+    >
+      <div className="space-y-1.5">
+        <Label htmlFor="relecture-lien">Lien de la version à relire{lienRequis ? '' : ' (facultatif)'}</Label>
+        <Input id="relecture-lien" type="url" required={lienRequis} maxLength={500} value={lien} onChange={(e) => setLien(e.target.value)} className="bg-white" placeholder="https://…" aria-describedby="relecture-aide" />
+        <p id="relecture-aide" className="text-xs text-gray-500">Sans lien, il relit les leçons de la fiche depuis son dossier.</p>
+      </div>
+      <Button type="submit" disabled={enCours} className={PRINCIPAL}>{enCours ? 'Envoi…' : 'Envoyer au formateur pour relecture'}</Button>
+      <MessageRetour retour={retour} />
+    </form>
+  )
+}
+
+/** Conditions du protocole, pré-remplies avec les conditions par défaut ou l'accord précédent. */
 export function AccordForm({ id, initial, modalites, renvoi }: { id: string; initial: SaisieAccord; modalites: ModaliteDepot[]; renvoi: boolean }) {
   const [s, setS] = useState(initial)
   const { enCours, retour, lancer } = useGeste()
@@ -211,13 +289,13 @@ export function AccordForm({ id, initial, modalites, renvoi }: { id: string; ini
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="precisions">Précisions (facultatif)</Label>
-        <Textarea id="precisions" rows={3} maxLength={1500} value={s.precisions} onChange={(e) => maj('precisions')(e.target.value)} className="bg-white" placeholder="Versement, durée de l’accord, relecture de la version interactive…" />
+        <Textarea id="precisions" rows={3} maxLength={1500} value={s.precisions} onChange={(e) => maj('precisions')(e.target.value)} className="bg-white" placeholder="Versement, durée du protocole…" />
       </div>
       <div className="space-y-2">
         <Button type="submit" disabled={enCours} className={PRINCIPAL}>
-          {enCours ? 'Envoi…' : renvoi ? 'Envoyer la nouvelle proposition' : 'Envoyer l’accord au formateur'}
+          {enCours ? 'Envoi…' : renvoi ? 'Mettre à jour le protocole' : 'Préparer le protocole'}
         </Button>
-        <p className="text-xs text-gray-500">Il reçoit un WhatsApp avec son lien de suivi, et accepte ou demande un changement.</p>
+        <p className="text-xs text-gray-500">Il lit ces conditions depuis son lien de suivi, avant la signature sur place.</p>
         <MessageRetour retour={retour} />
       </div>
     </form>

@@ -4,9 +4,12 @@ import { cn } from '@/lib/utils'
 const COULEURS: Record<StatutDepot, string> = {
   recu: 'bg-orange-100 text-orange-900',
   etude: 'bg-blue-100 text-blue-900',
+  entretien: 'bg-violet-100 text-violet-900',
   accord_propose: 'bg-violet-100 text-violet-900',
   accord_accepte: 'bg-orange-100 text-orange-900',
   preparation: 'bg-blue-100 text-blue-900',
+  relecture: 'bg-violet-100 text-violet-900',
+  valide: 'bg-orange-100 text-orange-900',
   en_ligne: 'bg-emerald-100 text-emerald-900',
   refuse: 'bg-gray-100 text-gray-700',
   retire: 'bg-gray-100 text-gray-700',

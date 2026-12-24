@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
+import { estAdresseEssai } from '@/lib/formateur/essais-regles'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { trouverOuCreerCompte } from '@/lib/studia-live/comptes'
 import { secretLiaison, verifierAppel } from '@/lib/studia-live/signature'
@@ -56,6 +57,9 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: 'corps_invalide' }, { status: 400 })
   }
+
+  // Essai de 24 h d'un formateur : ni compte Academy, ni progression gardée.
+  if (estAdresseEssai(corps.email)) return NextResponse.json({ ok: true, statut: 'ignore' })
 
   const admin = createAdminClient()
   const compte = await trouverOuCreerCompte(admin, corps.email, corps.prenom)
