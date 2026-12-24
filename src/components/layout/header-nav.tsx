@@ -14,6 +14,7 @@ const navLinks = [
   { label: 'Événements', href: '/#evenements' },
   { label: 'Concours', href: '/concours' },
   { label: 'Entreprise', href: '/entreprise' },
+  { label: 'Formateurs', href: '/formateurs' },
   { label: 'Contact', href: '/contact' },
 ]
 
@@ -60,13 +61,13 @@ export function HeaderNav({ userEmail, fondClair = false }: HeaderNavProps) {
               </span>
             </Link>
 
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden min-[1120px]:flex items-center gap-1">
               {navLinks.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}
                   className={cn(
-                    'px-4 py-2 rounded-lg text-sm font-medium transition-colors duration-200',
+                    'px-3 xl:px-4 py-2 rounded-lg text-sm font-medium transition-colors duration-200',
                     scrolled
                       ? 'text-gray-900 hover:text-[#e97e42] hover:bg-[#fff7ed]'
                       : 'text-white hover:text-white hover:bg-white/15'
@@ -77,7 +78,7 @@ export function HeaderNav({ userEmail, fondClair = false }: HeaderNavProps) {
               ))}
             </nav>
 
-            <div className="hidden md:flex items-center gap-3">
+            <div className="hidden min-[1120px]:flex items-center gap-3">
               {!userEmail ? (
                 <>
                   <Link href="/login">
@@ -111,7 +112,7 @@ export function HeaderNav({ userEmail, fondClair = false }: HeaderNavProps) {
 
             <button
               className={cn(
-                'md:hidden p-2 rounded-lg transition-colors',
+                'min-[1120px]:hidden p-2 rounded-lg transition-colors',
                 scrolled ? 'text-gray-900 hover:bg-[#fff7ed]' : 'text-white hover:bg-white/15'
               )}
               onClick={() => setMobileOpen(!mobileOpen)}
@@ -125,14 +126,14 @@ export function HeaderNav({ userEmail, fondClair = false }: HeaderNavProps) {
 
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/40 md:hidden"
+          className="fixed inset-0 z-40 bg-black/40 min-[1120px]:hidden"
           onClick={() => setMobileOpen(false)}
         />
       )}
 
       <div
         className={cn(
-          'fixed top-0 right-0 bottom-0 z-50 w-[280px] bg-white shadow-2xl md:hidden',
+          'fixed top-0 right-0 bottom-0 z-50 w-[280px] bg-white shadow-2xl min-[1120px]:hidden',
           'flex flex-col transition-transform duration-300 ease-in-out',
           mobileOpen ? 'translate-x-0' : 'translate-x-full'
         )}
