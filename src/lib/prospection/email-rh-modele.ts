@@ -1,6 +1,7 @@
 /**
- * Modèle HTML de l'e-mail aux RH, tel que fourni par Franck (25/12/2026). Seul le logo diffère : une
- * version légère (public/logo-email.png). Composé par composerEmailRh(), jamais envoyé tel quel.
+ * Modèle HTML de l'e-mail aux RH, fourni par Franck (25/12/2026). Deux images
+ * légères servies par le site : le logo (public/logo-email.png) et la couverture de Clavier Express
+ * (public/clavier-express-email.jpg, copie de celle de la formation). Composé par composerEmailRh(), jamais envoyé tel quel.
  */
 export const MODELE_EMAIL_RH = `<!doctype html>
 <html lang="fr">
@@ -63,6 +64,7 @@ export const MODELE_EMAIL_RH = `<!doctype html>
 
 <tr><td class="px" style="padding:14px 36px 0;">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#fbf8f3;border-radius:12px;">
+  <tr><td style="font-size:0;line-height:0;"><a href="{{lien_essai}}" style="display:block;text-decoration:none;"><img src="https://www.studia.academy/clavier-express-email.jpg" width="526" alt="Clavier Express, les raccourcis essentiels" style="display:block;width:100%;max-width:526px;height:auto;border:0;border-radius:12px 12px 0 0;font-size:16px;line-height:1.5;color:#101828;"></a></td></tr>
   <tr><td style="padding:22px 22px 24px;font-size:15px;line-height:1.6;">
     <p style="margin:0 0 6px;font-size:18px;line-height:1.35;font-weight:700;color:#101828;">48&nbsp;h d’essai de Clavier Express</p>
     <p style="margin:0 0 18px;">Notre formation aux raccourcis clavier, sur la plateforme Studia Live&nbsp;: des leçons animées courtes, puis des exercices chronométrés avec note et progression. À ouvrir sur un ordinateur. Les 48&nbsp;h ne commencent qu’à votre première connexion.</p>

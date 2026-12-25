@@ -18,6 +18,8 @@ describe('composerEmailRh', () => {
     expect(e.html).toContain('href="https://site.test/d/abc?a=1&amp;b=2"')
     expect(e.html + e.texte + e.sujet).not.toContain('{{')
     expect(e.html).toContain('https://www.studia.academy/logo-email.png')
+    // La couverture de la formation ouvre l'essai, comme le bouton.
+    expect(e.html).toMatch(/<a href="https:\/\/site\.test\/essai\/j"[^>]*><img src="https:\/\/www\.studia\.academy\/clavier-express-email\.jpg"/)
   })
   it('affiche un nom d’entreprise en balises comme du texte', () => {
     const { html, texte } = composerEmailRh({ ...V, entreprise: '<b>A & B</b>' })
