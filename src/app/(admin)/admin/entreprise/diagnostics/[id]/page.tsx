@@ -5,6 +5,7 @@ export const maxDuration = 120
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
+import { DepartementsEditeur } from '@/components/admin/DepartementsEditeur'
 import { DiagnosticActions } from '@/components/admin/DiagnosticActions'
 import { DiagnosticRelecture } from '@/components/admin/DiagnosticRelecture'
 import { DiagnosticReponses } from '@/components/admin/DiagnosticReponses'
@@ -52,16 +53,21 @@ export default async function AdminDiagnosticPage({ params }: { params: Promise<
 
       <section className="grid gap-4 rounded-2xl border bg-white p-5 text-sm sm:grid-cols-2">
         <p><span className="text-gray-500">Secteur : </span>{libelleSecteur(f.secteur)} · {f.activite}</p>
-        <p><span className="text-gray-500">Contact : </span>{f.contact.nom} · {f.contact.email} · {f.contact.telephone}</p>
+        <p><span className="text-gray-500">Contact : </span>{f.contact.nom} · {f.contact.email ?? '—'} · {f.contact.telephone ?? '—'}</p>
         <p><span className="text-gray-500">Outils : </span>{libelle(SUITES, f.suite)} · {libelle(LICENCES_IA, f.licence_ia)}{f.logiciels ? ` · ${f.logiciels}` : ''}</p>
         <p><span className="text-gray-500">Origine du catalogue : </span>{d.origine_config === 'modele' ? `modèle ${d.modele ?? ''}` : d.origine_config === 'pack' ? 'pack générique' : 'pas encore généré'}</p>
         <ul className="sm:col-span-2">
           {f.departements.map((x) => (
-            <li key={x.id}>{x.label} — {libelle(FAMILLES, x.famille)}, {x.effectif} personne{x.effectif > 1 ? 's' : ''}</li>
+            <li key={x.id}>{x.label} — {libelle(FAMILLES, x.famille)}, {x.effectif === null ? 'effectif : —' : `${x.effectif} personne${x.effectif > 1 ? 's' : ''}`}</li>
           ))}
         </ul>
         {d.motif_refus && <p className="text-red-700 sm:col-span-2">Refusée : {d.motif_refus}</p>}
       </section>
+
+      {/* Sans demandeur : diagnostic de prospection, dont les départements sont provisoires. */}
+      {!d.demandeur_id && ['demande', 'a_valider', 'publie', 'clos'].includes(d.statut) && (
+        <DepartementsEditeur key={`dep-${d.updated_at}`} diagnosticId={d.id} departements={f.departements} publie={['publie', 'clos'].includes(d.statut)} />
+      )}
 
       {/* key : après chaque écriture, l'écran repart de la ligne relue (voir DiagnosticRelecture). */}
       <DiagnosticRelecture

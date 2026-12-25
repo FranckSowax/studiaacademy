@@ -3,10 +3,11 @@ import { getAppConfig } from '@/lib/config/app-config'
 import { TODAY_WINDOW_MS } from '@/lib/copilot/task-rules'
 import { lienValidation } from '@/lib/marketing/agent'
 import { cleAgent, envoiAutomatique } from '@/lib/prospection/regles'
+import { lireContactsRh } from '@/lib/prospection/rh'
 import { lireMessagesEnAttente } from '@/lib/prospection/service'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import {
-  fenetre, NOTE_COURRIER, tachesConcours, tachesCourriers, tachesMessages, tachesPublications, tachesSuites, tachesWhatsApp,
+  fenetre, NOTE_COURRIER, tachesConcours, tachesCourriers, tachesMessages, tachesPublications, tachesRh, tachesSuites, tachesWhatsApp,
   type Fenetre, type LigneConcours, type LigneEntreprise, type LignePublication, type LigneRelance,
 } from './taches'
 
@@ -29,11 +30,12 @@ async function lignes<T>(nom: string, requete: Reponse): Promise<T[] | null> {
  * passé requireAdmin().
  */
 export async function lireFenetres(admin: Admin, maintenant: Date): Promise<Fenetre[]> {
-  const [messages, entreprises, depots, diagnostics, posts, fiches, demandes, relances] = await Promise.all([
+  const [messages, contactsRh, entreprises, depots, diagnostics, posts, fiches, demandes, relances] = await Promise.all([
     lireMessagesEnAttente(admin),
+    lireContactsRh(admin),
     lignes<LigneEntreprise>('prospects', admin
       .from('company_profiles')
-      .select('id, nom_entreprise, ville, prospection_etape, created_at')
+      .select('id, nom_entreprise, ville, prospection_etape, prospection_canal, created_at')
       .eq('origine', 'prospection')
       .order('created_at', { ascending: false })
       .limit(1000)),
@@ -88,6 +90,7 @@ export async function lireFenetres(admin: Admin, maintenant: Date): Promise<Fene
 
   return [
     fenetre('messages', messages && tachesMessages(messages, envoiAutomatique())),
+    fenetre('rh', contactsRh && tachesRh(contactsRh, maintenant)),
     fenetre('courriers', entreprises && depots && tachesCourriers(entreprises, new Set(depots.map((d) => d.company_id)), maintenant)),
     fenetre('suites', entreprises && diagnostics && tachesSuites(
       entreprises,

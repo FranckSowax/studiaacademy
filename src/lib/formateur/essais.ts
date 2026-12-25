@@ -3,11 +3,11 @@
 // ============================================
 
 import { getAppConfig } from '@/lib/config/app-config'
-import { configLancement, demanderTicket } from '@/lib/studia-live/lancement'
+import { ouvrirSurStudiaLive } from '@/lib/essais/ouverture'
 import { TABLE_ABSENTE } from '@/lib/studia-live/suivi'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import { MIGRATION_PARCOURS } from './depots'
-import { adresseEssai, DUREE_ESSAI_MS, etatEssai } from './essais-regles'
+import { DUREE_ESSAI_MS } from './essais-regles'
 import { INDISPONIBLE } from './remuneration'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -26,8 +26,7 @@ export interface Essai {
 
 export const lienEssai = (jeton: string) => `${getAppConfig().brand.siteUrl}/formateurs/essai/${jeton}`
 
-/** L'essai se propose seulement si la liaison avec Studia Live est configurée. */
-export const essaiDisponible = () => configLancement() !== null
+export { essaiDisponible } from '@/lib/essais/ouverture'
 
 export async function lireEssai(admin: Admin, jeton: string): Promise<{ essai: Essai | null; erreur: boolean }> {
   const { data, error } = await admin.from('formateur_essais').select('*').eq('jeton', jeton).maybeSingle()
@@ -41,35 +40,6 @@ export async function lireEssais(admin: Admin): Promise<{ essais: Essai[]; erreu
   return { essais: (data ?? []) as Essai[], erreur: null }
 }
 
-/**
- * Ouvre l'essai : renvoie l'adresse d'entrée sur Studia Live, ou null si
- * l'essai est terminé ou si Studia Live ne répond pas.
- * WHY: le ticket est demandé avant d'enregistrer le départ ; une panne de
- * Studia Live n'entame pas les 24 h.
- *
- * @example
- * const adresse = await ouvrirEssai(admin, essai, new Date())
- */
-export async function ouvrirEssai(admin: Admin, essai: Essai, maintenant: Date): Promise<string | null> {
-  const config = configLancement()
-  if (!config || etatEssai(essai, maintenant) === 'termine') return null
-  const fin = essai.fin_le ? new Date(essai.fin_le) : new Date(maintenant.getTime() + DUREE_ESSAI_MS)
-  const adresse = await demanderTicket(config, {
-    email: adresseEssai(essai.id),
-    prenom: essai.nom.split(/\s+/)[0].slice(0, 60),
-    academyUserId: essai.id,
-    formationCode: essai.live_code,
-    accesJusqua: fin,
-  })
-  if (!adresse) return null
-  if (!essai.fin_le) {
-    const { error } = await admin
-      .from('formateur_essais')
-      .update({ debut_le: maintenant.toISOString(), fin_le: fin.toISOString() })
-      .eq('id', essai.id)
-      .is('debut_le', null)
-    // Sans départ enregistré, l'essai pourrait recommencer sans fin.
-    if (error) return null
-  }
-  return adresse
-}
+/** Ouvre l'essai de 24 h d'un formateur : l'adresse d'entrée sur Studia Live, ou null. */
+export const ouvrirEssai = (admin: Admin, essai: Essai, maintenant: Date) =>
+  ouvrirSurStudiaLive(admin, { table: 'formateur_essais', dureeMs: DUREE_ESSAI_MS }, essai, maintenant)

@@ -10,7 +10,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
 import { controlerCatalogue, lireCatalogue } from './catalogue'
 import { genererCode } from './code'
-import { ficheLisible, type Fiche } from './fiche'
+import { effectifsConnus, ficheLisible, type Fiche } from './fiche'
 import { genererCatalogue } from './generation'
 import { estPerimee } from './lecture'
 import { lienQuestionnaire, messagePublication } from './messages'
@@ -231,8 +231,8 @@ export async function publierDiagnostic(
   // Les messages ne doivent jamais faire échouer la publication : le gérant retrouve le lien dans son espace.
   const message = messagePublication(ligne.fiche.nom, lienQuestionnaire(code))
   const [email, whatsapp] = await Promise.all([
-    sendEmail({ to: ligne.fiche.contact.email, subject: message.sujet, text: message.texte }).catch(() => false),
-    sendWhatsApp(ligne.fiche.contact.telephone, message.whatsapp).catch(() => false),
+    ligne.fiche.contact.email ? sendEmail({ to: ligne.fiche.contact.email, subject: message.sujet, text: message.texte }).catch(() => false) : false,
+    ligne.fiche.contact.telephone ? sendWhatsApp(ligne.fiche.contact.telephone, message.whatsapp).catch(() => false) : false,
   ])
   revalider(id)
   return { ok: true, code, notifie: { email, whatsapp } }
@@ -400,6 +400,9 @@ export async function proposerFormationsDiagnostic(id: string): Promise<BilanPro
   }
   const catalogue = lireCatalogue(demande.config)
   if (!catalogue || !ficheLisible(demande.fiche)) return { ok: false, error: 'Le catalogue de cette demande est illisible.' }
+  if (!effectifsConnus(demande.fiche)) {
+    return { ok: false, error: 'Renseignez d’abord l’effectif de chaque département : sans lui, aucune formation n’est proposée.' }
+  }
   const plusRecent = await existePlusRecent(admin, demande.company_id, demande.created_at)
   if (plusRecent === null) return { ok: false, error: 'Vérification impossible pour le moment. Réessayez.' }
   if (plusRecent) {

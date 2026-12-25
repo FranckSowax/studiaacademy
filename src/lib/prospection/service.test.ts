@@ -1,59 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// ---------- Base en mémoire (sous-ensemble du client Supabase utilisé par le service) ----------
-
-type Ligne = Record<string, unknown>
-const base: Record<string, Ligne[]> = {}
-let suivant = 0
-const nouvelId = () => `00000000-0000-4000-8000-${String(++suivant).padStart(12, '0')}`
-
-function requete(table: string) {
-  const filtres: ((l: Ligne) => boolean)[] = []
-  let operation: { type: 'select' } | { type: 'insert'; lignes: Ligne[] } | { type: 'update'; valeurs: Ligne } = { type: 'select' }
-  let limite: number | null = null
-  let ordre: { col: string; asc: boolean } | null = null
-  const lignes = () => (base[table] ??= [])
-  const executer = () => {
-    if (operation.type === 'insert') {
-      const crees = operation.lignes.map((l) => ({ id: nouvelId(), created_at: new Date().toISOString(), updated_at: 't0', ...l }))
-      lignes().push(...crees)
-      return crees
-    }
-    let res = lignes().filter((l) => filtres.every((f) => f(l)))
-    if (operation.type === 'update') {
-      for (const l of res) Object.assign(l, operation.valeurs, table === 'company_diagnostics' ? { updated_at: `t${++suivant}` } : {})
-    }
-    if (ordre) {
-      const { col, asc } = ordre
-      res = [...res].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (asc ? 1 : -1))
-    }
-    return limite === null ? res : res.slice(0, limite)
-  }
-  const q = {
-    select: () => q,
-    insert: (v: Ligne | Ligne[]) => ((operation = { type: 'insert', lignes: Array.isArray(v) ? v : [v] }), q),
-    update: (v: Ligne) => ((operation = { type: 'update', valeurs: v }), q),
-    eq: (c: string, v: unknown) => (filtres.push((l) => l[c] === v), q),
-    neq: (c: string, v: unknown) => (filtres.push((l) => l[c] !== v), q),
-    in: (c: string, v: unknown[]) => (filtres.push((l) => v.includes(l[c])), q),
-    gte: (c: string, v: string) => (filtres.push((l) => typeof l[c] === 'string' && (l[c] as string) >= v), q),
-    order: (col: string, o?: { ascending?: boolean }) => ((ordre = { col, asc: o?.ascending !== false }), q),
-    limit: (n: number) => ((limite = n), q),
-    single: async () => {
-      const r = executer()
-      return r.length ? { data: r[0], error: null } : { data: null, error: { code: 'PGRST116' } }
-    },
-    maybeSingle: async () => ({ data: executer()[0] ?? null, error: null }),
-    then: (ok: (r: { data: Ligne[]; error: null }) => unknown) => Promise.resolve({ data: executer(), error: null }).then(ok),
-  }
-  return q
-}
-const admin = { from: requete } as never
+import { admin, base, viderBase } from './base-memoire.test-helper'
 
 // ---------- Dépendances externes ----------
 
 const envois = vi.hoisted(() => ({ email: [] as Record<string, unknown>[], whatsapp: [] as [string, string][], quota: true, emailOk: true }))
-vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => admin }))
 vi.mock('@/lib/security/rate-limit', () => ({ consumeRateLimit: async () => envois.quota }))
 vi.mock('@/lib/email/send', () => ({ sendEmail: async (m: Record<string, unknown>) => (envois.email.push(m), envois.emailOk) }))
 vi.mock('@/lib/whatsapp', () => ({ sendWhatsApp: async (p: string, t: string) => (envois.whatsapp.push([p, t]), true) }))
@@ -92,7 +43,7 @@ const CREATION = {
 const LUNDI_10H = new Date('2027-01-04T09:00:00Z')
 
 beforeEach(() => {
-  for (const t of Object.keys(base)) delete base[t]
+  viderBase()
   envois.email = []
   envois.whatsapp = []
   envois.quota = true
