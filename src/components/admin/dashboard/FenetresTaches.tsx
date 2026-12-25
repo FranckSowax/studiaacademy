@@ -1,12 +1,13 @@
 import Link from 'next/link'
 import {
-  ArrowRight, CheckCircle2, ExternalLink, Handshake, Mailbox, Megaphone, MessageCircle, Send, Trophy, type LucideIcon,
+  ArrowRight, CheckCircle2, ExternalLink, Handshake, Mailbox, Megaphone, MessageCircle, Send, Trophy, UsersRound, type LucideIcon,
 } from 'lucide-react'
 import { CourrierDepose } from '@/components/admin/dashboard/CourrierDepose'
 import type { CleFenetre, Fenetre, Tache } from '@/lib/admin/taches'
 
 const ICONES: Record<CleFenetre, LucideIcon> = {
   messages: Send,
+  rh: UsersRound,
   courriers: Mailbox,
   suites: Handshake,
   publications: Megaphone,

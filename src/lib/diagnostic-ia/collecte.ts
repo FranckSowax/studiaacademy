@@ -77,7 +77,7 @@ export async function enregistrerReponse(admin: Admin, diagnosticId: string, r: 
 
 export interface Avancement {
   total: number
-  parDepartement: { id: string; label: string; effectif: number; reponses: number }[]
+  parDepartement: { id: string; label: string; effectif: number | null; reponses: number }[]
   /** Réponses « Autre » ou d'un département qui n'existe plus dans la fiche. */
   autres: number
   /** Vrai si la base n'a pas pu compter : tous les comptes sont alors à 0 et ne doivent pas être affichés. */

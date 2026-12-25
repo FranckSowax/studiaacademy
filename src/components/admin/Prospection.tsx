@@ -1,9 +1,8 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState } from 'react'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
-import { Copy, ExternalLink, Loader2, Mail, MessageCircle, Send, UserX, X } from 'lucide-react'
+import { BadgeCheck, Copy, ExternalLink, Loader2, Mail, MessageCircle, Send, UserMinus, UserX, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -11,16 +10,21 @@ import {
   ajouterNote,
   annulerMessage,
   changerEtape,
+  confirmerPoste,
   desinscrireContact,
   envoyerMessage,
   marquerEnvoye,
   modifierMessage,
+  signalerDepart,
+  validerEtEnvoyer,
 } from '@/lib/prospection/admin-actions'
-import { ETAPES, LIBELLES_ETAPES, REPERE_LIEN, type Etape } from '@/lib/prospection/etapes'
-import type { DossierProspection, MessageEnAttente, ProspectResume } from '@/lib/prospection/service'
+import { attendValidation, ETAPES, LIBELLES_ETAPES, REPERE_LIEN, type Etape } from '@/lib/prospection/etapes'
+import type { CompteursRh } from '@/lib/prospection/rh'
+import type { DossierProspection, EtatRh, MessageEnAttente, ProspectResume } from '@/lib/prospection/service'
+import { EmailRhEditeur } from './EmailRhEditeur'
+import { CANAL, date, Retour, useGeste } from './prospection-commun'
 
 const SELECT = 'h-9 rounded-xl border border-input bg-white px-3 text-sm'
-const CANAL: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', linkedin: 'LinkedIn', note: 'Note', etape: 'Étape' }
 const STATUT: Record<string, string> = {
   a_valider: 'En attente',
   en_cours: 'Envoi en cours',
@@ -29,28 +33,12 @@ const STATUT: Record<string, string> = {
   annule: 'Annulé',
   fait: '',
 }
-const date = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('fr-FR', { timeZone: 'Africa/Libreville', dateStyle: 'short', timeStyle: 'short' }) : '—'
+const POSTE: Record<string, string> = { affiche_actuel: 'poste affiché actuel', a_confirmer: 'poste à confirmer', confirme: 'poste confirmé', parti: 'a changé de poste' }
+const EMAIL_RH: Record<string, string> = { verifie: 'e-mail vérifié', non_verifie: 'e-mail non vérifié', introuvable: 'e-mail introuvable', a_chercher: 'e-mail à chercher' }
 
-type Info = { ok: boolean; texte: string } | null
-
-function useGeste() {
-  const router = useRouter()
-  const [enCours, demarrer] = useTransition()
-  const [info, setInfo] = useState<Info>(null)
-  const lancer = (geste: () => Promise<{ ok: true } | { ok: false; error: string }>, succes: string) =>
-    demarrer(async () => {
-      const r = await geste()
-      setInfo(r.ok ? { ok: true, texte: succes } : { ok: false, texte: r.error })
-      if (r.ok) router.refresh()
-    })
-  return { enCours, info, lancer }
-}
-
-function Retour({ info }: { info: Info }) {
-  if (!info) return null
-  return <p className={`text-xs ${info.ok ? 'text-emerald-700' : 'text-red-700'}`} role="status">{info.texte}</p>
-}
+/** « priorité A · e-mail vérifié · poste affiché actuel » */
+const resumeRh = (c: EtatRh) =>
+  [c.priorite && `priorité ${c.priorite}`, c.email_statut && EMAIL_RH[c.email_statut], c.poste_statut && POSTE[c.poste_statut]].filter(Boolean).join(' · ')
 
 /** Un message en attente : texte modifiable, envoi immédiat (email, WhatsApp) ou envoi manuel (LinkedIn). */
 function MessageCarte({ m, avecEntreprise }: { m: MessageEnAttente | (DossierProspection['actions'][number] & { contact?: MessageEnAttente['contact'] }); avecEntreprise?: boolean }) {
@@ -59,6 +47,9 @@ function MessageCarte({ m, avecEntreprise }: { m: MessageEnAttente | (DossierPro
   const { enCours, info, lancer } = useGeste()
   const modifie = objet !== (m.objet ?? '') || contenu !== m.contenu
   const contact = 'contact' in m ? m.contact : null
+  const aValider = attendValidation(m)
+  // Corriger un message déjà validé efface sa validation : l'envoi la redonne.
+  const envoi = () => (m.validation_requise ? validerEtEnvoyer(m.id) : envoyerMessage(m.id))
   const enregistrerPuis = async <T,>(suite: () => Promise<T>) => {
     if (modifie) {
       const r = await modifierMessage(m.id, objet, contenu)
@@ -78,9 +69,13 @@ function MessageCarte({ m, avecEntreprise }: { m: MessageEnAttente | (DossierPro
         )}
         {contact && <span className="text-gray-600">→ {contact.nom}{contact.fonction ? `, ${contact.fonction}` : ''}</span>}
         <span className="text-xs text-gray-400">{m.auteur === 'agent' ? 'Jade' : 'Équipe'} · {date(m.created_at)}</span>
+        {aValider && m.canal !== 'linkedin' && <span className="text-xs font-semibold text-[#a84d16]">Attend votre validation</span>}
         {m.statut === 'echec' && <span className="text-xs font-semibold text-red-700">Échec</span>}
       </div>
       {m.erreur && <p className="text-xs text-amber-700">{m.erreur}</p>}
+      {m.modele ? (
+        <EmailRhEditeur key={`${m.objet}|${JSON.stringify(m.variables)}`} actionId={m.id} objetInitial={m.objet ?? ''} variables={m.variables} valide={!aValider} />
+      ) : (<>
       {m.canal === 'email' && <Input value={objet} onChange={(e) => setObjet(e.target.value)} placeholder="Objet" maxLength={160} />}
       <Textarea value={contenu} onChange={(e) => setContenu(e.target.value)} rows={6} maxLength={3000} />
       <div className="flex flex-wrap gap-2">
@@ -97,9 +92,9 @@ function MessageCarte({ m, avecEntreprise }: { m: MessageEnAttente | (DossierPro
             </Button>
           </>
         ) : (
-          <Button size="sm" disabled={enCours} onClick={() => lancer(() => enregistrerPuis(() => envoyerMessage(m.id)), 'Envoyé.')}>
+          <Button size="sm" disabled={enCours} onClick={() => lancer(() => enregistrerPuis(envoi), aValider ? 'Validé et envoyé.' : 'Envoyé.')}>
             {enCours ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : m.canal === 'email' ? <Mail className="mr-1 h-4 w-4" /> : <MessageCircle className="mr-1 h-4 w-4" />}
-            Envoyer maintenant
+            {aValider || (m.validation_requise && modifie) ? 'Valider et envoyer' : 'Envoyer maintenant'}
           </Button>
         )}
         {modifie && (
@@ -112,6 +107,7 @@ function MessageCarte({ m, avecEntreprise }: { m: MessageEnAttente | (DossierPro
         </Button>
       </div>
       <Retour info={info} />
+      </>)}
     </div>
   )
 }
@@ -141,11 +137,14 @@ export function PageProspection({
   messages,
   envoiAuto,
   plafonds,
+  rh,
 }: {
   prospects: ProspectResume[]
   messages: MessageEnAttente[]
   envoiAuto: boolean
   plafonds: { email: number; whatsapp: number }
+  /** Vue « RH » : ses chiffres, ou « indisponible » si la lecture a échoué. Absente : toute la prospection. */
+  rh?: CompteursRh | 'indisponible'
 }) {
   const parEtape = ETAPES.map((e) => ({ e, n: prospects.filter((p) => p.etape === e).length }))
   return (
@@ -160,6 +159,20 @@ export function PageProspection({
           Les messages LinkedIn s’envoient toujours à la main.
         </p>
       </div>
+
+      <nav aria-label="Filtrer les prospects" className="flex flex-wrap gap-2">
+        {[{ href: '/admin/entreprise/prospection', label: 'Tous', actif: !rh }, { href: '/admin/entreprise/prospection?canal=rh', label: 'RH', actif: Boolean(rh) }].map((f) => (
+          <Link key={f.label} href={f.href} aria-current={f.actif ? 'page' : undefined} className={`inline-flex min-h-9 items-center rounded-full border px-4 text-sm font-semibold ${f.actif ? 'border-[#a84d16] bg-[#fff1e7] text-[#a84d16]' : 'bg-white text-gray-600 hover:text-[#a84d16]'}`}>{f.label}</Link>
+        ))}
+      </nav>
+      {rh === 'indisponible' && <p role="alert" className="text-sm text-red-700">Les chiffres RH ne peuvent pas être lus pour le moment.</p>}
+      {rh && rh !== 'indisponible' && (
+        <p className="flex flex-wrap gap-x-4 gap-y-1 rounded-2xl border bg-white px-4 py-3 text-sm text-gray-700">
+          {[
+            [rh.contacts, 'contacts'], [rh.emails_trouves, 'e-mails trouvés'], [rh.envoyes, 'e-mails envoyés'], [rh.diagnostics_avec_reponses, 'diagnostics avec réponses'], [rh.essais_ouverts, 'essais ouverts'], [rh.rendez_vous, 'rendez-vous'],
+          ].map(([n, l]) => <span key={l} className="whitespace-nowrap"><strong className="tabular-nums">{n}</strong> {l}</span>)}
+        </p>
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-8">
         {parEtape.map(({ e, n }) => (
@@ -214,6 +227,7 @@ export function PageProspection({
                     {p.contacts.map((c) => (
                       <p key={c.id} className={c.desinscrit ? 'text-gray-400 line-through' : ''}>
                         {c.nom}{c.fonction ? `, ${c.fonction}` : ''}
+                        {c.rh && <span className="block text-gray-500">{resumeRh(c.rh)}</span>}
                       </p>
                     ))}
                   </td>
@@ -286,6 +300,7 @@ export function VoletProspection({ companyId, dossier }: { companyId: string; do
           <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-white p-3 text-sm">
             <div className={c.desinscrit ? 'text-gray-400' : ''}>
               <p className="font-semibold">{c.nom}{c.fonction ? `, ${c.fonction}` : ''}{c.principal ? ' · principal' : ''}{c.desinscrit ? ' · désinscrit' : ''}</p>
+              {(c.priorite || c.email_statut || c.poste_statut) && <p className="text-xs text-gray-600">{resumeRh(c)}{c.en_poste_depuis ? ` · en poste depuis ${c.en_poste_depuis}` : ''}</p>}
               <p className="text-xs">
                 {[c.email, c.whatsapp].filter(Boolean).join(' · ')}
                 {c.linkedin_url && <> · <a href={c.linkedin_url} target="_blank" rel="noreferrer" className="hover:underline">LinkedIn</a></>}
@@ -293,9 +308,21 @@ export function VoletProspection({ companyId, dossier }: { companyId: string; do
               </p>
             </div>
             {!c.desinscrit && (
-              <Button size="sm" variant="ghost" disabled={enCours} onClick={() => lancer(() => desinscrireContact(c.id), 'Contact désinscrit.')}>
-                <UserX className="mr-1 h-4 w-4" />Désinscrire
-              </Button>
+              <div className="flex flex-wrap gap-1">
+                {c.poste_statut === 'a_confirmer' && (
+                  <Button size="sm" variant="outline" disabled={enCours} onClick={() => lancer(() => confirmerPoste(c.id), 'Poste confirmé.')}>
+                    <BadgeCheck className="mr-1 h-4 w-4" />Confirmer le poste
+                  </Button>
+                )}
+                {c.poste_statut && c.poste_statut !== 'parti' && (
+                  <Button size="sm" variant="outline" disabled={enCours} onClick={() => lancer(() => signalerDepart(c.id), 'Changement de poste noté. Ses messages en attente sont annulés.')}>
+                    <UserMinus className="mr-1 h-4 w-4" />A changé de poste
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" disabled={enCours} onClick={() => lancer(() => desinscrireContact(c.id), 'Contact désinscrit.')}>
+                  <UserX className="mr-1 h-4 w-4" />Désinscrire
+                </Button>
+              </div>
             )}
           </div>
         ))}

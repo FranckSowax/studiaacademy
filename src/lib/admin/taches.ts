@@ -7,9 +7,10 @@
 
 import { joursAvant } from '@/lib/concours/regles'
 import { cancelledByReply, dueBucket, TASK_KINDS, type TaskKind } from '@/lib/copilot/task-rules'
-import type { Etape } from '@/lib/prospection/etapes'
+import { attendValidation, type Etape } from '@/lib/prospection/etapes'
+import type { ContactRh } from '@/lib/prospection/rh'
 
-export type CleFenetre = 'messages' | 'courriers' | 'suites' | 'publications' | 'concours' | 'whatsapp'
+export type CleFenetre = 'messages' | 'rh' | 'courriers' | 'suites' | 'publications' | 'concours' | 'whatsapp'
 
 export interface Tache {
   id: string
@@ -46,6 +47,12 @@ const INFOS: Record<CleFenetre, Omit<Fenetre, 'cle' | 'taches' | 'indisponible'>
     par: 'Jade',
     aide: 'Emails, WhatsApp et LinkedIn préparés pour les prospects.',
     toutVoir: { href: '/admin/entreprise/prospection', label: 'Ouvrir la prospection' },
+  },
+  rh: {
+    titre: 'Prospects RH',
+    par: 'Jade',
+    aide: 'Contacts RH à compléter, à confirmer ou à rappeler.',
+    toutVoir: { href: '/admin/entreprise/prospection?canal=rh', label: 'Voir les prospects RH' },
   },
   courriers: {
     titre: 'Courriers à déposer',
@@ -96,6 +103,8 @@ export interface LigneMessage {
   erreur: string | null
   entreprise: string
   contact: { nom: string; linkedin_url: string | null } | null
+  validation_requise?: boolean
+  valide_le?: string | null
 }
 
 const CANAUX: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', linkedin: 'LinkedIn' }
@@ -111,7 +120,9 @@ export function tachesMessages(messages: LigneMessage[], envoiAuto: boolean): Ta
           ? (m.erreur ?? 'envoi en échec')
           : m.canal === 'linkedin'
             ? 'à envoyer à la main'
-            : (m.erreur ?? (envoiAuto ? 'partira automatiquement' : 'attend votre clic'))
+            : attendValidation(m)
+              ? 'attend votre validation'
+              : (m.erreur ?? (envoiAuto ? 'partira automatiquement' : 'attend votre clic'))
       return {
         id: m.id,
         titre: m.entreprise,
@@ -126,6 +137,58 @@ export function tachesMessages(messages: LigneMessage[], envoiAuto: boolean): Ta
     })
 }
 
+// ── Jade : prospects RH ─────────────────────
+
+const JOUR_MS = 86_400_000
+/** Un essai terminé depuis plus longtemps ne se relance plus d'ici. */
+export const JOURS_AVIS_ESSAI = 7
+const PRIORITES = ['A', 'B', 'C']
+const A_REPONDU: (Etape | null)[] = ['repondu', 'rdv', 'diagnostic', 'proposition']
+
+interface CasRh {
+  cas: number
+  etiquette: string
+  detail: string
+}
+
+/** Ce qu'il reste à faire pour un contact RH : le premier cas qui convient, ou null. */
+function casRh(c: ContactRh, maintenant: number): CasRh | null {
+  const fin = c.essai?.fin_le ? new Date(c.essai.fin_le).getTime() : null
+  if (fin !== null && fin <= maintenant && maintenant - fin < JOURS_AVIS_ESSAI * JOUR_MS && !A_REPONDU.includes(c.etape)) {
+    return { cas: 1, etiquette: 'Essai terminé', detail: 'Appeler pour recueillir son avis' }
+  }
+  if (fin !== null && fin > maintenant) return { cas: 2, etiquette: 'Essai en cours', detail: `Fin le ${jourMoisHeure(c.essai!.fin_le!)}` }
+  if (c.poste_statut === 'a_confirmer') return { cas: 3, etiquette: 'Poste', detail: 'À confirmer au standard' }
+  if (c.email_statut === 'introuvable') return { cas: 4, etiquette: 'E-mail', detail: 'Introuvable : passer par LinkedIn ou le standard' }
+  if (c.email_statut === 'a_chercher') return { cas: 5, etiquette: 'E-mail', detail: 'Jade relance la recherche' }
+  if (c.email_connu && !c.messages.length) return { cas: 6, etiquette: 'Message', detail: 'À préparer par Jade' }
+  return null
+}
+
+/**
+ * Une ligne par contact RH, triée par cas puis par priorité. Écarte les contacts désinscrits ou partis,
+ * les dossiers clos, et ceux dont le message LinkedIn attend déjà dans « Messages à envoyer ».
+ */
+export function tachesRh(contacts: ContactRh[], maintenant: Date): Tache[] {
+  const rang = (p: string | null) => (p ? PRIORITES.indexOf(p) : PRIORITES.length)
+  return contacts
+    .filter((c) => !c.desinscrit && c.poste_statut !== 'parti' && c.etape !== 'gagne' && c.etape !== 'perdu')
+    .flatMap((c) => {
+      const cas = casRh(c, maintenant.getTime())
+      const dansMessages = c.messages.some((m) => m.statut === 'a_valider' || m.statut === 'echec')
+      return cas && !(dansMessages && cas.cas >= 4) ? [{ c, cas }] : []
+    })
+    .sort((a, b) => a.cas.cas - b.cas.cas || rang(a.c.priorite) - rang(b.c.priorite))
+    .map(({ c, cas }) => ({
+      id: `rh-${c.id}`,
+      titre: c.entreprise,
+      etiquette: cas.etiquette,
+      detail: `${cas.detail} · ${c.nom}`,
+      href: lienProspect(c.company_id),
+      urgent: cas.cas === 1,
+    }))
+}
+
 // ── Jade : courriers papier ─────────────────
 
 /** Note qui clôt un courrier : c'est elle qui le retire de la liste. */
@@ -137,6 +200,7 @@ export interface LigneEntreprise {
   nom_entreprise: string
   ville: string | null
   prospection_etape: Etape | null
+  prospection_canal?: string | null
   created_at: string
 }
 
@@ -148,6 +212,8 @@ export function tachesCourriers(entreprises: LigneEntreprise[], deposes: Readonl
       (e) =>
         new Date(e.created_at).getTime() >= depuis &&
         !deposes.has(e.id) &&
+        // Les prospects RH sont contactés par e-mail : aucune lettre n'est écrite pour eux.
+        e.prospection_canal !== 'rh_linkedin' &&
         e.prospection_etape !== 'gagne' &&
         e.prospection_etape !== 'perdu',
     )

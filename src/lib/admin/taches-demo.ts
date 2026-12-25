@@ -9,8 +9,16 @@ export function fenetresExemple(): Fenetre[] {
       { id: 'm2', titre: 'Exemple Banque', etiquette: 'LinkedIn', detail: 'B. Exemple · à envoyer à la main', href: prospection, externe: { href: 'https://www.linkedin.com/', label: 'Ouvrir LinkedIn' } },
       { id: 'm3', titre: 'Exemple Clinique', etiquette: 'LinkedIn', detail: 'C. Exemple · à envoyer à la main', href: prospection, externe: { href: 'https://www.linkedin.com/', label: 'Ouvrir LinkedIn' } },
       { id: 'm4', titre: 'Exemple Assurances', etiquette: 'Email', detail: 'D. Exemple · partira automatiquement', href: prospection },
-      { id: 'm5', titre: 'Exemple Énergie', etiquette: 'Email', detail: 'E. Exemple · partira automatiquement', href: prospection },
+      { id: 'm5', titre: 'Exemple Énergie', etiquette: 'Email', detail: 'E. Exemple · attend votre validation', href: prospection },
       { id: 'm6', titre: 'Exemple Télécom', etiquette: 'Email', detail: 'F. Exemple · partira automatiquement', href: prospection },
+    ]),
+    fenetre('rh', [
+      { id: 'r1', titre: 'Exemple Agro', etiquette: 'Essai terminé', detail: 'Appeler pour recueillir son avis · G. Exemple', href: `${prospection}?canal=rh`, urgent: true },
+      { id: 'r2', titre: 'Exemple Logistique', etiquette: 'Essai en cours', detail: 'Fin le 8 janv., 10:00 · H. Exemple', href: `${prospection}?canal=rh` },
+      { id: 'r3', titre: 'Exemple Microfinance', etiquette: 'Poste', detail: 'À confirmer au standard · I. Exemple', href: `${prospection}?canal=rh` },
+      { id: 'r4', titre: 'Exemple Sécurité', etiquette: 'E-mail', detail: 'Introuvable : passer par LinkedIn ou le standard · J. Exemple', href: `${prospection}?canal=rh` },
+      { id: 'r5', titre: 'Exemple Numérique', etiquette: 'E-mail', detail: 'Jade relance la recherche · K. Exemple', href: `${prospection}?canal=rh` },
+      { id: 'r6', titre: 'Exemple Pharma', etiquette: 'Message', detail: 'À préparer par Jade · L. Exemple', href: `${prospection}?canal=rh` },
     ]),
     fenetre('courriers', [
       { id: 'c1', titre: 'Exemple Clinique', detail: 'Libreville · lettre du jour', href: prospection },

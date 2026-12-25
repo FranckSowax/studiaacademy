@@ -43,6 +43,10 @@ export const RATE_LIMITS = {
   essaiFormateurPerIp: { limit: 5, windowSeconds: 3600 },
   /** Ouvertures d'un même essai. */
   essaiFormateurPerJeton: { limit: 40, windowSeconds: 3600 },
+  /** Ouvertures d'un même essai de 48 h (prospects). */
+  essaiProspectPerJeton: { limit: 40, windowSeconds: 3600 },
+  /** E-mails de test qu'un admin s'envoie depuis la prospection. */
+  testEmailProspectionPerUser: { limit: 10, windowSeconds: 3600 },
   /** Gestes sur un dossier de formateur (supports, accord), par lien de suivi. */
   depotFormateurPerJeton: { limit: 40, windowSeconds: 3600 },
   /** Envois de rapports WhatsApp par professeur. */

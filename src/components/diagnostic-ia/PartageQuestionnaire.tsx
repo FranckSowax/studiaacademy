@@ -45,8 +45,9 @@ function BoutonCopie({ texte, libelle }: { texte: string; libelle: string }) {
   )
 }
 
-const taux = (reponses: number, effectif: number) =>
-  effectif > 0 ? `${Math.min(100, Math.round((100 * reponses) / effectif))} %` : '—'
+/** Effectif inconnu : pas de taux de participation. */
+const taux = (reponses: number, effectif: number | null) =>
+  effectif !== null && effectif > 0 ? `${Math.min(100, Math.round((100 * reponses) / effectif))} %` : '—'
 
 /**
  * Partage d'un questionnaire publié : lien, QR code, messages prêts à transférer et nombre
@@ -148,7 +149,7 @@ function TableauReponses({ avancement }: { avancement: Avancement }) {
               <tr key={d.id} className={LIGNE}>
                 <th scope="row" className="py-2 pr-2 font-medium text-gray-900">{d.label}</th>
                 <td className="px-2 py-2 text-right tabular-nums">{d.reponses}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{d.effectif}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{d.effectif ?? '—'}</td>
                 <td className="whitespace-nowrap py-2 pl-2 text-right font-semibold tabular-nums">{taux(d.reponses, d.effectif)}</td>
               </tr>
             ))}

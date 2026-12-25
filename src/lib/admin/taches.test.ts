@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  fenetre, tachesConcours, tachesCourriers, tachesMessages, tachesPublications, tachesSuites, tachesWhatsApp,
+  fenetre, tachesConcours, tachesCourriers, tachesMessages, tachesPublications, tachesRh, tachesSuites, tachesWhatsApp,
   type LigneEntreprise, type LigneMessage, type LigneRelance,
 } from './taches'
+import type { ContactRh } from '@/lib/prospection/rh'
+import { fenetresExemple } from './taches-demo'
 
 const MAINTENANT = new Date('2026-12-23T12:00:00Z')
 const message = (m: Partial<LigneMessage>): LigneMessage => ({
@@ -39,12 +41,69 @@ describe('tachesMessages', () => {
   })
 })
 
+describe('messages à valider', () => {
+  it('attendent la validation, même avec l’envoi automatique, jusqu’à ce qu’elle soit donnée', () => {
+    const m = message({ validation_requise: true, valide_le: null, erreur: 'Plafond du jour atteint.' })
+    expect(tachesMessages([m], true)[0].detail).toBe('Ada · attend votre validation')
+    expect(tachesMessages([{ ...m, erreur: null, valide_le: '2026-12-23T09:00:00Z' }], true)[0].detail).toContain('partira automatiquement')
+  })
+})
+
+describe('tachesRh', () => {
+  const rh = (id: string, c: Partial<ContactRh> = {}): ContactRh => ({
+    id, company_id: `e-${id}`, entreprise: `Société ${id}`, secteur: null, canal: 'rh_linkedin', etape: 'contacte', nom: 'Ada', fonction: 'DRH', priorite: 'B', linkedin_url: null,
+    email_connu: true, email_statut: 'verifie', email_origine: 'service', email_cherche_le: null, poste_statut: 'affiche_actuel', en_poste_depuis: null, desinscrit: false,
+    messages: [], autres_messages: [], essai: null, diagnostic: null, ...c,
+  })
+  const m = { canal: 'email', created_at: '', envoye_le: null, validation_requise: true, valide_le: null }
+  const essai = (fin_le: string) => ({ debut_le: '2026-12-01T08:00:00Z', fin_le })
+  it('une ligne par contact, le premier cas gagne, triée par cas puis priorité', () => {
+    const t = tachesRh(
+      [
+        rh('preparer'),
+        rh('chercher', { email_connu: false, email_statut: 'a_chercher' }),
+        rh('introuvable', { email_connu: false, email_statut: 'introuvable' }),
+        rh('poste-c', { poste_statut: 'a_confirmer', email_statut: 'introuvable', email_connu: false, priorite: 'C' }),
+        rh('poste-a', { poste_statut: 'a_confirmer', priorite: 'A' }),
+        rh('en-cours', { essai: essai('2026-12-24T09:00:00Z') }),
+        rh('termine', { essai: essai('2026-12-20T09:00:00Z'), poste_statut: 'a_confirmer' }),
+      ],
+      MAINTENANT,
+    )
+    expect(t.map((x) => x.id)).toEqual(['rh-termine', 'rh-en-cours', 'rh-poste-a', 'rh-poste-c', 'rh-introuvable', 'rh-chercher', 'rh-preparer'])
+    expect(t.map((x) => x.urgent)).toEqual([true, false, false, false, false, false, false])
+    expect(t[1]).toMatchObject({ etiquette: 'Essai en cours', detail: expect.stringMatching(/^Fin le 24 déc\..* · Ada$/) })
+  })
+  it('écarte ce qui est déjà ailleurs, clos ou impossible', () => {
+    const t = tachesRh(
+      [
+        rh('prepare', { messages: [{ ...m, statut: 'a_valider' }] }),
+        rh('envoye', { messages: [{ ...m, statut: 'envoye' }] }),
+        rh('linkedin', { email_connu: false, email_statut: 'introuvable', messages: [{ ...m, canal: 'linkedin', statut: 'a_valider' }] }),
+        rh('desinscrit', { desinscrit: true }),
+        rh('parti', { poste_statut: 'parti' }),
+        rh('perdu', { etape: 'perdu' }),
+        rh('repondu', { etape: 'repondu', essai: essai('2026-12-20T09:00:00Z'), messages: [{ ...m, statut: 'envoye' }] }),
+        rh('ancien', { essai: essai('2026-12-10T09:00:00Z'), messages: [{ ...m, statut: 'envoye' }] }),
+      ],
+      MAINTENANT,
+    )
+    expect(t).toEqual([])
+  })
+  it('l’aperçu montre la fenêtre, une ligne par contact', () => {
+    const f = fenetresExemple().find((x) => x.cle === 'rh')!
+    expect(f).toMatchObject({ titre: 'Prospects RH', par: 'Jade', toutVoir: { href: '/admin/entreprise/prospection?canal=rh' } })
+    expect(new Set(f.taches.map((x) => x.titre)).size).toBe(f.taches.length)
+  })
+})
+
 describe('tachesCourriers', () => {
   it('écarte les courriers déposés, anciens ou d’entreprises closes', () => {
     const t = tachesCourriers(
       [
         entreprise({ id: 'a' }),
         entreprise({ id: 'depose' }),
+        entreprise({ id: 'rh', prospection_canal: 'rh_linkedin' }),
         entreprise({ id: 'vieux', created_at: '2026-12-01T08:00:00Z' }),
         entreprise({ id: 'perdu', prospection_etape: 'perdu' }),
       ],

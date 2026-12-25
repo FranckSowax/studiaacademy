@@ -9,9 +9,13 @@ import { libelleSecteur, SLUGS_SECTEURS_DIAGNOSTIC } from '@/lib/diagnostic-ia/s
 import { consumeRateLimit } from '@/lib/security/rate-limit'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
+import { composerEmailRh, lireVariablesRh, MODELE_RH, origineContact } from './email-rh'
+import { lienEssaiProspect } from './essais'
 import {
+  attendValidation,
   avecLien,
   cleAgent,
+  cleLinkedin,
   CreationSchema,
   DELAI_ENTRE_MESSAGES_H,
   envoiAutomatique,
@@ -21,6 +25,8 @@ import {
   PIED_WHATSAPP,
   piedEmail,
   plafonds,
+  RAISON_VALIDATION,
+  REPERE_ESSAI,
   SuiviSchema,
   type ContactSaisi,
   type Etape,
@@ -91,6 +97,7 @@ export async function creerProspect(
       notes: auteur.type === 'agent' ? 'Créée par Jade, l’agent de prospection.' : 'Créée depuis la prospection.',
       cree_par_admin: auteur.type === 'equipe' ? auteur.id : null,
       origine: 'prospection',
+      prospection_canal: 'jade',
       prospection_etape: 'identifie',
       prospection_score: c.score,
       prospection_brief: c.brief,
@@ -149,13 +156,27 @@ export async function suivreProspect(
   const s = lu.data
   const { data: entreprise } = await admin
     .from('company_profiles')
-    .select('id, prospection_etape')
+    .select('id, prospection_etape, prospection_canal')
     .eq('id', companyId)
     .eq('origine', 'prospection')
     .maybeSingle()
   if (!entreprise) return { ok: false, status: 404, error: 'Entreprise prospectée introuvable.' }
 
-  const precedente = (entreprise as { prospection_etape: string | null }).prospection_etape
+  const { prospection_etape: precedente, prospection_canal: canal } = entreprise as { prospection_etape: string | null; prospection_canal: string | null }
+
+  // Destinataires déjà connus, contrôlés avant toute écriture.
+  const { data: connus, error: eConnus } = s.messages.length
+    ? await admin.from('prospect_contacts').select(COLONNES_VERROU).eq('company_id', companyId).order('created_at')
+    : { data: [], error: null }
+  if (eConnus) return { ok: false, status: 500, error: 'Lecture des contacts impossible.' }
+  const anciens = (connus ?? []) as ContactVerrou[]
+  for (const m of s.messages) {
+    const vise = m.contact_id ? anciens.find((c) => c.id === m.contact_id) : m.contact === undefined ? (anciens.find((c) => c.principal) ?? anciens[0]) : undefined
+    if (vise?.desinscrit) return { ok: false, status: 409, error: 'Contact désinscrit : aucun message ne peut lui être préparé.' }
+    if (m.contenu.includes(REPERE_ESSAI) && !(canal === 'rh_linkedin' || (vise && estContactRh(vise)))) {
+      return { ok: false, status: 400, error: 'Le lien d’essai est réservé aux contacts RH.' }
+    }
+  }
 
   const maj: Record<string, unknown> = { prospection_maj_le: maintenant() }
   if (s.etape) maj.prospection_etape = s.etape
@@ -180,7 +201,10 @@ export async function suivreProspect(
         ? nouveaux[m.contact]
         : (tous.find((t) => t.principal) ?? tous[0])?.id
     if (!contactId) return { ok: false, status: 400, error: 'Un message vise un contact inexistant.' }
-    lignes.push(ligneMessage(companyId, contactId, m, auteur))
+    const vise = anciens.find((c) => c.id === contactId)
+    // WHY: tout message à un RH attend Franck, même écrit par ce chemin et même dans une entreprise déjà suivie par Jade.
+    const verrou = canal === 'rh_linkedin' || (vise !== undefined && estContactRh(vise))
+    lignes.push({ ...ligneMessage(companyId, contactId, m, auteur), validation_requise: verrou })
   }
   if (lignes.length) {
     const { error } = await admin.from('prospection_actions').insert(lignes)
@@ -191,6 +215,18 @@ export async function suivreProspect(
   return { ok: true, envois }
 }
 
+const COLONNES_VERROU = 'id, principal, desinscrit, priorite, email_statut, poste_statut'
+interface ContactVerrou {
+  id: string
+  principal: boolean
+  desinscrit: boolean
+  priorite: string | null
+  email_statut: string | null
+  poste_statut: string | null
+}
+/** Contact venu de la prospection RH : l'une des informations propres à ce parcours est renseignée. */
+const estContactRh = (c: Pick<ContactVerrou, 'priorite' | 'email_statut' | 'poste_statut'>) => Boolean(c.priorite || c.email_statut || c.poste_statut)
+
 // ---------- Lecture ----------
 
 export interface ProspectResume {
@@ -200,17 +236,27 @@ export interface ProspectResume {
   ville: string | null
   etape: Etape | null
   score: number | null
+  canal: string | null
   maj_le: string | null
   diagnostic: { statut: string; code: string | null; lien: string | null; reponses: number } | null
-  contacts: { id: string; nom: string; fonction: string | null; email: boolean; whatsapp: boolean; linkedin: boolean; desinscrit: boolean }[]
+  contacts: { id: string; nom: string; fonction: string | null; email: boolean; whatsapp: boolean; linkedin: boolean; desinscrit: boolean; rh: EtatRh | null }[]
   derniers_messages: { contact_id: string | null; canal: string; statut: string; date: string }[]
 }
+
+/** Où en est un contact RH ; null pour un contact de la prospection de Jade. */
+export interface EtatRh {
+  priorite: string | null
+  email_statut: string | null
+  poste_statut: string | null
+}
+const etatRh = (c: EtatRh): EtatRh | null =>
+  estContactRh(c) ? { priorite: c.priorite, email_statut: c.email_statut, poste_statut: c.poste_statut } : null
 
 /** Toutes les entreprises prospectées, avec contacts, diagnostic et derniers messages. */
 export async function lireProspects(admin: Admin): Promise<ProspectResume[] | null> {
   const { data: entreprises, error } = await admin
     .from('company_profiles')
-    .select('id, nom_entreprise, secteur, ville, prospection_etape, prospection_score, prospection_maj_le')
+    .select('id, nom_entreprise, secteur, ville, prospection_etape, prospection_score, prospection_canal, prospection_maj_le')
     .eq('origine', 'prospection')
     .order('prospection_maj_le', { ascending: false })
   if (error) return null
@@ -221,12 +267,13 @@ export async function lireProspects(admin: Admin): Promise<ProspectResume[] | nu
     ville: string | null
     prospection_etape: Etape | null
     prospection_score: number | null
+    prospection_canal: string | null
     prospection_maj_le: string | null
   }[]
   if (!liste.length) return []
   const ids = liste.map((e) => e.id)
   const [{ data: contacts }, { data: actions }, { data: diagnostics }] = await Promise.all([
-    admin.from('prospect_contacts').select('id, company_id, nom, fonction, email, whatsapp, linkedin_url, desinscrit').in('company_id', ids),
+    admin.from('prospect_contacts').select('id, company_id, nom, fonction, email, whatsapp, linkedin_url, desinscrit, priorite, email_statut, poste_statut').in('company_id', ids),
     admin
       .from('prospection_actions')
       .select('company_id, contact_id, canal, statut, created_at, envoye_le')
@@ -246,6 +293,7 @@ export async function lireProspects(admin: Admin): Promise<ProspectResume[] | nu
       ville: e.ville,
       etape: e.prospection_etape,
       score: e.prospection_score,
+      canal: e.prospection_canal,
       maj_le: e.prospection_maj_le,
       diagnostic: d ? { statut: d.statut, code: d.code, lien: d.code ? lienQuestionnaire(d.code) : null, reponses: reponses.get(d.id) ?? 0 } : null,
       contacts: ((contacts ?? []) as ContactLigne[])
@@ -258,6 +306,7 @@ export async function lireProspects(admin: Admin): Promise<ProspectResume[] | nu
           whatsapp: Boolean(x.whatsapp),
           linkedin: Boolean(x.linkedin_url),
           desinscrit: x.desinscrit,
+          rh: etatRh(x),
         })),
       derniers_messages: ((actions ?? []) as { company_id: string; contact_id: string | null; canal: string; statut: string; created_at: string; envoye_le: string | null }[])
         .filter((a) => a.company_id === e.id)
@@ -279,6 +328,10 @@ interface ContactLigne {
   source_date: string | null
   principal: boolean
   desinscrit: boolean
+  priorite: string | null
+  email_statut: string | null
+  poste_statut: string | null
+  en_poste_depuis: string | null
 }
 
 export interface ActionLigne {
@@ -293,6 +346,10 @@ export interface ActionLigne {
   envoye_le: string | null
   erreur: string | null
   created_at: string
+  validation_requise: boolean
+  valide_le: string | null
+  modele: string | null
+  variables: unknown
 }
 
 export interface DossierProspection {
@@ -318,12 +375,12 @@ export async function lireDossierProspection(admin: Admin, companyId: string): P
   const [{ data: contacts }, { data: actions }, { data: diag }] = await Promise.all([
     admin
       .from('prospect_contacts')
-      .select('id, nom, fonction, email, whatsapp, linkedin_url, source_url, source_date, principal, desinscrit')
+      .select('id, nom, fonction, email, whatsapp, linkedin_url, source_url, source_date, principal, desinscrit, priorite, email_statut, poste_statut, en_poste_depuis')
       .eq('company_id', companyId)
       .order('created_at'),
     admin
       .from('prospection_actions')
-      .select('id, company_id, contact_id, canal, statut, objet, contenu, auteur, envoye_le, erreur, created_at')
+      .select('id, company_id, contact_id, canal, statut, objet, contenu, auteur, envoye_le, erreur, created_at, validation_requise, valide_le, modele, variables')
       .eq('company_id', companyId)
       .order('created_at', { ascending: false }),
     admin.from('company_diagnostics').select('id, statut, code').eq('company_id', companyId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
@@ -351,7 +408,7 @@ export interface MessageEnAttente extends ActionLigne {
 export async function lireMessagesEnAttente(admin: Admin): Promise<MessageEnAttente[] | null> {
   const { data, error } = await admin
     .from('prospection_actions')
-    .select('id, company_id, contact_id, canal, statut, objet, contenu, auteur, envoye_le, erreur, created_at')
+    .select('id, company_id, contact_id, canal, statut, objet, contenu, auteur, envoye_le, erreur, created_at, validation_requise, valide_le, modele, variables')
     .in('statut', ['a_valider', 'echec'])
     .in('canal', ['email', 'whatsapp', 'linkedin'])
     .order('created_at')
@@ -383,6 +440,8 @@ export async function envoyerEnAttente(admin: Admin, opts: { companyId?: string;
     .select('id')
     .eq('statut', 'a_valider')
     .in('canal', ['email', 'whatsapp'])
+    // Filtré en base : les messages à valider ne prennent pas la place des autres dans la limite.
+    .or(DEVERROUILLE)
     .order('created_at')
     .limit(60)
   if (opts.companyId) requete = requete.eq('company_id', opts.companyId)
@@ -398,10 +457,14 @@ export async function envoyerEnAttente(admin: Admin, opts: { companyId?: string;
   return { envoyes, en_attente: ids.length - envoyes, ...(satures.size ? { raison: `plafond du jour atteint : ${[...satures].join(', ')}` } : {}) }
 }
 
+/** Filtre PostgREST des messages qui ont le droit de partir : sans validation requise, ou validés. */
+const DEVERROUILLE = 'validation_requise.eq.false,valide_le.not.is.null'
+
 type ResultatEnvoi = { ok: true } | { ok: false; error: string }
 
 /**
- * Envoie un message préparé. Ordre des contrôles : canal envoyable, contact joignable et non désinscrit,
+ * Envoie un message préparé. Ordre des contrôles : canal envoyable, validation donnée (`force` ne
+ * la remplace pas), contact joignable et non désinscrit,
  * délai depuis le dernier message, lien du diagnostic, plafond du jour. Un contrôle qui bloque laisse
  * le message « à valider » avec la raison ; un envoi refusé par le fournisseur le passe « en échec ».
  */
@@ -412,13 +475,17 @@ export async function envoyerAction(
 ): Promise<ResultatEnvoi> {
   const { data } = await admin
     .from('prospection_actions')
-    .select('id, company_id, contact_id, canal, statut, objet, contenu')
+    .select('id, company_id, contact_id, canal, statut, objet, contenu, validation_requise, valide_le, modele, variables')
     .eq('id', actionId)
     .maybeSingle()
-  const action = data as Pick<ActionLigne, 'id' | 'company_id' | 'contact_id' | 'canal' | 'statut' | 'objet' | 'contenu'> | null
+  const action = data as Pick<
+    ActionLigne,
+    'id' | 'company_id' | 'contact_id' | 'canal' | 'statut' | 'objet' | 'contenu' | 'validation_requise' | 'valide_le' | 'modele' | 'variables'
+  > | null
   if (!action) return { ok: false, error: 'Message introuvable.' }
   if (action.canal !== 'email' && action.canal !== 'whatsapp') return { ok: false, error: 'Ce canal s’envoie à la main.' }
   if (!['a_valider', 'echec'].includes(action.statut)) return { ok: false, error: 'Ce message n’est plus en attente.' }
+  if (attendValidation(action)) return { ok: false, error: RAISON_VALIDATION }
   if (opts.canauxSatures?.has(action.canal)) return { ok: false, error: 'Plafond du jour atteint.' }
 
   // Verrou : un seul envoi, même si l'agent et l'équipe cliquent en même temps.
@@ -427,6 +494,8 @@ export async function envoyerAction(
     .update({ statut: 'en_cours', erreur: null })
     .eq('id', actionId)
     .in('statut', ['a_valider', 'echec'])
+    // Revérifié à la prise : une correction faite entre-temps a pu effacer la validation.
+    .or(DEVERROUILLE)
     .select('id')
   if (!pris || !(pris as unknown[]).length) return { ok: false, error: 'Ce message est déjà en cours d’envoi.' }
   const enAttente = async (raison: string): Promise<ResultatEnvoi> => {
@@ -435,13 +504,29 @@ export async function envoyerAction(
   }
 
   const { data: c } = action.contact_id
-    ? await admin.from('prospect_contacts').select('id, email, whatsapp, source_url, desinscrit').eq('id', action.contact_id).maybeSingle()
+    ? await admin.from('prospect_contacts').select('id, email, whatsapp, linkedin_url, source_url, desinscrit, poste_statut, email_origine, email_source_url').eq('id', action.contact_id).maybeSingle()
     : { data: null }
-  const contact = c as { id: string; email: string | null; whatsapp: string | null; source_url: string; desinscrit: boolean } | null
+  const contact = c as {
+    id: string
+    email: string | null
+    whatsapp: string | null
+    linkedin_url: string | null
+    source_url: string
+    desinscrit: boolean
+    poste_statut: string | null
+    email_origine: string | null
+    email_source_url: string | null
+  } | null
   if (!contact) return enAttente('Contact introuvable.')
-  if (contact.desinscrit) {
+  const desinscrit = contact.desinscrit || (await desinscritAilleurs(admin, contact))
+  if (desinscrit === null) return enAttente('Vérification des désinscriptions impossible.')
+  if (desinscrit) {
     await admin.from('prospection_actions').update({ statut: 'annule', erreur: 'Contact désinscrit.' }).eq('id', actionId)
     return { ok: false, error: 'Contact désinscrit.' }
+  }
+  if (contact.poste_statut === 'parti') {
+    await admin.from('prospection_actions').update({ statut: 'annule', erreur: 'A changé de poste.' }).eq('id', actionId)
+    return { ok: false, error: 'Ce contact a changé de poste.' }
   }
   const adresse = action.canal === 'email' ? contact.email : contact.whatsapp
   if (!adresse) return enAttente(action.canal === 'email' ? 'Pas d’email pour ce contact.' : 'Pas de WhatsApp pour ce contact.')
@@ -450,13 +535,24 @@ export async function envoyerAction(
     return enAttente(`Un message a déjà été envoyé à ce contact il y a moins de ${DELAI_ENTRE_MESSAGES_H} h.`)
   }
 
-  const contenu = avecLien(action.contenu, await lienDiagnostic(admin, action.company_id))
-  if (contenu === null) return enAttente('Le diagnostic n’a pas pu être publié : ouvrez-le dans l’admin.')
+  const variables = action.modele === MODELE_RH ? lireVariablesRh(action.variables) : null
+  if (action.modele && !variables) return enAttente('Les variables de l’e-mail sont incomplètes : préparez-le à nouveau.')
 
   const secret = cleAgent()
   const expediteur = process.env.PROSPECTION_EMAIL_FROM
   if (action.canal === 'email' && (!secret || !expediteur)) {
     return enAttente('Envoi email non configuré (PROSPECTION_EMAIL_FROM, AGENT_PROSPECTION_KEY).')
+  }
+
+  // Les liens se créent ici, au moment de l'envoi, jamais à la préparation.
+  const lien = await lienDiagnostic(admin, action.company_id)
+  let contenu = avecLien(action.contenu, lien)
+  if (contenu === null || (variables && !lien)) return enAttente('Le diagnostic n’a pas pu être publié : ouvrez-le dans l’admin.')
+  let lienEssai: string | null = null
+  if (variables || contenu.includes(REPERE_ESSAI)) {
+    lienEssai = await lienEssaiProspect(admin, contact.id)
+    if (!lienEssai) return enAttente('Le lien de l’essai de 48 h n’a pas pu être créé (liaison Studia Live).')
+    contenu = contenu.split(REPERE_ESSAI).join(lienEssai)
   }
 
   const plafond = plafonds()[action.canal]
@@ -470,11 +566,22 @@ export async function envoyerAction(
   if (action.canal === 'email') {
     const stop = lienDesinscription(secret!, contact.id)
     const unClic = stop.replace('/desinscription?', '/api/prospection/desinscription?')
-    texteFinal = contenu + piedEmail(stop, contact.source_url)
+    let html: string | undefined
+    let sujet = action.objet || 'Diagnostic IA gratuit pour vos équipes'
+    if (variables) {
+      const e = composerRh({ ...variables, sujet: action.objet ?? undefined, lien_diagnostic: lien!, lien_essai: lienEssai!, lien_desinscription: stop })
+      if (!e) return enAttente('L’e-mail n’a pas pu être composé : vérifiez ses textes.')
+      sujet = e.sujet
+      texteFinal = e.texte
+      html = e.html
+    } else {
+      texteFinal = contenu + piedEmail(stop, contact.source_url, contact.email_origine === 'service' ? origineContact(contact) : null)
+    }
     envoye = await sendEmail({
       to: adresse,
-      subject: action.objet || 'Diagnostic IA gratuit pour vos équipes',
+      subject: sujet,
       text: texteFinal,
+      ...(html ? { html } : {}),
       from: expediteur,
       replyTo: process.env.PROSPECTION_REPLY_TO || undefined,
       headers: { 'List-Unsubscribe': `<${unClic}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
@@ -497,6 +604,33 @@ export async function envoyerAction(
   return { ok: true }
 }
 
+/**
+ * Enregistre la validation d'un message verrouillé par un membre de l'équipe. Refuse un message
+ * destiné à un contact désinscrit. N'envoie rien : l'appelant enchaîne avec envoyerAction.
+ */
+export async function validerAction(admin: Admin, actionId: string, userId: string): Promise<ResultatEnvoi> {
+  const { data } = await admin.from('prospection_actions').select('id, contact_id').eq('id', actionId).maybeSingle()
+  const action = data as { id: string; contact_id: string | null } | null
+  if (!action?.contact_id) return { ok: false, error: 'Message introuvable.' }
+  const { data: c } = await admin
+    .from('prospect_contacts')
+    .select('id, email, whatsapp, linkedin_url, desinscrit, poste_statut')
+    .eq('id', action.contact_id)
+    .maybeSingle()
+  const contact = c as (Coordonnees & { desinscrit: boolean; poste_statut: string | null }) | null
+  if (!contact || contact.desinscrit || (await desinscritAilleurs(admin, contact)) !== false) return { ok: false, error: 'Contact désinscrit.' }
+  if (contact.poste_statut === 'parti') return { ok: false, error: 'Ce contact a changé de poste.' }
+  const { data: valide, error } = await admin
+    .from('prospection_actions')
+    .update({ valide_le: maintenant(), valide_par: userId })
+    .eq('id', actionId)
+    .eq('validation_requise', true)
+    .in('statut', ['a_valider', 'echec'])
+    .select('id')
+  if (error || !valide || !(valide as unknown[]).length) return { ok: false, error: 'Validation impossible. Rechargez la page.' }
+  return { ok: true }
+}
+
 /** Désinscrit un contact (lien du pied d'email, réponse STOP, geste de l'équipe) et annule ses messages en attente. */
 export async function desinscrire(admin: Admin, contactId: string): Promise<boolean> {
   const { error } = await admin.from('prospect_contacts').update({ desinscrit: true, desinscrit_le: maintenant() }).eq('id', contactId)
@@ -507,6 +641,41 @@ export async function desinscrire(admin: Admin, contactId: string): Promise<bool
     .eq('contact_id', contactId)
     .in('statut', ['a_valider', 'echec'])
   return true
+}
+
+interface Coordonnees {
+  id: string
+  email: string | null
+  whatsapp: string | null
+  linkedin_url: string | null
+}
+
+/**
+ * La même personne s'est-elle désinscrite sous une autre fiche (même e-mail, WhatsApp ou LinkedIn) ?
+ * Null si la lecture échoue. WHY: une désinscription est définitive ; recréer le contact ne la contourne pas.
+ */
+export async function desinscritAilleurs(admin: Admin, c: Coordonnees): Promise<boolean | null> {
+  const { data, error } = await admin.from('prospect_contacts').select('id, email, whatsapp, linkedin_url').eq('desinscrit', true)
+  if (error) return null
+  return ((data ?? []) as Coordonnees[]).some((x) => x.id !== c.id && memePersonne(x, c))
+}
+
+const chiffres = (v: string | null) => (v ?? '').replace(/\D/g, '').slice(-8)
+
+/** Même e-mail, même WhatsApp ou même profil LinkedIn. */
+export function memePersonne(a: Omit<Coordonnees, 'id'>, b: Omit<Coordonnees, 'id'>): boolean {
+  const memeEmail = Boolean(a.email && b.email) && a.email!.trim().toLowerCase() === b.email!.trim().toLowerCase()
+  const memeWhatsapp = chiffres(a.whatsapp).length === 8 && chiffres(a.whatsapp) === chiffres(b.whatsapp)
+  const profil = cleLinkedin(a.linkedin_url)
+  return memeEmail || memeWhatsapp || (profil !== null && profil === cleLinkedin(b.linkedin_url))
+}
+
+function composerRh(v: Parameters<typeof composerEmailRh>[0]): ReturnType<typeof composerEmailRh> | null {
+  try {
+    return composerEmailRh(v)
+  } catch {
+    return null
+  }
 }
 
 // ---------- Aides ----------
@@ -544,7 +713,7 @@ async function trouverDoublon(admin: Admin, nom: string): Promise<string | null 
   return ((data ?? []) as { id: string; nom_entreprise: string }[]).find((e) => nomComparable(e.nom_entreprise) === cible)?.id ?? null
 }
 
-async function creerDiagnostic(admin: Admin, companyId: string, fiche: Fiche): Promise<string | null> {
+export async function creerDiagnostic(admin: Admin, companyId: string, fiche: Fiche): Promise<string | null> {
   // WHY: le catalogue de secours rend le questionnaire publiable tout de suite ; l'équipe peut
   // le régénérer avec le modèle depuis l'admin tant qu'il n'est pas publié.
   const catalogue = packGenerique(fiche.departements)

@@ -50,9 +50,30 @@ const SaisieSchema = z.object({
 
 export type SaisieFiche = z.input<typeof SaisieSchema>
 
-export interface Fiche extends Omit<z.output<typeof SaisieSchema>, 'departements'> {
-  departements: { id: string; label: string; famille: (typeof FAMILLES)[number]['id']; effectif: number }[]
+/**
+ * Fiche d'un prospect : effectifs, e-mail et téléphone peuvent être inconnus (null).
+ * WHY: schéma à part. Le formulaire public continue d'exiger ces trois informations.
+ */
+const SaisieProspectSchema = SaisieSchema.extend({
+  departements: z
+    .array(z.object({ label: texte(60), famille: z.enum(ids(FAMILLES)), effectif: z.number().int().min(1).max(5000).nullable() }))
+    .min(1)
+    .max(12),
+  contact: z.object({
+    nom: texte(120),
+    email: z.string().trim().toLowerCase().email().max(160).nullable(),
+    telephone: z.string().trim().min(6).max(30).nullable(),
+  }),
+})
+export type SaisieFicheProspect = z.input<typeof SaisieProspectSchema>
+
+/** `null` : information inconnue, à afficher « — » et à ne jamais remplacer par une estimation. */
+export interface Fiche extends Omit<z.output<typeof SaisieProspectSchema>, 'departements'> {
+  departements: { id: string; label: string; famille: (typeof FAMILLES)[number]['id']; effectif: number | null }[]
 }
+
+/** Vrai si l'effectif de chaque département est connu : condition des propositions de formation. */
+export const effectifsConnus = (fiche: Pick<Fiche, 'departements'>) => fiche.departements.every((d) => typeof d.effectif === 'number')
 
 const estObjet = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
@@ -80,8 +101,24 @@ export function ficheLisible(v: unknown): v is Fiche {
  * const lu = lireFiche(saisie, SECTEURS.map((s) => s.slug))
  * if (lu.ok) enregistrer(lu.fiche)
  */
-export function lireFiche(saisie: unknown, secteurs: string[]): { ok: true; fiche: Fiche } | { ok: false; error: string } {
-  const lu = SaisieSchema.safeParse(saisie)
+export function lireFiche(saisie: unknown, secteurs: string[]): LectureFiche {
+  return lireAvec(SaisieSchema, saisie, secteurs)
+}
+
+/**
+ * Même contrôle pour une entreprise prospectée, dont l'effectif, l'e-mail et le téléphone peuvent être null.
+ *
+ * @example
+ * lireFicheProspect({ …, contact: { nom: 'Awa Test', email: null, telephone: null } }, SLUGS_SECTEURS_DIAGNOSTIC)
+ */
+export function lireFicheProspect(saisie: unknown, secteurs: string[]): LectureFiche {
+  return lireAvec(SaisieProspectSchema, saisie, secteurs)
+}
+
+type LectureFiche = { ok: true; fiche: Fiche } | { ok: false; error: string }
+
+function lireAvec(schema: typeof SaisieSchema | typeof SaisieProspectSchema, saisie: unknown, secteurs: string[]): LectureFiche {
+  const lu = schema.safeParse(saisie)
   if (!lu.success) return { ok: false, error: 'Vérifiez les champs du formulaire.' }
   if (!secteurs.includes(lu.data.secteur)) return { ok: false, error: 'Choisissez un secteur dans la liste.' }
   const noms = lu.data.departements.map((d) => normaliser(d.label))

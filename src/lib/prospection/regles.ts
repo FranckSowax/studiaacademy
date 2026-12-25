@@ -2,7 +2,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto'
 import { z } from 'zod'
 import { CANAUX_MESSAGE, ETAPES, REPERE_LIEN } from './etapes'
 
-export { CANAUX_MESSAGE, ETAPES, LIBELLES_ETAPES, REPERE_LIEN, type CanalMessage, type Etape } from './etapes'
+export {
+  attendValidation, CANAUX_MESSAGE, ETAPES, LIBELLES_ETAPES, RAISON_VALIDATION, REPERE_ESSAI, REPERE_LIEN, type CanalMessage, type Etape,
+} from './etapes'
 
 /**
  * Règles de la prospection des entreprises : forme des données envoyées par l'agent,
@@ -87,6 +89,23 @@ export function nomComparable(nom: string): string {
     .replace(/\s+/g, '')
 }
 
+/**
+ * Clé d'un profil LinkedIn : adresse décodée, sans paramètres, pays ni barre finale ; null si ce n'en est pas une.
+ *
+ * @example
+ * cleLinkedin('https://ga.linkedin.com/in/awa-t%C3%A9st/?trk=x') // 'in/awa-tést'
+ */
+export function cleLinkedin(adresse: string | null | undefined): string | null {
+  try {
+    const u = new URL(adresse ?? '')
+    if (!/(^|\.)linkedin\.com$/i.test(u.hostname)) return null
+    const chemin = decodeURIComponent(u.pathname).normalize('NFC').toLowerCase().replace(/^\/+|\/+$/g, '')
+    return chemin || null
+  } catch {
+    return null
+  }
+}
+
 // ---------- Mode d'envoi ----------
 
 export interface Plafonds {
@@ -168,8 +187,11 @@ export function avecLien(contenu: string, lien: string | null): string | null {
   return lien ? contenu.split(REPERE_LIEN).join(lien) : null
 }
 
-/** Pied d'email : identité de l'expéditeur, origine des coordonnées, désinscription. */
-export function piedEmail(lienStop: string, sourceUrl: string, env: NodeJS.ProcessEnv = process.env): string {
+/**
+ * Pied d'email : identité de l'expéditeur, origine des coordonnées, désinscription.
+ * `origineExacte` remplace la phrase tirée de `sourceUrl` quand l'adresse n'y est pas publiée.
+ */
+export function piedEmail(lienStop: string, sourceUrl: string, origineExacte?: string | null, env: NodeJS.ProcessEnv = process.env): string {
   let origine = 'une source publique'
   try {
     origine = new URL(sourceUrl).hostname.replace(/^www\./, '')
@@ -178,7 +200,7 @@ export function piedEmail(lienStop: string, sourceUrl: string, env: NodeJS.Proce
   }
   return (
     `\n\n--\nStudia Academy — formations IA et numérique, Libreville (Gabon)\n${siteUrl(env)}\n\n` +
-    `Vous recevez ce message à titre professionnel : vos coordonnées sont publiées sur ${origine}. ` +
+    `${origineExacte ?? `Vous recevez ce message à titre professionnel : vos coordonnées sont publiées sur ${origine}.`} ` +
     `Pour ne plus recevoir de message de Studia Academy : ${lienStop}`
   )
 }
