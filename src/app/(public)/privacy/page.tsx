@@ -65,6 +65,10 @@ const sections: LegalSection[] = [
             <strong>Les données techniques</strong> nécessaires au fonctionnement et à la sécurité du site : adresse
             IP, type de navigateur, journaux d&apos;erreurs.
           </li>
+          <li>
+            <strong>Les données de navigation</strong>, lorsque les outils de mesure de Google sont activés : pages
+            consultées, provenance de la visite, type d&apos;appareil, actions sur le site.
+          </li>
         </ul>
       </>
     ),
@@ -80,6 +84,7 @@ const sections: LegalSection[] = [
         <li>répondre à vos messages et vous informer de vos inscriptions (e-mail, WhatsApp) ;</li>
         <li>produire les résultats demandés aux outils IA et au diagnostic entreprise ;</li>
         <li>améliorer nos formations à partir de statistiques d&apos;usage globales ;</li>
+        <li>mesurer la fréquentation du site et l&apos;efficacité de nos publicités, lorsque ces outils sont activés ;</li>
         <li>respecter nos obligations légales et comptables, et prévenir les fraudes.</li>
       </ul>
     ),
@@ -115,7 +120,10 @@ const sections: LegalSection[] = [
             <strong>WhatsApp (Meta)</strong> : acheminement des messages que nous échangeons avec vous ;
           </li>
           <li>
-            <strong>Google</strong> : uniquement si vous choisissez de vous connecter avec Google.
+            <strong>Google</strong> : connexion à votre compte, si vous choisissez de vous connecter avec Google ;
+            chargement de Google Tag Manager sur toutes les pages et, lorsqu&apos;ils sont activés, mesure
+            d&apos;audience (Google Analytics) et suivi de nos publicités (Google Ads). Voir{' '}
+            <a href="#cookies">Cookies et stockage dans le navigateur</a>.
           </li>
         </ul>
         <p>
@@ -155,7 +163,7 @@ const sections: LegalSection[] = [
     titre: 'Cookies et stockage dans le navigateur',
     contenu: (
       <>
-        <p>Le site n&apos;utilise que des cookies nécessaires à son fonctionnement :</p>
+        <p>Le site utilise des cookies nécessaires à son fonctionnement :</p>
         <ul>
           <li>les cookies de session, qui vous gardent connecté à votre compte ;</li>
           <li>
@@ -163,7 +171,29 @@ const sections: LegalSection[] = [
             l&apos;inscription.
           </li>
         </ul>
-        <p>Nous n&apos;utilisons pas de cookies publicitaires ni de traceurs de mesure d&apos;audience tiers sur le site.</p>
+        <p>
+          Le site charge aussi <strong>Google Tag Manager</strong>, un outil de Google qui sert à activer d&apos;autres
+          outils. Pour le charger, votre navigateur se connecte aux serveurs de Google, qui reçoivent alors votre
+          adresse IP et le type de votre navigateur. Il peut activer :
+        </p>
+        <ul>
+          <li>
+            <strong>Google Analytics</strong>, qui dépose des cookies pour mesurer la fréquentation du site (pages
+            consultées, durée et provenance des visites) ;
+          </li>
+          <li>
+            <strong>Google Ads</strong>, qui peut déposer des cookies publicitaires pour mesurer les résultats de nos
+            annonces et vous en proposer d&apos;autres.
+          </li>
+        </ul>
+        <p>
+          Vous pouvez bloquer ou supprimer ces cookies dans les réglages de votre navigateur ; le site continue de
+          fonctionner sans eux. Pour en savoir plus :{' '}
+          <a href="https://policies.google.com/privacy?hl=fr" target="_blank" rel="noopener noreferrer">
+            règles de confidentialité de Google
+          </a>
+          .
+        </p>
       </>
     ),
   },
@@ -228,7 +258,7 @@ export default function PrivacyPage() {
   return (
     <LegalPage
       titre="Politique de confidentialité"
-      miseAJour="12 décembre 2026"
+      miseAJour="26 décembre 2026"
       intro={
         <p>
           Cette page explique simplement quelles données Studia Academy collecte quand vous utilisez le site et nos
