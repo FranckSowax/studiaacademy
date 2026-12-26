@@ -67,6 +67,8 @@ export const metadata: Metadata = {
   },
 };
 
+const GTM_ID = "GTM-T5WQL5DM";
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -74,6 +76,18 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="fr">
+      <head>
+        {/* Google Tag Manager : code d'installation fourni par Google. Une seule balise Google par
+            page : les autres outils (Analytics, Ads) s'ajoutent dans Tag Manager, pas ici. */}
+        <script async src={`https://www.googletagmanager.com/gtm.js?id=${GTM_ID}`} />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());`,
+          }}
+        />
+      </head>
       <body
         className={`${poppins.variable} ${inter.variable} ${geistMono.variable} antialiased`}
       >
