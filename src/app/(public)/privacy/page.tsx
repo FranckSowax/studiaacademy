@@ -214,8 +214,8 @@ const sections: LegalSection[] = [
         </ul>
         <p>
           Écrivez-nous à <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> ou sur WhatsApp au {CONTACT_WHATSAPP}.
-          Nous répondons dans un délai d&apos;un mois. Vous pouvez aussi saisir la Commission nationale pour la
-          protection des données à caractère personnel (CNPDCP).
+          Nous répondons dans un délai d&apos;un mois. Vous pouvez aussi saisir l&apos;Autorité pour la
+          protection des données personnelles et de la vie privée (APDPVP).
         </p>
       </>
     ),
