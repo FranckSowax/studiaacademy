@@ -81,13 +81,11 @@ function CarteFenetre({ f }: { f: Fenetre }) {
           )}
         </>
       )}
-      <div className="mt-auto pt-3">
-        {f.toutVoir.externe ? (
-          <a href={f.toutVoir.href} target="_blank" rel="noreferrer" className={lien}>{f.toutVoir.label} <ExternalLink className="h-4 w-4" aria-hidden /></a>
-        ) : (
+      {f.toutVoir && (
+        <div className="mt-auto pt-3">
           <Link href={f.toutVoir.href} className={lien}>{f.toutVoir.label} <ArrowRight className="h-4 w-4" aria-hidden /></Link>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   )
 }
@@ -115,9 +113,13 @@ export function FenetresTaches({ fenetres }: { fenetres: Fenetre[] }) {
       {vides.length > 0 && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-[#f0ebe3] bg-white px-4 py-3 text-sm text-[#52514e]">
           <span className="inline-flex items-center gap-1.5 font-semibold text-[#006300]"><CheckCircle2 className="h-4 w-4" aria-hidden />À jour</span>
-          {vides.map((f) => (
-            <Link key={f.cle} href={f.toutVoir.href} target={f.toutVoir.externe ? '_blank' : undefined} className="hover:text-[#a84d16] hover:underline">{f.titre}</Link>
-          ))}
+          {vides.map((f) =>
+            f.toutVoir ? (
+              <Link key={f.cle} href={f.toutVoir.href} className="hover:text-[#a84d16] hover:underline">{f.titre}</Link>
+            ) : (
+              <span key={f.cle}>{f.titre}</span>
+            ),
+          )}
         </p>
       )}
     </section>

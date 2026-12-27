@@ -33,13 +33,11 @@ export interface Fenetre {
   par: string
   aide: string
   taches: Tache[]
-  toutVoir: { href: string; label: string; externe?: boolean }
+  /** Page de l'admin qui liste ces tâches ; absente quand il n'y en a pas. */
+  toutVoir?: { href: string; label: string }
   /** Vrai : les données n'ont pas pu être lues (à ne pas confondre avec « rien à faire »). */
   indisponible: boolean
 }
-
-/** Interface de pilotage des agents, où Franck valide les publications. */
-export const URL_PILOTAGE = 'https://motion-control-tracker-production.up.railway.app/'
 
 const INFOS: Record<CleFenetre, Omit<Fenetre, 'cle' | 'taches' | 'indisponible'>> = {
   messages: {
@@ -70,7 +68,6 @@ const INFOS: Record<CleFenetre, Omit<Fenetre, 'cle' | 'taches' | 'indisponible'>
     titre: 'Publications à valider',
     par: 'Maya',
     aide: 'Publications en attente de votre accord ou en échec.',
-    toutVoir: { href: URL_PILOTAGE, label: 'Ouvrir l’interface de pilotage', externe: true },
   },
   concours: {
     titre: 'Concours et certifications',

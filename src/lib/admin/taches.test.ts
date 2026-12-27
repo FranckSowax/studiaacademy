@@ -15,6 +15,11 @@ const entreprise = (e: Partial<LigneEntreprise>): LigneEntreprise => ({
 })
 
 describe('fenetre', () => {
+  it('ne renvoie jamais hors du site : les liens « tout voir » sont internes', () => {
+    const cles = ['messages', 'courriers', 'suites', 'publications', 'concours', 'whatsapp'] as const
+    for (const cle of cles) expect(fenetre(cle, []).toutVoir?.href ?? '/').toMatch(/^\/(?!\/)/)
+    expect(fenetre('publications', []).toutVoir).toBeUndefined()
+  })
   it('distingue « rien à faire » d’une lecture impossible', () => {
     expect(fenetre('messages', [])).toMatchObject({ taches: [], indisponible: false })
     expect(fenetre('messages', null)).toMatchObject({ taches: [], indisponible: true })
