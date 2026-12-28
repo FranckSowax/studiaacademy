@@ -13,6 +13,7 @@ const CHAMP = 'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.
 const BOUTON = 'inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-[#e97e42] px-5 font-semibold text-white disabled:opacity-50'
 
 const dateLongue = (jour: string) => new Date(`${jour}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+const dateCourte = (jour: string) => new Date(`${jour}T12:00:00Z`).toLocaleDateString('fr-FR', { dateStyle: 'medium', timeZone: 'UTC' })
 const majuscule = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 
 /** Une durée et sa barre, à l'échelle de la plus longue des trois mesures. */
@@ -121,7 +122,7 @@ function CarteTache({ espaceId, tache, echeances, courante }: { espaceId: string
             libelle={majuscule(e.libelle)}
             minutes={pointDe(tache, e.jours)?.minutes ?? null}
             max={max}
-            detail={!e.ouverte ? `le ${dateLongue(e.ouvreLe)}` : e.jours === courante?.jours ? 'à remplir' : 'non rempli'}
+            detail={!e.ouverte ? dateCourte(e.ouvreLe) : e.jours === courante?.jours ? 'à remplir' : 'non rempli'}
           />
         ))}
       </dl>
