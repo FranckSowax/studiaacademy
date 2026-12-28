@@ -34,7 +34,7 @@ export function EntrepriseRelance({
   const tropNombreux = suivi.a_envoyer > DESTINATAIRES_MAX
     ? `Une relance porte sur ${DESTINATAIRES_MAX} participants au plus (${suivi.a_envoyer} ici).`
     : null
-  const blocage = !publie ? 'Publiez l’espace de ressources avant de relancer.' : (suivi.blocage ?? tropNombreux)
+  const blocage = !publie ? 'Publiez d’abord la page (étape 1).' : (suivi.blocage ?? tropNombreux)
   const reponses = suivi.destinataires.filter((d) => d.reponse !== null)
   const questions = reponses.filter((d) => d.question_clinique).map((d) => `- ${d.question_clinique}`)
   const r = suivi.resume
@@ -55,7 +55,7 @@ export function EntrepriseRelance({
 
   return (
     <div className="space-y-3 rounded-xl border p-3">
-      <p className="text-sm font-semibold text-gray-900">Relance des participants</p>
+      <p className="text-sm font-semibold text-gray-900">2. Inviter les participants à ouvrir leur suivi</p>
 
       {suivi.envois.length > 0 && (
         <p className="text-sm text-gray-700">
@@ -117,7 +117,7 @@ export function EntrepriseRelance({
           </label>
           <Button size="sm" disabled={enCours || !confirme || suivi.a_envoyer === 0 || tropNombreux !== null} onClick={envoyer}>
             {enCours ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-            {suivi.envois.length > 0 ? 'Relancer ceux qui ne sont pas à jour' : 'Relancer les participants'}
+            {suivi.envois.length > 0 ? 'Relancer ceux qui ne sont pas à jour' : 'Envoyer l’invitation'}
           </Button>
         </div>
       )}
