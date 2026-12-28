@@ -6,8 +6,10 @@ const admin = vi.hoisted(() => ({ createAdminClient: vi.fn() }))
 const runner = vi.hoisted(() => ({ runAllDrips: vi.fn(), runFlux: vi.fn(), diffusionInstalled: vi.fn() }))
 
 const purge = vi.hoisted(() => ({ purgeExpiredLibrary: vi.fn() }))
+const concours = vi.hoisted(() => ({ passerSuiviConcours: vi.fn() }))
 
 vi.mock('@/lib/inbox/library-purge', () => purge)
+vi.mock('@/lib/concours/suivi', () => concours)
 vi.mock('@/lib/inbox/identity', () => identity)
 vi.mock('@/lib/supabase/admin', () => admin)
 vi.mock('@/lib/diffusion/runner', async (original) => ({ ...(await original<object>()), ...runner }))
@@ -76,19 +78,23 @@ describe('tâche planifiée', () => {
     vi.unstubAllEnvs()
   })
 
-  it('nettoie la médiathèque au passage normal, jamais lors d’un essai, et survit à un échec', async () => {
+  it('nettoie la médiathèque et passe le suivi des concours au passage normal, jamais lors d’un essai, et survit à un échec', async () => {
     vi.stubEnv('INBOX_CRON_SECRET', 'secret-de-test-assez-long')
     runner.runAllDrips.mockResolvedValue([])
     const run = (body?: unknown) =>
       CRON(req('/api/inbox/jobs/diffusion', { method: 'POST', body, headers: { authorization: 'Bearer secret-de-test-assez-long' } }))
     for (const body of [{ dry: true }, { force: true }, { slot: 1 }]) await run(body)
     expect(purge.purgeExpiredLibrary).not.toHaveBeenCalled()
+    expect(concours.passerSuiviConcours).not.toHaveBeenCalled()
+    const bilan = { ouverts: 1, envoyes: 0, echecs: 0, fichiers_supprimes: 0 }
+    concours.passerSuiviConcours.mockResolvedValueOnce(bilan)
     purge.purgeExpiredLibrary.mockResolvedValueOnce(4)
-    expect(await (await run()).json()).toEqual({ results: [], purged: 4 })
+    expect(await (await run()).json()).toEqual({ results: [], purged: 4, suivi: bilan })
     purge.purgeExpiredLibrary.mockRejectedValueOnce(new Error('stockage'))
+    concours.passerSuiviConcours.mockRejectedValueOnce(new Error('base'))
     const failed = await run()
     expect(failed.status).toBe(200)
-    expect(await failed.json()).toEqual({ results: [], purged: null })
+    expect(await failed.json()).toEqual({ results: [], purged: null, suivi: null })
     vi.unstubAllEnvs()
   })
 })

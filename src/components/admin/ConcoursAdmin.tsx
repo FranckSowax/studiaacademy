@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Bot, ExternalLink, ImageIcon, Pencil, Star, Upload } from 'lucide-react'
 import { VignetteConcours } from '@/components/concours/ConcoursCard'
+import { ConcoursSuivi } from '@/components/admin/ConcoursSuivi'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BadgeStatut, BadgeZone } from '@/components/concours/ConcoursCard'
@@ -36,19 +37,25 @@ import {
   ZONES,
 } from '@/lib/concours/regles'
 import type { ConcoursAdmin, InscriptionConcours } from '@/lib/concours/service'
+import type { Dossier } from '@/lib/concours/suivi'
+import { ouvrirSuivi } from '@/lib/concours/suivi-admin-actions'
+import type { ModeEnvoi } from '@/lib/concours/suivi-regles'
 
 interface Props {
   fiches: ConcoursAdmin[]
   demandes: InscriptionConcours[]
   /** Ligne à montrer à l'arrivée (lien du tableau de bord). */
-  ouvrir?: { fiche?: string; demande?: string }
+  ouvrir?: { fiche?: string; demande?: string; dossier?: string }
+  /** Dossiers des candidats inscrits. */
+  suivi: { dossiers: Dossier[]; erreur: string | null; envoi: ModeEnvoi }
   aujourdHui: string
 }
 
 /** Admin — calendrier de Cléo (publication, corrections, prix) et demandes reçues du site. */
-export function ConcoursAdmin({ fiches, demandes, aujourdHui, ouvrir }: Props) {
+export function ConcoursAdmin({ fiches, demandes, aujourdHui, ouvrir, suivi }: Props) {
   const nouvelles = demandes.filter((d) => d.statut === 'nouvelle').length
   const brouillons = fiches.filter((f) => !f.publie).length
+  const aEnvoyer = suivi.dossiers.reduce((n, d) => n + d.messages.filter((m) => m.statut === 'a_valider').length, 0)
   return (
     <div className="space-y-6">
       <div>
@@ -61,7 +68,7 @@ export function ConcoursAdmin({ fiches, demandes, aujourdHui, ouvrir }: Props) {
           </Link>
         </p>
       </div>
-      <Tabs defaultValue={ouvrir?.fiche ? 'fiches' : ouvrir?.demande || nouvelles ? 'demandes' : 'fiches'}>
+      <Tabs defaultValue={ouvrir?.dossier !== undefined ? 'suivi' : ouvrir?.fiche ? 'fiches' : ouvrir?.demande || nouvelles ? 'demandes' : 'fiches'}>
         <TabsList>
           <TabsTrigger value="fiches">
             Fiches ({fiches.length}){brouillons ? ` · ${brouillons} brouillon${brouillons > 1 ? 's' : ''}` : ''}
@@ -69,12 +76,18 @@ export function ConcoursAdmin({ fiches, demandes, aujourdHui, ouvrir }: Props) {
           <TabsTrigger value="demandes">
             Demandes ({demandes.length}){nouvelles ? ` · ${nouvelles} nouvelle${nouvelles > 1 ? 's' : ''}` : ''}
           </TabsTrigger>
+          <TabsTrigger value="suivi">
+            Suivi ({suivi.dossiers.length}){aEnvoyer ? ` · ${aEnvoyer} message${aEnvoyer > 1 ? 's' : ''}` : ''}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="fiches" className="mt-4">
           <Fiches fiches={fiches} aujourdHui={aujourdHui} ouverte={ouvrir?.fiche} />
         </TabsContent>
         <TabsContent value="demandes" className="mt-4">
-          <Demandes demandes={demandes} />
+          <Demandes demandes={demandes} suivies={new Set(suivi.dossiers.map((d) => d.inscription_id))} />
+        </TabsContent>
+        <TabsContent value="suivi" className="mt-4">
+          <ConcoursSuivi {...suivi} aujourdHui={aujourdHui} ouvert={ouvrir?.dossier} />
         </TabsContent>
       </Tabs>
     </div>
@@ -440,7 +453,7 @@ function ImageEdition({
   )
 }
 
-function Demandes({ demandes }: { demandes: InscriptionConcours[] }) {
+function Demandes({ demandes, suivies }: { demandes: InscriptionConcours[]; suivies: Set<string> }) {
   const [filtre, setFiltre] = useState<StatutInscription | ''>('')
   const { enCours, erreur, lancer } = useAction()
   const [notes, setNotes] = useState<Record<string, string>>({})
@@ -528,6 +541,11 @@ function Demandes({ demandes }: { demandes: InscriptionConcours[] }) {
             >
               Enregistrer
             </button>
+            {!suivies.has(d.id) && d.statut !== 'abandon' && (
+              <button type="button" disabled={enCours} onClick={() => lancer(() => ouvrirSuivi(d.id))} className="rounded-md border px-3 py-1.5 hover:bg-gray-50">
+                Ouvrir le suivi
+              </button>
+            )}
           </div>
         </div>
       ))}

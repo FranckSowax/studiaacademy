@@ -107,3 +107,32 @@ export async function acknowledgeSiteRequest(
     return { sent: false, reason: 'envoi impossible' }
   }
 }
+
+/**
+ * Envoie au client un message de suivi dans sa conversation /messagerie (créée
+ * au besoin) et l'y inscrit. Contrairement à l'accusé, la conversation n'est pas
+ * rouverte : le message n'attend pas de réponse de l'équipe. Ne lève jamais.
+ */
+export async function sendSiteFollowUp(
+  rawPhone: string,
+  request: SiteRequest,
+  text: string,
+  author: { id: string; name: string },
+): Promise<SiteRequestAckResult> {
+  const phone = normalizePhone(rawPhone)
+  if (!isValidPhone(phone)) return { sent: false, reason: 'numéro invalide' }
+  if (isOwnNumber(phone)) return { sent: false, reason: 'numéro Studia' }
+  if (!(await consumeRateLimit(`wa:to:${phone}`, RATE_LIMITS.whatsappPerRecipient))) {
+    return { sent: false, reason: 'quota atteint' }
+  }
+  try {
+    const conv = await upsertSiteConversation(phone, request)
+    if (!conv) return { sent: false, reason: 'envoi impossible' }
+    const raw = await sendTextToChat(conv.chat_id, text)
+    await recordSentMessage(raw, author)
+    return { sent: true, conversationId: conv.id }
+  } catch (error) {
+    console.error('[site-request] suivi non envoyé:', error instanceof Error ? error.message : 'erreur')
+    return { sent: false, reason: 'envoi impossible' }
+  }
+}

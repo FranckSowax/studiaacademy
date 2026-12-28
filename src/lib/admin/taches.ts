@@ -312,10 +312,26 @@ export interface LigneDemande {
   concours: string
 }
 
+/** Ce que les dossiers des inscrits attendent de l'équipe. */
+export interface CompteSuivi {
+  messages: number
+  pieces: number
+  rdv: number
+}
+
 export const JOURS_LIMITE = 14
 
-/** Demandes de candidats, puis dates limites proches, puis brouillons de Cléo à relire. */
-export function tachesConcours(fiches: LigneConcours[], demandes: LigneDemande[], aujourdHui: string): Tache[] {
+/** Demandes de candidats, puis suivi des inscrits, puis dates limites proches, puis brouillons de Cléo à relire. */
+export function tachesConcours(fiches: LigneConcours[], demandes: LigneDemande[], aujourdHui: string, suivi: CompteSuivi | null = null): Tache[] {
+  const inscrits = (
+    [
+      ['rdv', suivi?.rdv, 'rendez-vous à confirmer', 'rendez-vous à confirmer'],
+      ['pieces', suivi?.pieces, 'pièce à vérifier', 'pièces à vérifier'],
+      ['messages', suivi?.messages, 'message WhatsApp à valider', 'messages WhatsApp à valider'],
+    ] as const
+  ).flatMap(([cle, n, un, plusieurs]) =>
+    n ? [{ id: `suivi-${cle}`, titre: `${n} ${n > 1 ? plusieurs : un}`, etiquette: 'Inscrits', detail: 'Suivi des candidats inscrits', href: '/admin/concours?dossier=' }] : [],
+  )
   const recues = demandes.map((d) => ({
     id: `demande-${d.id}`,
     titre: d.nom,
@@ -345,7 +361,7 @@ export function tachesConcours(fiches: LigneConcours[], demandes: LigneDemande[]
       detail: 'Fiche à relire et publier',
       href: `/admin/concours?fiche=${f.id}#fiche-${f.id}`,
     }))
-  return [...recues, ...limites, ...brouillons]
+  return [...recues, ...inscrits, ...limites, ...brouillons]
 }
 
 // ── Messagerie : relances ───────────────────
