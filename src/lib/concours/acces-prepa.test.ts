@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 
-import { ouvrirAccesApresPaiement, reclamerPrepasPayees } from './acces-prepa'
+import { lireEtapesPayees, ouvrirAccesApresPaiement, reclamerPrepasPayees } from './acces-prepa'
 
 type Ligne = Record<string, unknown>
 
@@ -26,6 +26,7 @@ function fauxClient(tables: { demandes: Ligne[]; inscription?: Ligne | null }) {
         if (cle === 'maybeSingle' || cle === 'single') {
           return async () => {
             if (table === 'concours_inscriptions') return { data: tables.demandes[0] ?? null, error: null }
+            if (table === 'concours') return { data: { etapes: ['Créer son compte'] }, error: null }
             if (table === 'formations') return { data: { slug: 'prepa-tcf' }, error: null }
             if (table === 'formation_enrollments' && op === 'select') return { data: tables.inscription ?? null, error: null }
             return { data: { id: 'enr-1' }, error: null }
@@ -102,5 +103,27 @@ describe('reclamerPrepasPayees', () => {
     const nonVerifie = fauxClient({ demandes: [] })
     await reclamerPrepasPayees(nonVerifie.client, 'c-1', { id: 'u-9', email: 'awa@exemple.ga', email_confirmed_at: null })
     expect(nonVerifie.filtres).toHaveLength(0)
+  })
+})
+
+describe('lireEtapesPayees', () => {
+  const user = { id: 'u-1', email: 'Eleve@Exemple.com', email_confirmed_at: '2026-12-01T00:00:00Z' }
+
+  it('ne montre rien sans paiement', async () => {
+    const { client } = fauxClient({ demandes: [] })
+    expect(await lireEtapesPayees(client, 'c-1', user, false)).toEqual([])
+  })
+
+  it('montre les étapes après paiement, ou à l’élève déjà inscrit', async () => {
+    const { client, filtres } = fauxClient({ demandes: [{ id: 'dem-1' }] })
+    expect(await lireEtapesPayees(client, 'c-1', user, false)).toEqual(['Créer son compte'])
+    expect(filtres).toEqual(['user_id.eq.u-1,and(user_id.is.null,email.eq.eleve@exemple.com)'])
+    expect(await lireEtapesPayees(fauxClient({ demandes: [] }).client, 'c-1', user, true)).toEqual(['Créer son compte'])
+  })
+
+  it('ignore une adresse non vérifiée', async () => {
+    const { client, filtres } = fauxClient({ demandes: [] })
+    await lireEtapesPayees(client, 'c-1', { ...user, email_confirmed_at: null }, false)
+    expect(filtres).toEqual([])
   })
 })

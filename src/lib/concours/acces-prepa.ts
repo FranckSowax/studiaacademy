@@ -121,6 +121,45 @@ export async function ouvrirAccesApresPaiement(admin: Admin, inscriptionId: stri
   }
 }
 
+interface Utilisateur {
+  id: string
+  email?: string | null
+  email_confirmed_at?: string | null
+}
+
+/**
+ * Adresse utilisable pour retrouver une demande faite sans compte.
+ * WHY: l'e-mail n'est retenu que vérifié, sinon n'importe qui pourrait
+ * créer un compte à l'adresse d'un payeur et prendre son accès.
+ */
+function emailVerifie(user: Utilisateur): string | null {
+  const brut = user.email && user.email_confirmed_at ? user.email.trim().toLowerCase() : null
+  // Seules les adresses simples entrent dans le filtre PostgREST (ni virgule ni parenthèse).
+  return brut && /^[a-z0-9._%+-]+@[a-z0-9.-]+$/.test(brut) ? brut : null
+}
+
+/**
+ * Étapes d'inscription d'un concours, réservées à qui a payé sur sa fiche
+ * (préparation ou aide à l'inscription) ou suit déjà sa préparation (`dejaInscrit`).
+ * Liste vide sinon, et en cas de panne : le contenu vendu ne s'affiche jamais par défaut.
+ */
+export async function lireEtapesPayees(admin: Admin, concoursId: string, user: Utilisateur, dejaInscrit: boolean): Promise<string[]> {
+  try {
+    if (!dejaInscrit) {
+      const email = emailVerifie(user)
+      const requete = admin.from('concours_inscriptions').select('id').eq('concours_id', concoursId).eq('paiement_statut', 'paye')
+      const { data } = await (
+        email ? requete.or(`user_id.eq.${user.id},and(user_id.is.null,email.eq.${email})`) : requete.eq('user_id', user.id)
+      ).limit(1)
+      if (!data?.length) return []
+    }
+    const { data } = await admin.from('concours').select('etapes').eq('id', concoursId).maybeSingle()
+    return (data?.etapes as string[] | undefined) ?? []
+  } catch {
+    return []
+  }
+}
+
 /**
  * Élève connecté sur une fiche concours : ouvre les préparations qu'il a payées
  * sur cette fiche et dont l'accès n'est pas encore ouvert (demande faite sous
@@ -130,12 +169,10 @@ export async function ouvrirAccesApresPaiement(admin: Admin, inscriptionId: stri
 export async function reclamerPrepasPayees(
   admin: Admin,
   concoursId: string,
-  user: { id: string; email?: string | null; email_confirmed_at?: string | null },
+  user: Utilisateur,
 ): Promise<string | null> {
   try {
-    const brut = user.email && user.email_confirmed_at ? user.email.trim().toLowerCase() : null
-    // Seules les adresses simples entrent dans le filtre PostgREST (ni virgule ni parenthèse).
-    const email = brut && /^[a-z0-9._%+-]+@[a-z0-9.-]+$/.test(brut) ? brut : null
+    const email = emailVerifie(user)
     let requete = admin
       .from('concours_inscriptions')
       .select(COLONNES)
@@ -143,8 +180,6 @@ export async function reclamerPrepasPayees(
       .eq('paiement_statut', 'paye')
       .is('enrollment_id', null)
       .not('formation_id', 'is', null)
-    // WHY: l'e-mail n'est retenu que vérifié, sinon n'importe qui pourrait
-    // créer un compte à l'adresse d'un payeur et prendre son accès.
     requete = email ? requete.or(`user_id.eq.${user.id},and(user_id.is.null,email.eq.${email})`) : requete.eq('user_id', user.id)
     const { data, error } = await requete.limit(5)
     if (error || !data) return null

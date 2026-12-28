@@ -43,7 +43,6 @@ const base = (over: Partial<Concours> = {}): Concours => ({
   statut: 'prevu',
   frais: null,
   pieces: [],
-  etapes: [],
   pieges: [],
   url_officielle: null,
   fiabilite: 'officiel',
