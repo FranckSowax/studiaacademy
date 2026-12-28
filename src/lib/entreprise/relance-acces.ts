@@ -5,6 +5,7 @@ import { empreinteJeton } from './bilan-jeton'
 import { participantsEntreprise } from './dossier-regles'
 import { lireEspacePublie, type EspacePublic } from './ressources-acces'
 import type { Espace } from './ressources-regles'
+import { lireComptesAJour } from './suivi-acces'
 import {
   calculerDestinataires, estReponse, lienValide, peutEnvoyer, resumerReponses, type Decompte, type ReponseRelance, type ResumeReponses,
 } from './relance-regles'
@@ -112,11 +113,20 @@ async function lireEquipe(admin: Admin): Promise<{ adresses: Set<string>; compte
   return { adresses, comptes }
 }
 
+/** Adresses des participants à jour de leur suivi : les relancer n'aurait pas de sens. */
+async function lireAdressesAJour(admin: Admin, espaceId: string, dateFormation: string | null, maintenant: number): Promise<Set<string>> {
+  const lu = await lireComptesAJour(admin, espaceId, dateFormation, maintenant)
+  if (!lu.ok) throw new LectureRelanceImpossible('suivi', lu.code)
+  if (lu.comptes.length === 0) return new Set()
+  const profils = verifier(await admin.from('profiles').select('email').in('id', lu.comptes), 'profils du suivi')
+  return new Set(((profils.data ?? []) as { email: string | null }[]).flatMap((p) => (p.email ? [p.email.trim().toLowerCase()] : [])))
+}
+
 /**
  * Tout ce qu'il faut pour décider d'un envoi : destinataires possibles, envois passés, réponses.
  * Lève `LectureRelanceImpossible` si une lecture échoue.
  */
-export async function lireContexteEnvoi(admin: Admin, espace: Espace): Promise<ContexteEnvoi> {
+export async function lireContexteEnvoi(admin: Admin, espace: Espace, maintenant: number): Promise<ContexteEnvoi> {
   const lien = verifier(
     await admin.from('company_sessions').select('live_session_id').eq('id', espace.company_session_id).maybeSingle(),
     'session entreprise',
@@ -140,17 +150,18 @@ export async function lireContexteEnvoi(admin: Admin, espace: Espace): Promise<C
       : { data: [] }
   const destinataires = ((lignes.data ?? []) as Ligne[]).map(versDestinataire)
 
-  const [desinscrits, equipe] = await Promise.all([
+  const [desinscrits, equipe, aJour] = await Promise.all([
     emails.length > 0
       ? admin.from('formation_desinscriptions').select('email').in('email', emails).then((r) => verifier(r, 'désinscriptions'))
       : Promise.resolve({ data: [] }),
     lireEquipe(admin),
+    lireAdressesAJour(admin, espace.id, s?.date_formation ?? null, maintenant),
   ])
   const decompte = calculerDestinataires(participants, {
     desinscrits: new Set(((desinscrits.data ?? []) as { email: string }[]).map((d) => d.email.toLowerCase())),
     equipe: equipe.adresses,
     comptesEquipe: equipe.comptes,
-    ontRepondu: new Set(destinataires.filter((d) => d.reponse !== null).map((d) => d.email.toLowerCase())),
+    ontRepondu: aJour,
   })
   return { decompte, datesEnvois: envois.map((e) => e.created_at), envois, destinataires }
 }
@@ -170,7 +181,7 @@ export interface SuiviRelance {
 
 async function lireSuivi(admin: Admin, espace: Espace, maintenant: number): Promise<SuiviRelance> {
   try {
-    const c = await lireContexteEnvoi(admin, espace)
+    const c = await lireContexteEnvoi(admin, espace, maintenant)
     const permis = peutEnvoyer(c.datesEnvois, maintenant)
     return {
       envois: c.envois,
@@ -199,18 +210,11 @@ export async function lireSuiviRelances(admin: Admin, espaces: Espace[], mainten
   return Object.fromEntries(espaces.map((espace, i) => [espace.id, suivis[i]]))
 }
 
-/** Ce que voit le participant de sa propre réponse. */
+/** Le participant désigné par son lien personnel. */
 export interface DestinataireParticipant {
   id: string
   email: string
   prenom: string | null
-  reponse: ReponseRelance | null
-  tache: string | null
-  temps_avant_min: number | null
-  temps_apres_min: number | null
-  question_clinique: string | null
-  /** Date de l'alerte « aide » déjà envoyée au responsable, sinon null. */
-  aide_signalee_le: string | null
   desinscrit: boolean
 }
 
@@ -227,7 +231,7 @@ export async function lireDestinataireParJeton(
   if (!empreinte) return null
   const ligne = await admin
     .from('formation_relance_destinataires')
-    .select(`${COLONNES_DESTINATAIRE}, aide_signalee_le`)
+    .select(COLONNES_DESTINATAIRE)
     .eq('jeton_empreinte', empreinte)
     .maybeSingle()
   if (!ligne.data) return null
@@ -240,11 +244,7 @@ export async function lireDestinataireParJeton(
   const desinscription = await admin.from('formation_desinscriptions').select('email').eq('email', d.email.toLowerCase()).maybeSingle()
   return {
     espace,
-    destinataire: {
-      id: d.id, email: d.email, prenom: d.prenom, reponse: d.reponse, tache: d.tache, temps_avant_min: d.temps_avant_min,
-      temps_apres_min: d.temps_apres_min, question_clinique: d.question_clinique,
-      aide_signalee_le: chaine((ligne.data as Ligne).aide_signalee_le), desinscrit: !!desinscription.data,
-    },
+    destinataire: { id: d.id, email: d.email, prenom: d.prenom, desinscrit: !!desinscription.data },
   }
 }
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ParticipantEntreprise } from './dossier-regles'
 import {
-  calculerDestinataires, lienValide, lireRelanceInput, lireReponseInput, mediane, peutEnvoyer, resumerReponses,
+  calculerDestinataires, lienValide, lireRelanceInput, mediane, peutEnvoyer, resumerReponses,
 } from './relance-regles'
 
 const JOUR = 86_400_000
@@ -51,23 +51,6 @@ describe('lireRelanceInput', () => {
   it('refuse un objet sur plusieurs lignes ou un message trop court', () => {
     expect(lireRelanceInput({ objet: 'a\nBcc: x', message: 'Bonjour, voici vos ressources.' }).ok).toBe(false)
     expect(lireRelanceInput({ objet: 'Vos ressources', message: 'court' }).ok).toBe(false)
-  })
-})
-
-describe('lireReponseInput', () => {
-  it('garde les temps seulement pour « fait »', () => {
-    expect(lireReponseInput({ reponse: 'fait', tache: ' Compte rendu ', temps_avant_min: '45', temps_apres_min: 5 })).toEqual({
-      ok: true, valeurs: { reponse: 'fait', tache: 'Compte rendu', temps_avant_min: 45, temps_apres_min: 5, question_clinique: null },
-    })
-    const r = lireReponseInput({ reponse: 'pas_encore', temps_avant_min: 45 })
-    expect(r.ok && r.valeurs.temps_avant_min).toBeNull()
-  })
-  it('ignore un temps absurde', () => {
-    const r = lireReponseInput({ reponse: 'fait', temps_avant_min: -3, temps_apres_min: 99999 })
-    expect(r.ok && [r.valeurs.temps_avant_min, r.valeurs.temps_apres_min]).toEqual([null, null])
-  })
-  it('refuse une réponse inconnue', () => {
-    expect(lireReponseInput({ reponse: 'peut-etre' }).ok).toBe(false)
   })
 })
 

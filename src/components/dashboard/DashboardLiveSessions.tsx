@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { FolderOpen, Presentation, PlayCircle } from 'lucide-react'
+import { Presentation, PlayCircle, Target } from 'lucide-react'
 import { lireMesEspaces } from '@/lib/entreprise/ressources-participant-actions'
 
 interface LiveParticipation {
@@ -86,10 +86,10 @@ export function DashboardLiveSessions() {
             <span className="font-bold text-gray-900">{p.score.toLocaleString('fr-FR')} pts</span>
             {espaces[p.session_code] && (
               <Link
-                href={`/dashboard/ressources/${espaces[p.session_code]}`}
+                href={`/dashboard/suivi/${espaces[p.session_code]}`}
                 className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#e97e42] px-3 text-sm font-semibold text-[#a84d16] hover:bg-[#fff7ed]"
               >
-                <FolderOpen className="h-4 w-4" /> Mes ressources
+                <Target className="h-4 w-4" /> Mon suivi
               </Link>
             )}
             {p.lien_finale && (

@@ -39,7 +39,7 @@ export async function envoyerRelance(
 
   let contexte: ContexteEnvoi
   try {
-    contexte = await lireContexteEnvoi(admin, espace)
+    contexte = await lireContexteEnvoi(admin, espace, Date.now())
   } catch (e) {
     if (!(e instanceof LectureRelanceImpossible)) throw e
     console.error(e.message)
@@ -48,7 +48,7 @@ export async function envoyerRelance(
   const permis = peutEnvoyer(contexte.datesEnvois, Date.now())
   if (!permis.ok) return permis
   const destinataires = contexte.decompte.destinataires
-  if (destinataires.length === 0) return { ok: false, error: 'Aucun participant à relancer : pas d’e-mail, déjà répondu ou désinscrit.' }
+  if (destinataires.length === 0) return { ok: false, error: 'Aucun participant à relancer : pas d’e-mail, suivi déjà à jour ou désinscrit.' }
   if (destinataires.length > DESTINATAIRES_MAX) return { ok: false, error: `Une relance porte sur ${DESTINATAIRES_MAX} participants au plus.` }
 
   const relance = await admin
@@ -84,7 +84,10 @@ export async function envoyerRelance(
   // Un seul appel Resend pour tout le lot (100 au plus) : pas de refus 429 en
   // cours de route. La clé d'idempotence (id de la relance) protège le nouvel essai.
   const messages = prepares.map((d) => {
-    const mail = composerEmailRelance({ prenom: d.prenom, objet: lu.valeurs.objet, message: lu.valeurs.message, lien: `${site()}/ressources/${d.jeton}` })
+    const mail = composerEmailRelance({
+      prenom: d.prenom, objet: lu.valeurs.objet, message: lu.valeurs.message, suivi: `${site()}/dashboard/suivi/${espaceId}`, motDePasse: `${site()}/forgot-password`,
+      lien: `${site()}/ressources/${d.jeton}`,
+    })
     return { to: d.email, subject: mail.sujet, text: mail.texte, html: mail.html, headers: mail.entetes }
   })
   const lot = await sendEmailBatch(messages, { idempotencyKey: relanceId })

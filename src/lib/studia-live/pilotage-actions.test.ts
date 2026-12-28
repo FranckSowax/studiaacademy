@@ -222,6 +222,7 @@ describe('tâche planifiée', () => {
       bilans: { envoyes: 0, clos: 0 },
       rattrapage: { examines: 0, annules: 0 },
       reponsesPurgees: 0,
+      suivisPurges: 0,
     })
     expect(base.operations).toContainEqual({ table: 'formation_relance_destinataires', type: 'delete' })
     expect(JSON.stringify(base.operations)).not.toContain('jeton-frais')

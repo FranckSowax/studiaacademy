@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { PARAM_RETOUR } from '@/lib/auth/retour'
 import { canAccessAdmin, canAccessInbox, parseStaffRole } from '@/lib/collaborators/roles'
 
 export async function updateSession(request: NextRequest) {
@@ -62,6 +63,10 @@ export async function updateSession(request: NextRequest) {
     if (path.startsWith('/dashboard') || path.match(/\/services\/.*\/start/)) {
       const url = request.nextUrl.clone()
       url.pathname = '/login'
+      url.search = ''
+      // L'accueil du tableau de bord n'est pas un retour : /auth/apres-connexion
+      // choisit alors l'espace du compte (élève, formateur, pro).
+      if (path !== '/dashboard') url.searchParams.set(PARAM_RETOUR, path)
       return NextResponse.redirect(url)
     }
   }

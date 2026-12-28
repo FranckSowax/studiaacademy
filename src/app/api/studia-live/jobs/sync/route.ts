@@ -3,6 +3,7 @@ import { notifierFormateurs } from '@/lib/formateur/notifications'
 import { envoyerBilansCadeaux } from '@/lib/cadeaux/bilan'
 import { rattraperCadeauxImpayes } from '@/lib/cadeaux/rattrapage'
 import { purgerReponsesAnciennes } from '@/lib/entreprise/relance-acces'
+import { purgerSuivisAnciens } from '@/lib/entreprise/suivi-acces'
 import { checkCronAuth } from '@/lib/inbox/cron-auth'
 import { liaisonLiveConfiguree } from '@/lib/studia-live/pilotage'
 import { synchroniserSessionsLive } from '@/lib/studia-live/suivi'
@@ -51,8 +52,14 @@ export async function POST(request: NextRequest) {
   } catch {
     console.error('[relances] purge impossible')
   }
+  let suivisPurges: number | null = null
+  try {
+    suivisPurges = await purgerSuivisAnciens(admin, Date.now())
+  } catch {
+    console.error('[suivi] purge impossible')
+  }
   if (!liaisonLiveConfiguree()) {
-    return NextResponse.json({ error: 'Liaison Studia Live non configurée', bilans, rattrapage, reponsesPurgees }, { status: 503 })
+    return NextResponse.json({ error: 'Liaison Studia Live non configurée', bilans, rattrapage, reponsesPurgees, suivisPurges }, { status: 503 })
   }
 
   const r = await synchroniserSessionsLive(admin)
@@ -66,6 +73,6 @@ export async function POST(request: NextRequest) {
     console.error('[studia-live] notifications formateurs impossibles')
   }
   return r.ok
-    ? NextResponse.json({ ...r.bilan, notifications, bilans, rattrapage, reponsesPurgees })
-    : NextResponse.json({ error: r.message, notifications, bilans, rattrapage, reponsesPurgees }, { status: 502 })
+    ? NextResponse.json({ ...r.bilan, notifications, bilans, rattrapage, reponsesPurgees, suivisPurges })
+    : NextResponse.json({ error: r.message, notifications, bilans, rattrapage, reponsesPurgees, suivisPurges }, { status: 502 })
 }

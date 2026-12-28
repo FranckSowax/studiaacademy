@@ -5,6 +5,7 @@ import type { ParticipantEntreprise } from './dossier-regles'
  * un envoi est permis, lecture des saisies, résumé des réponses.
  */
 
+/** Réponses aux relances d'avant « Mon suivi » : encore affichées dans l'admin, plus jamais enregistrées. */
 export const REPONSES = ['fait', 'pas_encore', 'aide'] as const
 export type ReponseRelance = (typeof REPONSES)[number]
 export const LIBELLE_REPONSE: Record<ReponseRelance, string> = {
@@ -42,8 +43,8 @@ export interface Decompte {
 /**
  * Destinataires d'une relance parmi les participants (déjà dédoublonnés) :
  * une adresse valide, non désinscrite, hors équipe (adresse ou compte
- * Academy, sans tenir compte de la casse), et qui n'a
- * pas déjà répondu à une relance de cette formation.
+ * Academy, sans tenir compte de la casse), et qui n'est
+ * pas déjà à jour de son suivi.
  */
 export function calculerDestinataires(
   participants: ParticipantEntreprise[],
@@ -82,36 +83,6 @@ export function lireRelanceInput(saisie: unknown): { ok: true; valeurs: { objet:
   const message = texte(s.message, 2000)
   if (message.length < 20) return { ok: false, error: 'Écrivez un message d’au moins 20 caractères.' }
   return { ok: true, valeurs: { objet, message } }
-}
-
-export interface ReponseValeurs {
-  reponse: ReponseRelance
-  tache: string | null
-  temps_avant_min: number | null
-  temps_apres_min: number | null
-  question_clinique: string | null
-}
-
-/** Minutes entières entre 1 et 6 000 (100 heures), sinon null. */
-function minutes(v: unknown): number | null {
-  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN
-  return Number.isInteger(n) && n >= 1 && n <= 6000 ? n : null
-}
-
-export function lireReponseInput(saisie: unknown): { ok: true; valeurs: ReponseValeurs } | Echec {
-  const s = champs(saisie)
-  if (!estReponse(s.reponse)) return { ok: false, error: 'Choisissez une réponse.' }
-  const fait = s.reponse === 'fait'
-  return {
-    ok: true,
-    valeurs: {
-      reponse: s.reponse,
-      tache: texte(s.tache, 300) || null,
-      temps_avant_min: fait ? minutes(s.temps_avant_min) : null,
-      temps_apres_min: fait ? minutes(s.temps_apres_min) : null,
-      question_clinique: texte(s.question_clinique, 500) || null,
-    },
-  }
 }
 
 /** Le lien personnel vaut 60 jours après l'envoi. */
