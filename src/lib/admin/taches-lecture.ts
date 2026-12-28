@@ -8,7 +8,7 @@ import { lireMessagesEnAttente } from '@/lib/prospection/service'
 import type { createAdminClient } from '@/lib/supabase/admin'
 import {
   fenetre, NOTE_COURRIER, tachesConcours, tachesCourriers, tachesMessages, tachesPublications, tachesRh, tachesSuites, tachesWhatsApp,
-  type Fenetre, type LigneConcours, type LigneEntreprise, type LignePublication, type LigneRelance,
+  type CompteSuivi, type Fenetre, type LigneConcours, type LigneEntreprise, type LignePublication, type LigneRelance,
 } from './taches'
 
 type Admin = ReturnType<typeof createAdminClient>
@@ -22,6 +22,17 @@ async function lignes<T>(nom: string, requete: Reponse): Promise<T[] | null> {
     return null
   }
   return (data ?? []) as T[]
+}
+
+/** Gestes attendus sur les dossiers des inscrits, ou null tant que leur migration manque. */
+async function compterSuivi(admin: Admin): Promise<CompteSuivi | null> {
+  const [messages, pieces, rdv] = await Promise.all([
+    admin.from('concours_dossier_messages').select('id', { count: 'exact', head: true }).eq('statut', 'a_valider'),
+    admin.from('concours_dossier_pieces').select('id', { count: 'exact', head: true }).eq('statut', 'recue'),
+    admin.from('concours_dossiers').select('id', { count: 'exact', head: true }).not('rdv_souhait', 'is', null).is('rdv_le', null).is('clos_le', null),
+  ])
+  if (messages.error || pieces.error || rdv.error) return null
+  return { messages: messages.count ?? 0, pieces: pieces.count ?? 0, rdv: rdv.count ?? 0 }
 }
 
 /**
@@ -84,6 +95,8 @@ export async function lireFenetres(admin: Admin, maintenant: Date): Promise<Fene
       .limit(500)),
   ])
 
+  const suivi = await compterSuivi(admin)
+
   const secret = cleAgent()
   // Sans clé, le lien signé n'existe pas : on ouvre la page, qui l'explique.
   const lienPost = (id: string) => (secret ? lienValidation('', secret, id) : '/valider-post')
@@ -108,6 +121,7 @@ export async function lireFenetres(admin: Admin, maintenant: Date): Promise<Fene
       fiches,
       demandes.map((d) => ({ id: d.id, nom: d.nom, concours: d.concours?.intitule ?? 'concours' })),
       aujourdhuiLibreville(maintenant),
+      suivi,
     )),
     fenetre('whatsapp', relances && tachesWhatsApp(
       relances.map(({ wa_conversations, ...r }) => ({ ...r, conversation: wa_conversations })),

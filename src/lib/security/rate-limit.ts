@@ -49,6 +49,8 @@ export const RATE_LIMITS = {
   testEmailProspectionPerUser: { limit: 10, windowSeconds: 3600 },
   /** Gestes sur un dossier de formateur (supports, accord), par lien de suivi. */
   depotFormateurPerJeton: { limit: 40, windowSeconds: 3600 },
+  /** Gestes d'un candidat sur son dossier de concours (pièces, rendez-vous), par lien de suivi. */
+  dossierConcoursPerJeton: { limit: 120, windowSeconds: 3600 },
   /** Envois de rapports WhatsApp par professeur. */
   teacherSendPerUser: { limit: 200, windowSeconds: 86_400 },
   // Demandes de diagnostic IA : 3 par compte et par jour.

@@ -193,6 +193,8 @@ export const FicheAgentSchema = z
     date_ouverture: date.optional().nullable(),
     date_limite: date.optional().nullable(),
     date_epreuve: date.optional().nullable(),
+    // Absente : la date déjà connue du site est gardée.
+    date_resultats: date.optional().nullable(),
     dates_note: texte(300),
     statut: z.enum(STATUTS),
     frais: texte(200),

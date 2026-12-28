@@ -11,6 +11,7 @@ import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
 import { ouvrirAccesApresPaiement } from '@/lib/concours/acces-prepa'
+import { ouvrirDossier } from '@/lib/concours/suivi'
 import { dateEvenement } from '@/lib/events/rules'
 // WHY: envoi.ts n'importe jamais ce fichier — pas de cycle.
 import { envoyerCadeau, lireCible } from '@/lib/cadeaux/envoi'
@@ -73,6 +74,8 @@ async function notifier(admin: Admin, ligne: CibleLigne): Promise<void> {
       const c = await concoursDe(admin, ligne)
       // Accès à la formation de la formule payée, quand la fiche en a une.
       const acces = await ouvrirAccesApresPaiement(admin, ligne.cible_id)
+      // Le dossier de suivi s'ouvre avec le paiement ; en cas d'échec, le passage horaire s'en charge.
+      await ouvrirDossier(admin, ligne.cible_id).catch(() => null)
       if (c?.telephone) {
         const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://www.studia.academy').replace(/\/+$/, '')
         const suite =
