@@ -11,6 +11,9 @@
 -- l'équipe est gardé.
 -- ============================================================
 
+-- Même colonne que 20270105120000_concours_suivi.sql : sans effet si elle existe déjà.
+alter table public.concours add column if not exists date_resultats date;
+
 insert into public.concours as c (
   ref_agent, slug, famille, zone, intitule, organisme, resume, nationalites, conditions, epreuves,
   inscription_mode, date_ouverture, date_limite, date_epreuve, date_resultats, dates_note, statut, frais,
