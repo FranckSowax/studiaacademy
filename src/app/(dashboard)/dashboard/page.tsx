@@ -5,6 +5,7 @@ import { formatNumber } from '@/lib/utils'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuthContext } from '@/contexts/AuthContext'
+import { CarteSuivi } from '@/components/dashboard/CarteSuivi'
 import { DashboardFormations } from '@/components/dashboard/DashboardFormations'
 import { DashboardLiveSessions } from '@/components/dashboard/DashboardLiveSessions'
 import { DashboardLiveProgressions } from '@/components/dashboard/DashboardLiveProgressions'
@@ -105,6 +106,7 @@ export default function DashboardPage() {
   return (
     <div className="space-y-4 sm:space-y-6">
       <LienEspaceFormateur />
+      <CarteSuivi />
 
       {/* Accueil : où en est l'élève, et quoi faire maintenant */}
       <section aria-label="Votre situation" className={`${CARTE} flex flex-col gap-4 lg:flex-row lg:items-center`}>

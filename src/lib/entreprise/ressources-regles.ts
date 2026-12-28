@@ -3,11 +3,12 @@
  * contrôle des fichiers, regroupement pour l'affichage. Aucun accès réseau.
  */
 
-export const GROUPES = ['fiche', 'demandes', 'exercices', 'documents'] as const
+export const GROUPES = ['fiche', 'conseils', 'demandes', 'exercices', 'documents'] as const
 export type GroupeRessource = (typeof GROUPES)[number]
 
 export const LIBELLE_GROUPE: Record<GroupeRessource, string> = {
   fiche: 'La fiche à garder',
+  conseils: 'Conseils et astuces',
   demandes: 'Demandes prêtes à l’emploi',
   exercices: 'Exercices',
   documents: 'Documents d’exercice',

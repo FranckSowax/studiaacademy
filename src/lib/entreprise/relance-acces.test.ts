@@ -47,20 +47,34 @@ beforeEach(() => {
 
 describe('lireContexteEnvoi', () => {
   it('dédoublonne, puis écarte sans e-mail, désinscrits et équipe', async () => {
-    const c = await acces.lireContexteEnvoi(admin(), espace)
+    const c = await acces.lireContexteEnvoi(admin(), espace, T0)
     expect(c.decompte.destinataires.map((d) => d.email)).toEqual(['awa@x.ga'])
     expect(c.decompte).toMatchObject({ sans_email: 1, desinscrits: 1, equipe: 1, deja_repondu: 0 })
     expect(c.datesEnvois).toHaveLength(1)
   })
   it('échoue au lieu de prendre une erreur de lecture pour une liste vide', async () => {
     base.erreurs.formation_desinscriptions = { select: { code: 'XX000' } }
-    await expect(acces.lireContexteEnvoi(admin(), espace)).rejects.toThrow()
+    await expect(acces.lireContexteEnvoi(admin(), espace, T0)).rejects.toThrow()
   })
-  it('n’écrit plus à quelqu’un qui a déjà répondu', async () => {
-    base.tables.formation_relance_destinataires[0].reponse = 'fait'
-    const c = await acces.lireContexteEnvoi(admin(), espace)
+  it('n’écrit pas à quelqu’un dont le suivi est à jour', async () => {
+    base.tables.profiles.push({ id: 'awa', email: 'Awa@x.ga', role: 'user' })
+    base.tables.formation_suivi_taches = [{ id: 't1', espace_id: ESPACE, user_id: 'awa', rang: 1, intitule: 'Compte rendu', frequence: 'semaine', minutes_avant: 60 }]
+    const c = await acces.lireContexteEnvoi(admin(), espace, T0)
     expect(c.decompte.destinataires).toEqual([])
     expect(c.decompte.deja_repondu).toBe(1)
+  })
+  it('relance de nouveau quand le point à 1 mois s’ouvre et reste à remplir', async () => {
+    base.tables.profiles.push({ id: 'awa', email: 'awa@x.ga', role: 'user' })
+    base.tables.formation_suivi_taches = [{ id: 't1', espace_id: ESPACE, user_id: 'awa', rang: 1, intitule: 'Compte rendu', frequence: 'semaine', minutes_avant: 60 }]
+    base.tables.formation_suivi_points = []
+    const c = await acces.lireContexteEnvoi(admin(), espace, T0 + 40 * JOUR)
+    expect(c.decompte.destinataires.map((d) => d.email)).toEqual(['awa@x.ga'])
+  })
+  it('fonctionne sans la table du suivi, mais échoue sur toute autre erreur de lecture', async () => {
+    base.erreurs.formation_suivi_taches = { select: { code: 'PGRST205' } }
+    expect((await acces.lireContexteEnvoi(admin(), espace, T0)).decompte.destinataires).toHaveLength(1)
+    base.erreurs.formation_suivi_taches = { select: { code: 'XX000' } }
+    await expect(acces.lireContexteEnvoi(admin(), espace, T0)).rejects.toThrow()
   })
 })
 
@@ -78,7 +92,7 @@ describe('lireDestinataireParJeton', () => {
   it('ouvre l’espace au destinataire, sans rien écrire', async () => {
     const avant = JSON.stringify(base.tables)
     const r = await acces.lireDestinataireParJeton(admin(), JETON, T0)
-    expect(r).toMatchObject({ espace: { id: ESPACE }, destinataire: { id: 'd1', prenom: 'Awa', reponse: null, desinscrit: false } })
+    expect(r).toMatchObject({ espace: { id: ESPACE }, destinataire: { id: 'd1', prenom: 'Awa', desinscrit: false } })
     expect(JSON.stringify(base.tables)).toBe(avant)
   })
   it('refuse un lien de plus de 60 jours', async () => {

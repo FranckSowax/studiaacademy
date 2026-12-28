@@ -24,6 +24,7 @@ import { lireDossierProspection } from '@/lib/prospection/service'
 import { EntrepriseRessources } from '@/components/admin/EntrepriseRessources'
 import { lireEspacesEntreprise } from '@/lib/entreprise/ressources-acces'
 import { lireSuiviRelances } from '@/lib/entreprise/relance-acces'
+import { lireSuivisAdmin } from '@/lib/entreprise/suivi-acces'
 
 const maintenant = () => Date.now()
 
@@ -57,8 +58,11 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
     lireEspacesEntreprise(admin, id),
   ])
   if (!dossier) notFound()
-  // Les espaces doivent être connus avant de lire leurs relances.
-  const suivis = await lireSuiviRelances(admin, ressources.espaces, maintenant())
+  // Les espaces doivent être connus avant de lire leurs relances et leurs progrès.
+  const [suivis, progres] = await Promise.all([
+    lireSuiviRelances(admin, ressources.espaces, maintenant()),
+    lireSuivisAdmin(admin, ressources.espaces),
+  ])
   // Décisions de la direction et sondages des équipes, par proposition.
   const etats = await lireEtatFormations(admin, propositions.propositions.map((p) => p.id))
 
@@ -130,7 +134,7 @@ export default async function AdminEntrepriseDossierPage({ params }: { params: P
       {prospection && <VoletProspection companyId={id} dossier={prospection} />}
 
       <EntrepriseSessions entrepriseId={id} sessions={sessions} disponibles={disponibles} />
-      <EntrepriseRessources entrepriseId={id} sessions={sessions} espaces={ressources.espaces} erreur={ressources.erreur} suivis={suivis} />
+      <EntrepriseRessources entrepriseId={id} sessions={sessions} espaces={ressources.espaces} erreur={ressources.erreur} suivis={suivis} progres={progres} />
       <EntreprisePropositions
         entrepriseId={id}
         analyse={analyse}

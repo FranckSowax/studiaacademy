@@ -90,7 +90,15 @@ export function fauxClientService() {
         is: (c: string, v: null) => filtrer((l) => (l[c] ?? null) === v),
         not: () => requete,
         insert: (v: Ligne | Ligne[]) => ((type = 'insert'), (valeurs = v), requete),
-        upsert: (v: Ligne | Ligne[]) => ((type = 'insert'), (valeurs = v), requete),
+        // Avec `onConflict`, une ligne existante de même clé est modifiée, comme en base.
+        upsert: (v: Ligne | Ligne[], options?: { onConflict?: string }) => {
+          const cles = options?.onConflict?.split(',') ?? []
+          const existe = cles.length > 0 && !Array.isArray(v) && (base.tables[table] ?? []).some((l) => cles.every((c) => l[c] === v[c]))
+          if (existe) cles.forEach((c) => filtrer((l) => l[c] === (v as Ligne)[c]))
+          type = existe ? 'update' : 'insert'
+          valeurs = v
+          return requete
+        },
         update: (v: Ligne) => ((type = 'update'), (valeurs = v), requete),
         delete: () => ((type = 'delete'), requete),
         single: async () => premiere(executer()),
