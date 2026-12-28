@@ -189,11 +189,12 @@ export async function suivreProspect(
   const { data: existants } = await admin.from('prospect_contacts').select('id, principal').eq('company_id', companyId).order('created_at')
   const tous = (existants ?? []) as { id: string; principal: boolean }[]
 
+  // WHY: le lot est inséré d'un bloc ; `validation_requise` (NOT NULL) doit figurer sur chaque ligne, sinon elle vaut NULL et tout est refusé.
   const lignes: Record<string, unknown>[] = []
   if (s.etape && s.etape !== precedente) {
-    lignes.push({ company_id: companyId, canal: 'etape', statut: 'fait', contenu: `Étape : ${s.etape}`, ...auteurColonnes(auteur) })
+    lignes.push({ company_id: companyId, canal: 'etape', statut: 'fait', contenu: `Étape : ${s.etape}`, validation_requise: false, ...auteurColonnes(auteur) })
   }
-  if (s.note) lignes.push({ company_id: companyId, canal: 'note', statut: 'fait', contenu: s.note, ...auteurColonnes(auteur) })
+  if (s.note) lignes.push({ company_id: companyId, canal: 'note', statut: 'fait', contenu: s.note, validation_requise: false, ...auteurColonnes(auteur) })
   for (const m of s.messages) {
     const contactId = m.contact_id
       ? tous.find((t) => t.id === m.contact_id)?.id

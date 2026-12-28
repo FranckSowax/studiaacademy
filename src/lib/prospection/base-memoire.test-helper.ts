@@ -16,6 +16,18 @@ const DEFAUTS: Record<string, Ligne> = {
   prospect_essais: { debut_le: null, fin_le: null },
 }
 
+/** Colonnes NOT NULL avec une valeur par défaut. */
+const NON_NULLES: Record<string, string[]> = { prospection_actions: ['validation_requise'] }
+
+/**
+ * PostgREST insère un lot avec la réunion des colonnes de ses lignes : une colonne absente d'une ligne
+ * mais présente dans une autre vaut NULL, pas la valeur par défaut.
+ */
+const commeUnLot = (lot: Ligne[]): Ligne[] => {
+  const vides = Object.fromEntries(lot.flatMap((l) => Object.keys(l)).map((c) => [c, null]))
+  return lot.map((l) => ({ ...vides, ...l }))
+}
+
 /** `colonne.eq.false` ou `colonne.not.is.null`, séparés par des virgules. */
 function conditionOu(expression: string) {
   const tests = expression.split(',').map((e) => {
@@ -47,7 +59,9 @@ function requete(table: string) {
   const executer = (): { data: Ligne[]; error: null | { code: string } } => {
     if (operation.type === 'insert') {
       if (table === 'prospect_essais' && operation.lignes.some((n) => lignes().some((l) => l.contact_id === n.contact_id))) return { data: [], error: { code: '23505' } }
-      const crees = operation.lignes.map((l) => ({ id: nouvelId(), created_at: new Date().toISOString(), updated_at: 't0', ...DEFAUTS[table], ...l }))
+      const lot = commeUnLot(operation.lignes)
+      if (lot.some((l) => (NON_NULLES[table] ?? []).some((c) => l[c] === null))) return { data: [], error: { code: '23502' } }
+      const crees = lot.map((l) => ({ id: nouvelId(), created_at: new Date().toISOString(), updated_at: 't0', ...DEFAUTS[table], ...l }))
       lignes().push(...crees)
       return { data: crees, error: null }
     }
