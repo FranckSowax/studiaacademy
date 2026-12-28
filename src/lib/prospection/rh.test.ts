@@ -106,6 +106,14 @@ describe('verrou de validation', () => {
     expect(envois.whatsapp).toBe(0)
   })
 
+  it('enregistre une étape, une note et un message dans le même appel', async () => {
+    await importer(prospect())
+    const corps = { etape: 'contacte', note: 'Relance J+8', messages: [{ canal: 'email', objet: 'Relance', contenu: 'Bonjour' }] }
+    expect((await suivre(requete(corps), params({ id: contact().company_id as string }))).status).toBe(200)
+    expect(base.prospection_actions.find((a) => a.contenu === 'Relance J+8')).toMatchObject({ canal: 'note', validation_requise: false })
+    expect(message()).toMatchObject({ objet: 'Relance', validation_requise: true })
+  })
+
   it('« Valider et envoyer » trace qui a validé, puis envoie texte et HTML avec de vrais liens', async () => {
     await preparer()
     expect(message().contenu).toContain(LIEN_A_VENIR)
