@@ -13,7 +13,7 @@ export function EntrepriseProgres({ suivi }: { suivi: SuiviAdmin }) {
   return (
     <div className="space-y-3 rounded-xl border p-3">
       <div>
-        <p className="text-sm font-semibold text-gray-900">Progrès des participants</p>
+        <p className="text-sm font-semibold text-gray-900">3. Suivre leurs progrès</p>
         <p className="text-xs text-gray-500">Dans son compte, chaque participant mesure ses tâches avant la formation, à 1 mois et à 3 mois.</p>
       </div>
       {erreur ? (
