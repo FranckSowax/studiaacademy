@@ -249,7 +249,6 @@ export interface Concours {
   statut: Statut
   frais: string | null
   pieces: string[]
-  etapes: string[]
   pieges: string[]
   url_officielle: string | null
   fiabilite: 'officiel' | 'secondaire'

@@ -8,12 +8,16 @@ import { type Concours, type FicheAgent, FicheAgentSchema, type StatutInscriptio
  * un message plutôt que de planter (ex. migration pas encore appliquée).
  */
 
+// WHY: `etapes` (s'inscrire étape par étape) est un service vendu : jamais dans les colonnes
+// publiques, sinon le texte part dans le code des pages même sans être affiché.
+// Lecture réservée aux payeurs : lireEtapesPayees (acces-prepa.ts).
 const COLONNES_PUBLIQUES =
   'id, slug, famille, zone, intitule, organisme, resume, nationalites, conditions, epreuves, inscription_mode, ' +
-  'date_ouverture, date_limite, date_epreuve, dates_note, statut, frais, pieces, etapes, pieges, url_officielle, ' +
+  'date_ouverture, date_limite, date_epreuve, dates_note, statut, frais, pieces, pieges, url_officielle, ' +
   'fiabilite, date_verif, prepa_titre, prepa_description, prepa_prix_fcfa, priorite, mis_en_avant, image_url, image_type, prepa_video_url'
 
 export interface ConcoursAdmin extends Concours {
+  etapes: string[]
   ref_agent: string | null
   publie: boolean
   source: 'agent' | 'equipe'
@@ -63,7 +67,7 @@ export async function lireTousConcours(db: SupabaseClient): Promise<ConcoursAdmi
   const { data, error } = await db
     .from('concours')
     .select(
-      `${COLONNES_PUBLIQUES}, ref_agent, publie, source, notes_internes, source_secondaire, image_page, updated_at, concours_inscriptions(count)`,
+      `${COLONNES_PUBLIQUES}, etapes, ref_agent, publie, source, notes_internes, source_secondaire, image_page, updated_at, concours_inscriptions(count)`,
     )
   if (error) return null
   return ((data ?? []) as unknown as Array<ConcoursAdmin & { concours_inscriptions: Array<{ count: number }> }>).map(

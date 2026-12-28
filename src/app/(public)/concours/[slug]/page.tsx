@@ -26,7 +26,7 @@ import {
 import { lireConcoursPublie } from '@/lib/concours/service'
 import { dureeFormule, FORMULES, fusionnerPrepa, LIBELLES_FORMULES, lirePrepasConcours, lireProgrammePrepa } from '@/lib/concours/preparation'
 import { codeLiveActif } from '@/lib/studia-live/lancement'
-import { reclamerPrepasPayees } from '@/lib/concours/acces-prepa'
+import { lireEtapesPayees, reclamerPrepasPayees } from '@/lib/concours/acces-prepa'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { formatNumber } from '@/lib/utils'
@@ -76,13 +76,15 @@ export default async function ConcoursFichePage({ params }: Params) {
   // Élève déjà inscrit à l'une des formules : accès direct à sa préparation.
   let prepaSuivie: string | null = null
   let connecte = false
-  if (prepas.length > 0) {
-    const supabase = await createClient()
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-    if (user) {
-      connecte = true
+  // « S'inscrire étape par étape » est un service vendu : affiché seulement à qui a payé.
+  let etapes: string[] = []
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (user) {
+    connecte = true
+    if (prepas.length > 0) {
       // Préparation payée sur cette fiche avant d'avoir un compte (ou sous ce compte) :
       // l'accès s'ouvre ici, à la première visite connectée.
       await reclamerPrepasPayees(admin, c.id, user)
@@ -97,6 +99,7 @@ export default async function ConcoursFichePage({ params }: Params) {
       const suivie = data ? prepas.find((p) => p.id === (data as { formation_id: string }).formation_id) : undefined
       prepaSuivie = suivie?.slug ?? null
     }
+    etapes = await lireEtapesPayees(admin, c.id, user, prepaSuivie !== null)
   }
 
   const video = lecteurVideo(prepa?.videoUrl ?? c.prepa_video_url)
@@ -297,10 +300,10 @@ export default async function ConcoursFichePage({ params }: Params) {
             </Bloc>
           )}
 
-          {c.etapes.length > 0 && (
+          {etapes.length > 0 && (
             <Bloc icon={ListOrdered} titre="S’inscrire étape par étape">
               <ol className="space-y-2">
-                {c.etapes.map((s, i) => (
+                {etapes.map((s, i) => (
                   <li key={s} className="flex gap-3">
                     <span className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-[#0f0d0b] text-xs font-bold text-white">
                       {i + 1}
