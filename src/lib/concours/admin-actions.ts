@@ -80,6 +80,20 @@ export async function modifierConcours(id: string, c: ChampsModifiables): Promis
   })
 }
 
+/** Enregistre les contacts des centres d'examen d'une fiche. Ils ne s'affichent que dans l'admin. */
+export async function enregistrerContacts(id: string, contacts: string): Promise<Resultat> {
+  await requireAdmin()
+  if (!UUID.test(id)) return INVALIDE
+  if (contacts.trim().length > 10_000) return { ok: false, error: 'Contacts : 10 000 caractères au maximum.' }
+  const { error } = await createAdminClient()
+    .from('concours')
+    .update({ contacts_internes: txt(contacts, 10_000) })
+    .eq('id', id)
+  if (error) return IMPOSSIBLE
+  revalidatePath('/admin/concours')
+  return { ok: true }
+}
+
 /** Fait avancer une demande reçue du site et note le suivi. */
 export async function suivreDemande(id: string, statut: StatutInscription, notes: string | null): Promise<Resultat> {
   await requireAdmin()

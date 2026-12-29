@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BadgeStatut, BadgeZone } from '@/components/concours/ConcoursCard'
 import {
   attacherImage,
+  enregistrerContacts,
   type ChampsModifiables,
   mettreEnAvant,
   modifierConcours,
@@ -43,6 +44,8 @@ import type { ModeEnvoi } from '@/lib/concours/suivi-regles'
 
 interface Props {
   fiches: ConcoursAdmin[]
+  /** Contacts des centres d'examen, par fiche : admin seulement. */
+  contacts: Record<string, string>
   demandes: InscriptionConcours[]
   /** Ligne à montrer à l'arrivée (lien du tableau de bord). */
   ouvrir?: { fiche?: string; demande?: string; dossier?: string }
@@ -52,7 +55,7 @@ interface Props {
 }
 
 /** Admin — calendrier de Cléo (publication, corrections, prix) et demandes reçues du site. */
-export function ConcoursAdmin({ fiches, demandes, aujourdHui, ouvrir, suivi }: Props) {
+export function ConcoursAdmin({ fiches, contacts, demandes, aujourdHui, ouvrir, suivi }: Props) {
   const nouvelles = demandes.filter((d) => d.statut === 'nouvelle').length
   const brouillons = fiches.filter((f) => !f.publie).length
   const aEnvoyer = suivi.dossiers.reduce((n, d) => n + d.messages.filter((m) => m.statut === 'a_valider').length, 0)
@@ -81,7 +84,7 @@ export function ConcoursAdmin({ fiches, demandes, aujourdHui, ouvrir, suivi }: P
           </TabsTrigger>
         </TabsList>
         <TabsContent value="fiches" className="mt-4">
-          <Fiches fiches={fiches} aujourdHui={aujourdHui} ouverte={ouvrir?.fiche} />
+          <Fiches fiches={fiches} contacts={contacts} aujourdHui={aujourdHui} ouverte={ouvrir?.fiche} />
         </TabsContent>
         <TabsContent value="demandes" className="mt-4">
           <Demandes demandes={demandes} suivies={new Set(suivi.dossiers.map((d) => d.inscription_id))} />
@@ -124,7 +127,17 @@ function useAction() {
   return { enCours, erreur, lancer }
 }
 
-function Fiches({ fiches, aujourdHui, ouverte }: { fiches: ConcoursAdmin[]; aujourdHui: string; ouverte?: string }) {
+function Fiches({
+  fiches,
+  contacts,
+  aujourdHui,
+  ouverte,
+}: {
+  fiches: ConcoursAdmin[]
+  contacts: Record<string, string>
+  aujourdHui: string
+  ouverte?: string
+}) {
   const [zone, setZone] = useState<Zone | ''>('')
   const [vue, setVue] = useState<'toutes' | 'brouillons' | 'publiees'>('toutes')
   const [edition, setEdition] = useState<string | null>(ouverte ?? null)
@@ -220,6 +233,9 @@ function Fiches({ fiches, aujourdHui, ouverte }: { fiches: ConcoursAdmin[]; aujo
                   onRetirer={() => lancer(() => retirerImage(f.id))}
                   onTeleverser={(fichier, type, page) => lancer(() => televerserImage(f.id, fichier, type, page))}
                 />
+              )}
+              {edition === f.id && (
+                <Contacts valeur={contacts[f.id] ?? ''} enCours={enCours} onEnregistrer={(v) => lancer(() => enregistrerContacts(f.id, v))} />
               )}
               {edition === f.id && (
                 <Edition
@@ -363,6 +379,38 @@ function Edition({
           Enregistrer
         </button>
       </div>
+    </form>
+  )
+}
+
+/** Contacts des centres d'examen et des organisateurs. Enregistrés à part : ils ne partent jamais sur le site. */
+function Contacts({ valeur, enCours, onEnregistrer }: { valeur: string; enCours: boolean; onEnregistrer: (v: string) => void }) {
+  const [texte, setTexte] = useState(valeur)
+  return (
+    <form
+      className="mt-4 space-y-2 border-t pt-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onEnregistrer(texte)
+      }}
+    >
+      <label className="block text-xs text-gray-600">
+        Contacts des centres d’examen (admin seulement, jamais affichés sur le site)
+        <textarea
+          rows={texte ? 12 : 3}
+          maxLength={10000}
+          value={texte}
+          onChange={(e) => setTexte(e.target.value)}
+          className="mt-1 w-full rounded-md border px-2 py-1.5 text-sm"
+        />
+      </label>
+      <button
+        type="submit"
+        disabled={enCours || texte === valeur}
+        className="rounded-md border px-3 py-2 text-xs font-semibold hover:bg-gray-50 disabled:opacity-50"
+      >
+        Enregistrer les contacts
+      </button>
     </form>
   )
 }
