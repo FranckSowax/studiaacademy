@@ -98,27 +98,55 @@ export function VignetteConcours({
   )
 }
 
-/** Couverture de carte : l'affiche en plein cadre, sinon le logo centré, sinon le sigle de l'organisme. */
+/**
+ * Haut de carte : la couverture de la préparation en plein cadre, avec le logo de l'institution
+ * en petite vignette ; sans couverture, le logo (ou le sigle) occupe tout le cadre.
+ * WHY: image entière (object-contain) même pour une « affiche », car plusieurs fiches portent un
+ * logo sous ce type et il serait coupé.
+ */
 function CouvertureConcours({ c, sombre }: { c: Concours; sombre: boolean }) {
-  const affiche = c.image_url && c.image_type === 'affiche'
   return (
-    <span
-      className={`relative -mx-5 -mt-5 mb-4 flex h-36 items-center justify-center overflow-hidden rounded-t-2xl border-b ${
-        affiche ? 'bg-[#faf7f2]' : 'bg-white'
-      } ${sombre ? 'border-white/10' : 'border-[#f1ebe2]'}`}
-    >
-      {c.image_url ? (
-        <Image
-          src={c.image_url}
-          alt={`${affiche ? 'Affiche' : 'Logo'} : ${c.intitule}`}
-          fill
-          sizes="(min-width: 1024px) 25vw, 90vw"
-          className={affiche ? 'object-cover' : 'object-contain p-6'}
-        />
-      ) : (
-        <span className="font-heading text-3xl font-extrabold tracking-wide text-[#a84d16]">{initiales(c.organisme)}</span>
+    <span className="relative -mx-5 -mt-5 mb-4 block">
+      <span
+        className={`relative flex aspect-[16/9] items-center justify-center overflow-hidden rounded-t-2xl border-b bg-white ${
+          sombre ? 'border-white/10' : 'border-[#f1ebe2]'
+        }`}
+      >
+        {c.couverture_prepa ? (
+          <Image
+            src={c.couverture_prepa}
+            alt=""
+            fill
+            sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 90vw"
+            className="object-cover transition-transform duration-500 group-hover:scale-105 motion-reduce:transform-none"
+          />
+        ) : c.image_url ? (
+          <Image
+            src={c.image_url}
+            alt={`Logo : ${c.organisme}`}
+            fill
+            sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 90vw"
+            className="object-contain p-8"
+          />
+        ) : (
+          <span className="font-heading text-3xl font-extrabold tracking-wide text-[#a84d16]">{initiales(c.organisme)}</span>
+        )}
+      </span>
+      {c.couverture_prepa && (
+        <span className="absolute -bottom-7 right-4 flex h-16 w-16 items-center justify-center overflow-hidden rounded-2xl border border-[#ece4d8] bg-white shadow-md">
+          <LogoInstitution c={c} />
+        </span>
       )}
     </span>
+  )
+}
+
+/** Logo de l'institution, entier, dans un cadre positionné ; son sigle à défaut. */
+export function LogoInstitution({ c }: { c: Pick<Concours, 'image_url' | 'organisme'> }) {
+  return c.image_url ? (
+    <Image src={c.image_url} alt={`Logo : ${c.organisme}`} fill sizes="64px" className="object-contain p-1" />
+  ) : (
+    <span className="font-heading text-xs font-extrabold text-[#a84d16]">{initiales(c.organisme)}</span>
   )
 }
 
@@ -134,7 +162,7 @@ export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; a
       }`}
     >
       <CouvertureConcours c={c} sombre={sombre} />
-      <div className="flex flex-wrap items-center gap-2">
+      <div className={`flex flex-wrap items-center gap-2 ${c.couverture_prepa ? 'pr-16' : ''}`}>
         <BadgeCategorie c={c} />
         <BadgeZone zone={c.zone} />
         <span className={`text-[11px] font-semibold uppercase tracking-wider ${sombre ? 'text-white/50' : 'text-gray-400'}`}>
@@ -142,9 +170,9 @@ export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; a
         </span>
       </div>
       <h3 className="mt-3 font-heading text-lg font-extrabold leading-snug">{c.intitule}</h3>
-      <p className={`mt-1 text-sm ${sombre ? 'text-white/60' : 'text-gray-500'}`}>{c.organisme}</p>
+      <p className={`mb-5 mt-1 text-sm ${sombre ? 'text-white/60' : 'text-gray-500'}`}>{c.organisme}</p>
 
-      <div className={`mt-auto flex items-end justify-between gap-3 border-t pt-4 ${sombre ? 'border-white/10' : 'border-[#f1ebe2]'} mt-5`}>
+      <div className={`mt-auto flex items-end justify-between gap-3 border-t pt-4 ${sombre ? 'border-white/10' : 'border-[#f1ebe2]'}`}>
         <div className="min-w-0">
           {e.date && e.quoi ? (
             <>

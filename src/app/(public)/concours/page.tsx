@@ -4,7 +4,7 @@ import type { Metadata } from 'next'
 import { CalendarDays, FileCheck2, Timer } from 'lucide-react'
 import { CalendrierConcours } from '@/components/concours/CalendrierConcours'
 import { aujourdhuiLibreville, type Categorie, CATEGORIES, trierCalendrier, type Zone, ZONES } from '@/lib/concours/regles'
-import { lireConcoursPublies } from '@/lib/concours/service'
+import { lireConcoursAvecCouvertures } from '@/lib/concours/galerie-prepas'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const metadata: Metadata = {
@@ -36,7 +36,7 @@ export default async function ConcoursPage({ searchParams }: { searchParams: Pro
   const zoneInitiale = (ZONES as readonly string[]).includes(zone ?? '') ? (zone as Zone) : null
   const categorieInitiale = (CATEGORIES as readonly string[]).includes(type ?? '') ? (type as Categorie) : null
   const aujourdHui = aujourdhuiLibreville()
-  const concours = await lireConcoursPublies(createAdminClient())
+  const concours = await lireConcoursAvecCouvertures(createAdminClient())
 
   return (
     <div className="bg-[#faf7f2]">
