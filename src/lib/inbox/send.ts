@@ -3,7 +3,7 @@
 // ============================================
 
 import { createAdminClient } from '@/lib/supabase/admin'
-import { markChatSeen, sendMediaToChat, sendTextToChat } from '@/lib/whatsapp'
+import { WahaSendError, markChatSeen, sendMediaToChat, sendTextToChat, trouverAncienChat } from '@/lib/whatsapp'
 import { toThreadMessage, type ThreadMessageDto } from './dto'
 import type { InboxIdentity } from './identity'
 import { ingestMessage } from './ingest'
@@ -83,22 +83,33 @@ export async function sendFromInbox(
   // Recommandation WAHA anti-blocage : « vu » avant de répondre.
   await markChatSeen(conv.chat_id)
 
-  let raw: unknown
+  let envoyer: (chatId: string) => Promise<unknown>
   if (payload.kind === 'text') {
     const text = payload.text.trim()
     if (!text) throw new InboxSendError('Message vide')
     if (text.length > MAX_TEXT_LENGTH) throw new InboxSendError('Message trop long (4096 caractères max)')
-    raw = await sendTextWithLinkPreview(conv.chat_id, text)
+    envoyer = (chatId) => sendTextWithLinkPreview(chatId, text)
   } else {
     const file = await readLibraryFile(payload.libraryId)
     if (!file) throw new InboxSendError('Fichier introuvable dans la médiathèque')
     if (file.bytes.length > WHATSAPP_MAX_BYTES) throw new InboxSendError('Fichier trop volumineux pour WhatsApp (16 Mo max)')
-    raw = await sendMediaToChat(
-      conv.chat_id,
-      mediaKindForMime(file.mime),
-      { mimetype: file.mime, filename: file.filename, base64: Buffer.from(file.bytes).toString('base64') },
-      (payload.caption ?? file.caption ?? '').trim().slice(0, 1000) || undefined,
-    )
+    const media = { mimetype: file.mime, filename: file.filename, base64: Buffer.from(file.bytes).toString('base64') }
+    const legende = (payload.caption ?? file.caption ?? '').trim().slice(0, 1000) || undefined
+    envoyer = (chatId) => sendMediaToChat(chatId, mediaKindForMime(file.mime), media, legende)
+  }
+
+  let raw: unknown
+  try {
+    raw = await envoyer(conv.chat_id)
+  } catch (error) {
+    // WHY: sans statut HTTP (délai dépassé), le message a pu partir : on ne renvoie pas.
+    const ancien = error instanceof WahaSendError && error.status !== null ? await trouverAncienChat(conv.chat_id) : null
+    if (!ancien) throw error
+    // La conversation suit le compte trouvé AVANT l'envoi, pour que l'écho et les
+    // réponses du client retombent dans le même fil. Si ce compte a déjà sa propre
+    // conversation, la base refuse la mise à jour et le message s'inscrit là-bas.
+    await admin.from('wa_conversations').update({ chat_id: ancien.chatId, phone: ancien.phone }).eq('id', conv.id)
+    raw = await envoyer(ancien.chatId)
   }
 
   const messageId = await recordSentMessage(raw, me)

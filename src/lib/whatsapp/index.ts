@@ -75,6 +75,54 @@ export function toChatId(phone: string): string {
   return `${normalizePhone(phone)}@c.us`
 }
 
+/** Préfixes d'avant la renumérotation gabonaise : 02, 04, 05, 06, 07 → 062, 074, 065, 066, 077. */
+const RENUMEROTES_GABON = /^241(?:62|65|66|74|77)\d{6}$/
+
+/**
+ * Ancienne écriture d'un numéro gabonais, ou null s'il n'en a pas.
+ * WHY: un compte WhatsApp ouvert avant la renumérotation garde souvent son
+ * ancien identifiant : 066 62 29 76 y reste +241 06 62 29 76.
+ *
+ * @example
+ * ancienNumeroGabon('24177670158') // '24107670158'
+ */
+export function ancienNumeroGabon(normalized: string): string | null {
+  return RENUMEROTES_GABON.test(normalized) ? `2410${normalized.slice(4)}` : null
+}
+
+/** Discussion d'un numéro d'après WhatsApp ; null si pas de compte, undefined si la réponse est inconnue. */
+async function chatDuNumero(config: WahaConfig, phone: string): Promise<string | null | undefined> {
+  const params = new URLSearchParams({ phone, session: config.session })
+  try {
+    const res = await fetch(`${config.baseUrl}/api/contacts/check-exists?${params}`, {
+      headers: { Accept: 'application/json', 'X-Api-Key': config.apiKey },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+    if (!res.ok) return undefined
+    const data = (await res.json()) as { numberExists?: unknown; chatId?: unknown }
+    if (data.numberExists === false) return null
+    if (data.numberExists !== true) return undefined
+    return typeof data.chatId === 'string' && data.chatId ? data.chatId : `${phone}@c.us`
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Après un envoi refusé : la discussion du même numéro sous son ancienne
+ * écriture. Null sauf si WhatsApp confirme que le numéro actuel n'a pas de
+ * compte ET que l'ancien en a un — jamais de second envoi sur un doute.
+ */
+export async function trouverAncienChat(chatId: string): Promise<{ chatId: string; phone: string } | null> {
+  const config = getConfig()
+  if (!config || !chatId.endsWith('@c.us')) return null
+  const actuel = chatId.slice(0, -'@c.us'.length)
+  const ancien = ancienNumeroGabon(actuel)
+  if (!ancien || (await chatDuNumero(config, actuel)) !== null) return null
+  const trouve = await chatDuNumero(config, ancien)
+  return trouve ? { chatId: trouve, phone: ancien } : null
+}
+
 async function wahaRequest(
   config: WahaConfig,
   method: 'GET' | 'POST',
@@ -114,10 +162,12 @@ export async function sendWhatsApp(phone: string, message: string): Promise<bool
   }
 
   try {
-    const response = await wahaRequest(config, 'POST', '/api/sendText', {
-      chatId: `${normalized}@c.us`,
-      text: message,
-    })
+    const chatId = `${normalized}@c.us`
+    let response = await wahaRequest(config, 'POST', '/api/sendText', { chatId, text: message })
+    if (!response.ok) {
+      const ancien = await trouverAncienChat(chatId)
+      if (ancien) response = await wahaRequest(config, 'POST', '/api/sendText', { chatId: ancien.chatId, text: message })
+    }
     if (!response.ok) {
       // WHY: ne pas journaliser le corps (peut contenir le numéro du destinataire).
       console.error(`[waha] Erreur envoi ${response.status}`)

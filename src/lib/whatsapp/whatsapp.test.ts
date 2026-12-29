@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { isValidPhone, normalizePhone, sendWhatsApp, toChatId } from './index'
+import { ancienNumeroGabon, isValidPhone, normalizePhone, sendWhatsApp, toChatId, trouverAncienChat } from './index'
 import { isFreshEvent, verifyWahaSignature } from './webhook'
 
 describe('normalizePhone / isValidPhone', () => {
@@ -65,6 +65,44 @@ describe('sendWhatsApp', () => {
   it('retourne false sans lever si WAHA répond une erreur', async () => {
     fetchMock.mockResolvedValueOnce(new Response('down', { status: 500 }))
     await expect(sendWhatsApp('077123456', 'x')).resolves.toBe(false)
+  })
+
+  const existe = (chatId: string) => new Response(JSON.stringify({ numberExists: true, chatId }), { status: 200 })
+  const absent = () => new Response(JSON.stringify({ numberExists: false }), { status: 200 })
+
+  it("renvoie à l'ancien numéro quand seul celui-ci a un compte WhatsApp", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('down', { status: 500 }))
+      .mockResolvedValueOnce(absent())
+      .mockResolvedValueOnce(existe('123@lid'))
+      .mockResolvedValueOnce(new Response('{}', { status: 201 }))
+    await expect(sendWhatsApp('077 12 34 56', 'x')).resolves.toBe(true)
+    expect(fetchMock.mock.calls[1][0]).toContain('phone=24177123456')
+    expect(fetchMock.mock.calls[2][0]).toContain('phone=24107123456')
+    expect(JSON.parse(fetchMock.mock.calls[3][1].body).chatId).toBe('123@lid')
+  })
+
+  it("ne renvoie rien si le numéro actuel a un compte, si l'ancien n'en a pas ou si WhatsApp ne répond pas", async () => {
+    fetchMock.mockResolvedValueOnce(existe('9@lid'))
+    await expect(trouverAncienChat('24177123456@c.us')).resolves.toBeNull()
+    fetchMock.mockResolvedValueOnce(absent()).mockResolvedValueOnce(absent())
+    await expect(trouverAncienChat('24177123456@c.us')).resolves.toBeNull()
+    fetchMock.mockReset()
+    fetchMock.mockResolvedValueOnce(new Response('down', { status: 500 }))
+    await expect(trouverAncienChat('24177123456@c.us')).resolves.toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['24166622976', '24106622976'],
+    ['24177670158', '24107670158'],
+    ['24162123456', '24102123456'],
+    ['24174123456', '24104123456'],
+    ['24176123456', null],
+    ['24107670158', null],
+    ['33612345678', null],
+  ])('ancienne écriture de %s : %s', (numero, attendu) => {
+    expect(ancienNumeroGabon(numero)).toBe(attendu)
   })
 
   it("n'appelle pas WAHA pour un numéro invalide", async () => {
