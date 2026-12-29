@@ -78,6 +78,18 @@ export async function lireTousConcours(db: SupabaseClient): Promise<ConcoursAdmi
   )
 }
 
+/**
+ * Contacts des centres d'examen, par identifiant de fiche. Admin seulement.
+ *
+ * WHY: lus à part, et non dans lireTousConcours, qui alimente aussi l'API de l'agent. Tant que la
+ * migration 20270108120000 n'est pas appliquée, la page d'admin s'ouvre quand même.
+ */
+export async function lireContactsInternes(db: SupabaseClient): Promise<Record<string, string>> {
+  const { data, error } = await db.from('concours').select('id, contacts_internes').not('contacts_internes', 'is', null)
+  if (error) return {}
+  return Object.fromEntries(((data ?? []) as Array<{ id: string; contacts_internes: string }>).map((c) => [c.id, c.contacts_internes]))
+}
+
 /** Demandes reçues du site, les plus récentes d'abord. */
 export async function lireInscriptions(db: SupabaseClient, limite = 300): Promise<InscriptionConcours[] | null> {
   const { data, error } = await db

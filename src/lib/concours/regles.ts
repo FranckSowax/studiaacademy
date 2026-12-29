@@ -57,7 +57,7 @@ export const INFOS_CATEGORIES: Record<Categorie, { libelle: string; pluriel: str
       libelle: 'Concours',
       pluriel: 'Concours',
       definition:
-        'Une sélection à date fixe, avec des épreuves écrites puis un oral, et un nombre de places limité : banques centrales, écoles, fonction publique. Les meilleurs sont classés et retenus.',
+        'Une sélection à date fixe, avec des épreuves écrites, souvent suivies d’un oral, et un nombre de places limité : banques centrales, écoles, fonction publique. Les meilleurs sont classés et retenus.',
       offre: 'Préparation en ligne calée sur le temps qu’il vous reste : Standard, Intensif ou Commando.',
       couleur: 'bg-[#e97e42] text-white',
     },
