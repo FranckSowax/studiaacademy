@@ -40,7 +40,7 @@ export default async function ConcoursPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="bg-[#faf7f2]">
-      <section className="relative overflow-hidden bg-[#0f0d0b] pb-16 pt-20 text-white md:pb-20 md:pt-28">
+      <section className="relative overflow-hidden bg-[#0f0d0b] pb-10 pt-20 text-white md:pb-20 md:pt-28">
         <div className="pointer-events-none absolute -right-32 -top-32 h-96 w-96 rounded-full bg-[#e97e42]/25 blur-3xl" aria-hidden />
         <div className="relative mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <p className="text-sm font-semibold uppercase tracking-[0.2em] text-[#f3a268]">Concours · Certifications · Recrutements</p>
@@ -51,19 +51,19 @@ export default async function ConcoursPage({ searchParams }: { searchParams: Pro
             Trois façons d’accéder à un poste ou à un diplôme, trois préparations différentes. Afrique centrale, Afrique de l’Ouest, Europe,
             États-Unis, monde : les dates, les conditions et la bonne préparation pour chacune.
           </p>
-          <div className="mt-10 grid gap-4 md:grid-cols-3">
+          <div className="mt-8 grid gap-2.5 md:mt-10 md:grid-cols-3 md:gap-4">
             {ETAPES.map(({ icon: Icon, titre, texte }) => (
-              <div key={titre} className="rounded-2xl border border-white/10 bg-white/[0.04] p-5">
-                <Icon className="h-6 w-6 text-[#e97e42]" aria-hidden />
-                <p className="mt-3 font-semibold">{titre}</p>
-                <p className="mt-1 text-sm text-white/60">{texte}</p>
+              <div key={titre} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 md:block md:p-5">
+                <Icon className="h-5 w-5 shrink-0 text-[#e97e42] md:h-6 md:w-6" aria-hidden />
+                <p className="text-sm font-semibold md:mt-3 md:text-base">{titre}</p>
+                <p className="mt-1 hidden text-sm text-white/60 md:block">{texte}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl px-4 pb-12 pt-4 sm:px-6 md:pt-12 lg:px-8">
         {concours === null ? (
           <p role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
             Le calendrier est momentanément indisponible. Réessayez dans quelques minutes.
