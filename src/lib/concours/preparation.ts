@@ -32,6 +32,7 @@ export interface PrepaLiee {
   objectifs: string[] | null
   prerequis: string[] | null
   intro_video_url: string | null
+  cover_image: string | null
   prix_fcfa: number | null
   duree_estimee: string | null
   niveau: string | null
@@ -40,7 +41,7 @@ export interface PrepaLiee {
 }
 
 const COLONNES_PREPA =
-  'id, slug, titre, sous_titre, description, objectifs, prerequis, intro_video_url, prix_fcfa, duree_estimee, niveau, live_code, formule_concours'
+  'id, slug, titre, sous_titre, description, objectifs, prerequis, intro_video_url, cover_image, prix_fcfa, duree_estimee, niveau, live_code, formule_concours'
 
 /** Ce que la fiche concours affiche de la préparation : ses propres champs d'abord, la formation ensuite. */
 export interface PrepaFusionnee {
@@ -49,6 +50,8 @@ export interface PrepaFusionnee {
   titre: string
   description: string | null
   videoUrl: string | null
+  /** Couverture de la Standard, sinon d'une autre formule : la même que sur la galerie de l'accueil. */
+  cover: string | null
   objectifs: string[]
   prerequis: string[]
   /** Formules publiées, dans l'ordre Standard, Intensif, Commando. */
@@ -79,6 +82,7 @@ export function fusionnerPrepa(
     titre: texte(c.prepa_titre) ?? texte(principale.titre) ?? `Préparer : ${c.intitule}`,
     description: texte(c.prepa_description) ?? texte(principale.description) ?? texte(principale.sous_titre),
     videoUrl: texte(c.prepa_video_url) ?? texte(principale.intro_video_url),
+    cover: [principale, ...formules.map((f) => f.prepa)].map((p) => texte(p.cover_image)).find(Boolean) ?? null,
     objectifs: (principale.objectifs ?? []).filter(Boolean),
     prerequis: (principale.prerequis ?? []).filter(Boolean),
     formules,
