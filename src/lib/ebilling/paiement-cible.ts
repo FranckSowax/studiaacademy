@@ -11,6 +11,7 @@ import { revalidatePath } from 'next/cache'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendWhatsApp } from '@/lib/whatsapp'
 import { ouvrirAccesApresPaiement } from '@/lib/concours/acces-prepa'
+import { annoncerPaiementConcours } from '@/lib/concours/annonce-paiement'
 import { ouvrirDossier } from '@/lib/concours/suivi'
 import { dateEvenement } from '@/lib/events/rules'
 // WHY: envoi.ts n'importe jamais ce fichier — pas de cycle.
@@ -154,6 +155,8 @@ export const depotInscriptions: Depot<CibleLigne> = {
       return
     }
     await notifier(admin, ligne)
+    // Préparation ou concours payé : le groupe marketing est prévenu (sans jamais lever).
+    await annoncerPaiementConcours(admin, ligne)
   },
   async apresEchec(admin, ligne) {
     // WHY: un cadeau dont le paiement n'aboutit pas est annulé et rend ses
