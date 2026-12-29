@@ -261,6 +261,8 @@ export interface Concours {
   image_url: string | null
   image_type: ImageType | null
   prepa_video_url: string | null
+  /** Couverture de la préparation rattachée ; ajoutée par lireConcoursAvecCouvertures. */
+  couverture_prepa?: string | null
 }
 
 const JOUR = 86_400_000
@@ -344,6 +346,15 @@ export function plusProches<T extends Concours>(liste: T[], aujourdHui: string, 
   const ouverts = liste.filter((c) => statutAffiche(c, aujourdHui) !== 'clos')
   const tries = trierCalendrier(ouverts, aujourdHui)
   return [...tries.filter((c) => c.mis_en_avant), ...tries.filter((c) => !c.mis_en_avant)].slice(0, n)
+}
+
+/**
+ * Les n prochaines dates du calendrier, toutes catégories confondues (frise de l'accueil).
+ * WHY: ordre strict des dates, sans tenir compte de « mis en avant », sinon la frise mentirait.
+ */
+export function prochainesEcheances<T extends Concours>(liste: T[], aujourdHui: string, n = 3): T[] {
+  const dates = liste.filter((c) => statutAffiche(c, aujourdHui) !== 'clos' && prochaineEcheance(c, aujourdHui).date)
+  return trierCalendrier(dates, aujourdHui).slice(0, n)
 }
 
 /** Clé de mois (AAAA-MM) de la prochaine échéance, ou « sans-date ». */

@@ -1,8 +1,9 @@
 import Link from 'next/link'
 import { ArrowRight, Trophy } from 'lucide-react'
 import { ConcoursCard } from '@/components/concours/ConcoursCard'
-import { aujourdhuiLibreville, plusProches } from '@/lib/concours/regles'
-import { lireConcoursPublies } from '@/lib/concours/service'
+import { FriseEcheances } from '@/components/concours/FriseEcheances'
+import { aujourdhuiLibreville, plusProches, prochainesEcheances } from '@/lib/concours/regles'
+import { lireConcoursAvecCouvertures } from '@/lib/concours/galerie-prepas'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 /**
@@ -12,7 +13,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 export async function ConcoursProchesSection() {
   let concours = null
   try {
-    concours = await lireConcoursPublies(createAdminClient())
+    concours = await lireConcoursAvecCouvertures(createAdminClient())
   } catch {
     return null
   }
@@ -49,8 +50,10 @@ export async function ConcoursProchesSection() {
           </Link>
         </div>
 
+        <FriseEcheances concours={prochainesEcheances(concours, aujourdHui)} aujourdHui={aujourdHui} />
+
         {/* Galerie horizontale des 10 plus proches, à faire défiler sur tous les écrans. */}
-        <div className="-mx-4 mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+        <div className="-mx-4 mt-8 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:-mx-8 lg:scroll-px-8 lg:px-8">
           {proches.map((c) => (
             <div key={c.id} className="w-[82%] shrink-0 snap-start sm:w-[45%] lg:w-[calc((100%-3rem)/4)]">
               <ConcoursCard c={c} aujourdHui={aujourdHui} />

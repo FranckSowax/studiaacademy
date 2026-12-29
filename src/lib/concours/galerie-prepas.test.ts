@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cartesPrepas, type FormationPrepaGalerie } from './galerie-prepas'
+import { avecCouvertures, cartesPrepas, type FormationPrepaGalerie } from './galerie-prepas'
 
 const fiche = (p: Partial<Parameters<typeof cartesPrepas>[0][number]> = {}) => ({
   id: 'c1',
@@ -69,5 +69,19 @@ describe('cartesPrepas', () => {
       '2026-12-18',
     )
     expect(cartes.map((c) => c.slug)).toEqual(['c', 'b', 'a'])
+  })
+})
+
+describe('avecCouvertures', () => {
+  it('donne à chaque fiche la couverture de sa préparation, la Standard d’abord, et null sans préparation', () => {
+    const r = avecCouvertures(
+      [fiche(), fiche({ id: 'c2' }), fiche({ id: 'c3' })],
+      [
+        formation({ formule_concours: 'commando', cover_image: 'https://x/commando.jpg' }),
+        formation(),
+        formation({ concours_id: 'c2', cover_image: '  ' }),
+      ],
+    )
+    expect(r.map((c) => c.couverture_prepa)).toEqual(['https://x/standard.jpg', null, null])
   })
 })

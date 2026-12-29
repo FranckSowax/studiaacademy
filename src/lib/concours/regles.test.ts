@@ -17,6 +17,7 @@ import {
   parcoursConseille,
   plusProches,
   prochaineEcheance,
+  prochainesEcheances,
   slugifier,
   statutAffiche,
   trierCalendrier,
@@ -126,6 +127,18 @@ describe('tri et sélection', () => {
   it('les plus proches mettent en avant les fiches choisies et excluent les closes', () => {
     const avecAvant = liste.map((c) => (c.id === 'perm' ? { ...c, mis_en_avant: true } : c))
     expect(plusProches(avecAvant, AUJ, 3).map((c) => c.id)).toEqual(['perm', 'proche', 'loin'])
+  })
+
+  it('la frise suit l’ordre des dates et ignore les fiches sans date, closes ou mises en avant', () => {
+    const fiches = [
+      base({ id: 'loin', date_epreuve: '2027-04-07', mis_en_avant: true }),
+      base({ id: 'perm', statut: 'permanent' }),
+      base({ id: 'passee', date_limite: '2026-12-01' }),
+      base({ id: 'ouvre', date_ouverture: '2027-01-18', date_limite: '2027-03-11' }),
+      base({ id: 'proche', date_limite: '2027-01-13' }),
+      base({ id: 'milieu', date_epreuve: '2027-01-15' }),
+    ]
+    expect(prochainesEcheances(fiches, AUJ).map((c) => c.id)).toEqual(['proche', 'milieu', 'ouvre'])
   })
 })
 

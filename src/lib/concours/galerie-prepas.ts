@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { FORMULES, estFormule } from './preparation'
+import { lireConcoursPublies } from './service'
 import { prochaineEcheance, type Concours, type Echeance, type Formule } from './regles'
 
 /**
@@ -51,8 +52,45 @@ type FicheGalerie = Pick<
   | 'date_epreuve'
 >
 
-const formuleDe = (f: FormationPrepaGalerie): Formule => (estFormule(f.formule_concours) ? f.formule_concours : 'standard')
+const formuleDe = (f: Pick<FormationPrepaGalerie, 'formule_concours'>): Formule => (estFormule(f.formule_concours) ? f.formule_concours : 'standard')
 const texte = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null)
+
+type FormationCouverture = Pick<FormationPrepaGalerie, 'cover_image' | 'formule_concours' | 'concours_id'>
+
+/** Formations d'une même fiche, dans l'ordre Standard, Intensif, Commando. */
+function parFormule<T extends Pick<FormationPrepaGalerie, 'formule_concours'>>(liees: readonly T[]): T[] {
+  return FORMULES.flatMap((formule) => liees.filter((f) => formuleDe(f) === formule))
+}
+
+/** Première couverture remplie, dans l'ordre des formules ; null s'il n'y en a aucune. */
+function couvertureDe(liees: readonly Pick<FormationPrepaGalerie, 'cover_image' | 'formule_concours'>[]): string | null {
+  return parFormule(liees).map((f) => texte(f.cover_image)).find(Boolean) ?? null
+}
+
+/** Ajoute à chaque fiche la couverture de sa préparation (null sans préparation illustrée). */
+export function avecCouvertures<T extends Pick<Concours, 'id'>>(
+  fiches: readonly T[],
+  formations: readonly FormationCouverture[],
+): Array<T & { couverture_prepa: string | null }> {
+  return fiches.map((c) => ({ ...c, couverture_prepa: couvertureDe(formations.filter((f) => f.concours_id === c.id)) }))
+}
+
+/**
+ * Fiches publiées avec la couverture de leur préparation, pour les cartes (accueil et calendrier).
+ * Si les formations sont illisibles, les fiches s'affichent quand même, avec leur logo.
+ */
+export async function lireConcoursAvecCouvertures(db: SupabaseClient): Promise<Concours[] | null> {
+  const [fiches, { data: formations }] = await Promise.all([
+    lireConcoursPublies(db),
+    db
+      .from('formations')
+      .select('cover_image, formule_concours, concours_id')
+      .eq('is_published', true)
+      .not('concours_id', 'is', null)
+      .order('ordre', { ascending: true }),
+  ])
+  return fiches && avecCouvertures(fiches, (formations ?? []) as FormationCouverture[])
+}
 
 /**
  * Construit les cartes, triées par échéance la plus proche (les fiches sans date à venir en dernier).
@@ -68,7 +106,7 @@ export function cartesPrepas(
   const cartes = fiches.flatMap((c): CartePrepa[] => {
     const liees = formations.filter((f) => f.concours_id === c.id)
     if (liees.length === 0) return []
-    const ordonnees = FORMULES.flatMap((formule) => liees.filter((f) => formuleDe(f) === formule))
+    const ordonnees = parFormule(liees)
     const principale = ordonnees[0]!
     const prixFormations = liees.map((f) => f.prix_fcfa).filter((p): p is number => typeof p === 'number' && p > 0)
     return [
@@ -79,7 +117,7 @@ export function cartesPrepas(
         sousTitre: texte(principale.sous_titre),
         organisme: c.organisme,
         cover:
-          ordonnees.find((f) => texte(f.cover_image))?.cover_image ??
+          couvertureDe(liees) ??
           (c.image_type === 'affiche' ? c.image_url : null),
         prixDes: c.prepa_prix_fcfa ?? (prixFormations.length ? Math.min(...prixFormations) : null),
         formules: [...new Set(ordonnees.map(formuleDe))],
