@@ -165,9 +165,12 @@ export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; a
       <div className={`flex flex-wrap items-center gap-2 ${c.couverture_prepa ? 'pr-16' : ''}`}>
         <BadgeCategorie c={c} />
         <BadgeZone zone={c.zone} />
-        <span className={`text-[11px] font-semibold uppercase tracking-wider ${sombre ? 'text-white/50' : 'text-gray-400'}`}>
-          {LIBELLES_FAMILLES[c.famille]}
-        </span>
+        {/* La famille ne s'affiche que si elle précise la catégorie (sinon « Certification » deux fois). */}
+        {LIBELLES_FAMILLES[c.famille] !== INFOS_CATEGORIES[categorieDe(c.famille)].libelle && (
+          <span className={`text-[11px] font-semibold uppercase tracking-wider ${sombre ? 'text-white/50' : 'text-gray-400'}`}>
+            {LIBELLES_FAMILLES[c.famille]}
+          </span>
+        )}
       </div>
       <h3 className="mt-3 font-heading text-lg font-extrabold leading-snug">{c.intitule}</h3>
       <p className={`mb-5 mt-1 text-sm ${sombre ? 'text-white/60' : 'text-gray-500'}`}>{c.organisme}</p>
