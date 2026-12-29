@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import { StudiaSidebar } from '@/components/dashboard'
-import { Menu, X } from 'lucide-react'
+import { ArrowLeft, Menu, X } from 'lucide-react'
 import Link from 'next/link'
 
 export default function DashboardLayout({
@@ -31,12 +31,22 @@ export default function DashboardLayout({
               <span className="text-lg font-light text-[#e97e42]"> Academy</span>
             </div>
           </Link>
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 rounded-xl hover:bg-[#fff7ed] text-gray-600 hover:text-[#e97e42] transition-colors"
-          >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
+          <div className="flex items-center gap-1">
+            <Link
+              href="/"
+              aria-label="Retour au site"
+              className="flex items-center gap-1.5 rounded-xl px-3 py-2.5 text-sm font-medium text-gray-600 transition-colors hover:bg-[#fff7ed] hover:text-[#e97e42]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Site
+            </Link>
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="p-2 rounded-xl hover:bg-[#fff7ed] text-gray-600 hover:text-[#e97e42] transition-colors"
+            >
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
         </div>
       </header>
 
