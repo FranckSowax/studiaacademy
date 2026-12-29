@@ -10,6 +10,7 @@ const prepa = (p: Partial<PrepaLiee>): PrepaLiee => ({
   objectifs: [],
   prerequis: [],
   intro_video_url: null,
+  cover_image: null,
   prix_fcfa: 50_000,
   duree_estimee: null,
   niveau: null,
@@ -36,6 +37,13 @@ describe('fusionnerPrepa', () => {
     expect(f?.videoUrl).toBe('https://youtu.be/x')
     expect(f?.objectifs).toEqual(['Oral'])
     expect(f?.formules.map((x) => x.formule)).toEqual(['standard', 'commando'])
+  })
+
+  it('prend la couverture de la Standard, sinon celle d’une autre formule', () => {
+    const commando = prepa({ id: 'c', formule_concours: 'commando', cover_image: 'https://x/commando.jpg' })
+    expect(fusionnerPrepa(fiche, [commando, prepa({ cover_image: 'https://x/standard.jpg' })])?.cover).toBe('https://x/standard.jpg')
+    expect(fusionnerPrepa(fiche, [commando, prepa({ cover_image: ' ' })])?.cover).toBe('https://x/commando.jpg')
+    expect(fusionnerPrepa(fiche, [prepa({})])?.cover).toBeNull()
   })
 
   it('garde les champs remplis sur la fiche concours', () => {
