@@ -27,7 +27,7 @@ import {
   selectionParEntretien,
 } from '@/lib/concours/regles'
 import { lireConcoursPublie } from '@/lib/concours/service'
-import { dureeFormule, FORMULES, fusionnerPrepa, LIBELLES_FORMULES, lirePrepasConcours, lireProgrammePrepa } from '@/lib/concours/preparation'
+import { dureeFormule, dureesPrepa, FORMULES, fusionnerPrepa, LIBELLES_FORMULES, lirePrepasConcours, lireProgrammePrepa } from '@/lib/concours/preparation'
 import { codeLiveActif } from '@/lib/studia-live/lancement'
 import { lireEtapesPayees, reclamerPrepasPayees } from '@/lib/concours/acces-prepa'
 import { createClient } from '@/lib/supabase/server'
@@ -68,13 +68,14 @@ export default async function ConcoursFichePage({ params }: Params) {
   const aujourdHui = aujourdhuiLibreville()
   const e = prochaineEcheance(c, aujourdHui)
   const statut = statutAffiche(c, aujourdHui)
-  const cleParcours = parcoursConseille(c, aujourdHui)
-  const parcours = PARCOURS[cleParcours]
 
   // Préparation en ligne rattachée à la fiche (formations Standard, Intensif, Commando) :
   // cette fiche est sa seule page publique, elle en reprend donc le contenu.
   const admin = createAdminClient()
   const prepas = await lirePrepasConcours(admin, c.id)
+  const durees = dureesPrepa(prepas)
+  const cleParcours = parcoursConseille({ ...c, durees_prepa: durees }, aujourdHui)
+  const parcours = PARCOURS[cleParcours]
   // Fiche « aide à l'inscription seulement » : aucun contenu de préparation, même si une formation est rattachée.
   const seule = inscriptionSeule(c)
   const prepa = seule ? null : fusionnerPrepa(c, prepas)
@@ -474,6 +475,7 @@ export default async function ConcoursFichePage({ params }: Params) {
                   sansDate={!e.date}
                   prixStandard={c.prepa_prix_fcfa}
                   parcours={cleParcours}
+                  durees={durees}
                   categorie={categorie}
                   inscriptionSeule={seule}
                 />

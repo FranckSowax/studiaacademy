@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { Formule } from './regles'
+import type { DureesFormules, Formule } from './regles'
 
 /**
  * Préparation en ligne rattachée à une fiche concours.
@@ -167,6 +167,27 @@ export function dureeFormule(
   // Un texte qui nomme d'autres formules mais pas celle-ci ne dit rien de sa durée.
   const autres = FORMULES.some((f) => f !== formule && dureeAnnoncee(f, propre))
   return propre && !autres && !dureeVide(formule, propre) ? propre : DUREES_FORMULES[formule]
+}
+
+/**
+ * Durées réelles des trois formules, en semaines ; null si l'une n'est pas annoncée
+ * (prépas antérieures : la grille 12 / 6 s'applique alors).
+ *
+ * @example
+ * dureesPrepa([{ formule_concours: 'standard', duree_estimee: 'Standard : 5 semaines · Intensif : 3 semaines · Commando : 2 semaines' }])
+ * // { standard: 5, intensif: 3, commando: 2 }
+ */
+export function dureesPrepa(prepas: ReadonlyArray<Pick<PrepaLiee, 'formule_concours' | 'duree_estimee'>>): DureesFormules | null {
+  const de = (f: Formule) => prepas.find((p) => (p.formule_concours ?? 'standard') === f)?.duree_estimee
+  const semaines = (f: Formule): number | null => {
+    const texte = dureeAnnoncee(f, de(f)) ?? dureeAnnoncee(f, de('standard')) ?? de(f)
+    const n = Number(texte?.trim().match(/^(\d+)\s*semaines?\b/i)?.[1])
+    return n > 0 ? n : null
+  }
+  const [standard, intensif, commando] = FORMULES.map(semaines)
+  // Une durée illisible ou un ordre incohérent : mieux vaut la grille qu'un mauvais conseil, qui fixe aussi le prix.
+  if (!standard || !intensif || !commando || standard <= intensif || intensif <= commando) return null
+  return { standard, intensif, commando }
 }
 
 /** Durée que le texte annonce pour la formule (« Intensif : 3 semaines ») ; null s'il ne la nomme pas. */

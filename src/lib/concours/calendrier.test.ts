@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { correspond, type FicheCalendrier, groupeDe, grouper, phraseEcheance, prixPrepa, titreGroupe } from './calendrier'
+import { correspond, type FicheCalendrier, groupeDe, grouper, phraseEcheance, prixPrepa, titreGroupe, versFicheCalendrier } from './calendrier'
+import type { Concours } from './regles'
 
 const AUJ = '2026-12-30'
 
@@ -71,6 +72,17 @@ describe('phraseEcheance', () => {
 })
 
 describe('prixPrepa', () => {
+  it('garde les durées dans la fiche envoyée au navigateur', () => {
+    const durees_prepa = { standard: 5, intensif: 3, commando: 2 }
+    expect(versFicheCalendrier({ ...fiche(), durees_prepa } as Concours).durees_prepa).toEqual(durees_prepa)
+  })
+
+  it('suit les durées réelles de la préparation', () => {
+    const f = fiche({ date_epreuve: '2027-02-14', durees_prepa: { standard: 5, intensif: 3, commando: 2 } })
+    expect(prixPrepa(f, '2027-01-11')).toEqual({ prix: 50_000, formule: 'standard', aPartirDe: true })
+    expect(prixPrepa(f, '2027-01-12')).toEqual({ prix: 75_000, formule: 'intensif', aPartirDe: false })
+  })
+
   it('suit le formulaire de la fiche', () => {
     expect(prixPrepa(fiche({ famille: 'recrutement' }), AUJ)).toEqual({ prix: 30_000, formule: null, aPartirDe: false })
     expect(prixPrepa(fiche({ date_epreuve: '2027-01-15' }), AUJ)).toEqual({ prix: 100_000, formule: 'commando', aPartirDe: false })
