@@ -339,22 +339,50 @@ export function trierCalendrier<T extends Concours>(liste: T[], aujourdHui: stri
 }
 
 /**
- * Les fiches de la section d'accueil : celles mises en avant d'abord, puis les échéances
- * les plus proches ; jamais une fiche close.
- */
-export function plusProches<T extends Concours>(liste: T[], aujourdHui: string, n = 4): T[] {
-  const ouverts = liste.filter((c) => statutAffiche(c, aujourdHui) !== 'clos')
-  const tries = trierCalendrier(ouverts, aujourdHui)
-  return [...tries.filter((c) => c.mis_en_avant), ...tries.filter((c) => !c.mis_en_avant)].slice(0, n)
-}
-
-/**
- * Les n prochaines dates du calendrier, toutes catégories confondues (frise de l'accueil).
- * WHY: ordre strict des dates, sans tenir compte de « mis en avant », sinon la frise mentirait.
+ * Les n prochaines dates du calendrier, toutes catégories confondues.
+ * WHY: ordre strict des dates, sans tenir compte de « mis en avant », sinon « prochaine date » serait faux.
  */
 export function prochainesEcheances<T extends Concours>(liste: T[], aujourdHui: string, n = 3): T[] {
   const dates = liste.filter((c) => statutAffiche(c, aujourdHui) !== 'clos' && prochaineEcheance(c, aujourdHui).date)
   return trierCalendrier(dates, aujourdHui).slice(0, n)
+}
+
+export interface EcheanceDatee<T> {
+  concours: T
+  date: string
+  quoi: NonNullable<Echeance['quoi']>
+  jours: number
+}
+
+/** Même jour, n mois plus tard ; le dernier jour du mois s'il est plus court (30 nov. + 3 mois = 28 févr.). */
+export function ajouterMois(dateIso: string, mois: number): string {
+  const [a, m, j] = dateIso.split('-').map(Number) as [number, number, number]
+  const dernierJour = new Date(Date.UTC(a, m - 1 + mois + 1, 0)).getUTCDate()
+  return new Date(Date.UTC(a, m - 1 + mois, Math.min(j, dernierJour))).toISOString().slice(0, 10)
+}
+
+/**
+ * Toutes les échéances des prochains mois, de la plus proche à la plus lointaine (frise de l'accueil).
+ * WHY: une fiche peut y figurer plusieurs fois (ouverture puis clôture) ; une ouverture ne doit pas cacher la clôture.
+ *
+ * @example
+ * echeancesSurMois(fiches, '2026-12-30') // du 30 décembre au 30 mars
+ */
+export function echeancesSurMois<T extends Concours>(liste: readonly T[], aujourdHui: string, mois = 3): EcheanceDatee<T>[] {
+  const fin = ajouterMois(aujourdHui, mois)
+  return liste
+    .filter((c) => statutAffiche(c, aujourdHui) !== 'clos')
+    .flatMap((c) => {
+      const dates: Array<[string | null, EcheanceDatee<T>['quoi']]> = [
+        [c.date_ouverture, 'ouverture'],
+        [c.date_limite, 'cloture'],
+        [c.date_epreuve, 'epreuve'],
+      ]
+      return dates.flatMap(([date, quoi]) =>
+        date && date >= aujourdHui && date <= fin ? [{ concours: c, date, quoi, jours: joursAvant(date, aujourdHui) }] : [],
+      )
+    })
+    .sort((a, b) => a.date.localeCompare(b.date) || a.concours.priorite.localeCompare(b.concours.priorite))
 }
 
 /** Clé de mois (AAAA-MM) de la prochaine échéance, ou « sans-date ». */

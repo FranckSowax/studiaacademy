@@ -39,7 +39,7 @@ export async function publierConcours(id: string, publie: boolean): Promise<Resu
   return majConcours(id, { publie: !!publie })
 }
 
-/** Met une fiche en avant dans la section de la page d'accueil. */
+/** Met une fiche en avant sur l’accueil, parmi les fiches sans date. */
 export async function mettreEnAvant(id: string, misEnAvant: boolean): Promise<Resultat> {
   return majConcours(id, { mis_en_avant: !!misEnAvant })
 }

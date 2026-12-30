@@ -35,6 +35,19 @@ describe('concoursAccueil', () => {
     expect(r.map((c) => c.id)).toEqual(['d', 'c', 'b', 'a'])
   })
 
+  it('garde l’ordre des dates même si une fiche est mise en avant', () => {
+    const r = concoursAccueil(
+      [
+        fiche('loin', { date_limite: '2027-04-17', mis_en_avant: true }),
+        fiche('prepa', { couverture_prepa: 'https://x/b.jpg' }),
+        fiche('choisie', { mis_en_avant: true }),
+        fiche('proche', { date_limite: '2027-01-29' }),
+      ],
+      '2026-12-30',
+    )
+    expect(r.map((c) => c.id)).toEqual(['proche', 'loin', 'choisie', 'prepa'])
+  })
+
   it('écarte les sessions closes et respecte le maximum', () => {
     const r = concoursAccueil([fiche('a', { statut: 'clos' }), fiche('b'), fiche('c')], '2026-12-30', 1)
     expect(r.map((c) => c.id)).toEqual(['b'])

@@ -212,7 +212,7 @@ function Fiches({
                     <Switch checked={f.publie} disabled={enCours} onCheckedChange={(v) => lancer(() => publierConcours(f.id, v))} />
                     Publiée
                   </label>
-                  <label className="flex items-center gap-2" title="Affichée en premier sur la page d’accueil">
+                  <label className="flex items-center gap-2" title="Sur l’accueil : passe devant les autres fiches sans date (les fiches datées suivent l’ordre des dates)">
                     <Switch checked={f.mis_en_avant} disabled={enCours} onCheckedChange={(v) => lancer(() => mettreEnAvant(f.id, v))} />
                     <Star className="h-3.5 w-3.5 text-amber-500" /> Accueil
                   </label>

@@ -173,8 +173,8 @@
   .frise-epingle { animation: friseSaut 2.8s infinite; transform-origin: 50% 100%; }
   .frise-ombre { animation: friseOmbre 2.8s infinite; }
   .frise-onde { animation: friseOnde 2.8s ease-out infinite; }
-  .frise-etape:nth-child(2) :is(.frise-epingle, .frise-ombre, .frise-onde) { animation-delay: 0.35s; }
-  .frise-etape:nth-child(3) :is(.frise-epingle, .frise-ombre, .frise-onde) { animation-delay: 0.7s; }
+  /* Les épingles sautent l'une après l'autre : la vague avance vers la droite, comme la frise. */
+  .frise-etape :is(.frise-epingle, .frise-ombre, .frise-onde) { animation-delay: var(--frise-retard, 0s); }
   .frise:is(:hover, :focus-within) :is(.frise-epingle, .frise-ombre, .frise-onde) { animation-play-state: paused; }
 }
 @keyframes friseSaut {
