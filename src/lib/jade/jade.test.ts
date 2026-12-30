@@ -15,8 +15,8 @@ vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn() }))
 
 import { fakeDb } from '@/lib/copilot/test-fake-db'
 import { forbiddenReason } from '@/lib/copilot/reply-strategies'
-import { HANDOVER_TEXT, jadeSystemPrompt, jadeUserMessage, RYTHME_EN_LIGNE, STUDIA_LIVE_AVANTAGES } from './prompt'
-import { handoverText, jadeForcedOff, parseJadeDecision, turnSkipReason, type ThreadLine } from './rules'
+import { DATES_ALERT_REPEAT_TEXT, DATES_ALERT_TEXT, HANDOVER_TEXT, jadeSystemPrompt, jadeUserMessage, RYTHME_EN_LIGNE, STUDIA_LIVE_AVANTAGES } from './prompt'
+import { handoverText, isDatesAlertRequest, jadeForcedOff, parseJadeDecision, turnSkipReason, type ThreadLine } from './rules'
 import { jadeOnClientMessage } from './service'
 
 const NOW = new Date('2026-12-20T15:00:00.000Z')
@@ -74,6 +74,19 @@ describe('Jade — lecture de la réponse du modèle', () => {
   it('arrêt d’urgence par variable d’environnement', () => {
     expect(jadeForcedOff({ JADE_DISABLED: 'true' })).toBe(true)
     expect(jadeForcedOff({})).toBe(false)
+  })
+})
+
+describe('Jade — demandes d’alerte sur les dates', () => {
+  it('reconnaît les deux boutons du site, pas une question libre', () => {
+    expect(isDatesAlertRequest('Bonjour, prévenez-moi quand les dates seront publiées : ENA Gabon')).toBe(true)
+    expect(isDatesAlertRequest('Bonjour, prévenez-moi de la prochaine session : BEAC')).toBe(true)
+    expect(isDatesAlertRequest('Bonjour, prévenez-moi quand mon paiement est reçu')).toBe(false)
+    expect(isDatesAlertRequest(null)).toBe(false)
+  })
+  it('les réponses fixes passent le filtre', () => {
+    expect(forbiddenReason(DATES_ALERT_TEXT)).toBeNull()
+    expect(forbiddenReason(DATES_ALERT_REPEAT_TEXT)).toBeNull()
   })
 })
 
@@ -136,6 +149,43 @@ describe('Jade — de bout en bout (fausse base)', () => {
     const d = deps(db, { action: 'reply', text: 'Bonjour', offers: [] })
     expect(await jadeOnClientMessage('conv', 'c2', d)).toEqual({ status: 'skipped', reason: 'disabled' })
     expect(d.chat).not.toHaveBeenCalled()
+  })
+
+  const alerte = (id: string, at: string, nom: string) => ({ id, public_ref: id, conversation_id: 'conv', from_me: false, sent_by: null, type: 'chat', text: `Bonjour, prévenez-moi quand les dates seront publiées : ${nom}`, sent_at: at })
+
+  it('demande d’alerte sur les dates : réponse fixe, puis version courte, sans modèle ni passage de main', async () => {
+    const { db, tables } = setup()
+    tables.wa_messages.splice(0, 1, alerte('a1', '2026-12-20T14:50:00.000Z', 'Commission CEMAC'))
+    const d = deps(db, { action: 'handover', text: '', reason: 'hors_catalogue' })
+    expect(await jadeOnClientMessage('conv', 'a1', d)).toEqual({ status: 'replied', offers: 0 })
+    tables.wa_messages.push(
+      { id: 'j1', public_ref: 'j1', conversation_id: 'conv', from_me: true, sent_by: 'jade', type: 'chat', text: DATES_ALERT_TEXT, sent_at: '2026-12-20T14:51:00.000Z' },
+      alerte('a2', '2026-12-20T14:52:00.000Z', 'ENA Gabon'),
+    )
+    expect(await jadeOnClientMessage('conv', 'a2', d)).toEqual({ status: 'replied', offers: 0 })
+    expect(d.sendText.mock.calls).toEqual([['241@c.us', DATES_ALERT_TEXT], ['241@c.us', DATES_ALERT_REPEAT_TEXT]])
+    expect(d.chat).not.toHaveBeenCalled()
+    expect(tables.wa_copilot_audit.map((a) => a.action)).toEqual(['jade.reply', 'jade.reply'])
+  })
+
+  it('demande d’alerte après un passage de main : répond et laisse la conversation à l’équipe', async () => {
+    const { db, tables } = setup()
+    tables.wa_copilot_audit.push({ id: 'x', conversation_id: 'conv', action: 'jade.handover', created_at: '2026-12-20T14:55:00.000Z' })
+    tables.wa_messages.push(alerte('a1', '2026-12-20T14:59:30.000Z', 'EAMAC'))
+    tables.wa_conversations[0].status = 'replied'
+    const d = deps(db, { action: 'none' })
+    expect(await jadeOnClientMessage('conv', 'a1', d)).toEqual({ status: 'replied', offers: 0 })
+    expect(tables.wa_conversations[0].status).toBe('open')
+  })
+
+  it('demande d’alerte : se tait si un humain a la main, laisse le modèle répondre si une autre question attend', async () => {
+    const { db, tables } = setup()
+    tables.wa_messages.push(alerte('a1', '2026-12-20T14:59:30.000Z', 'EAMAC'))
+    const d = deps(db, { action: 'reply', text: 'Vous visez quel métier ?', offers: [] })
+    await jadeOnClientMessage('conv', 'a1', d)
+    expect(d.chat).toHaveBeenCalledOnce()
+    tables.wa_messages.push({ id: 'h', public_ref: 'h', conversation_id: 'conv', from_me: true, sent_by: 'user-uuid', type: 'chat', text: 'Bonsoir', sent_at: '2026-12-20T14:59:40.000Z' }, alerte('a2', '2026-12-20T14:59:50.000Z', 'BEAC'))
+    expect(await jadeOnClientMessage('conv', 'a2', d)).toEqual({ status: 'skipped', reason: 'human_active' })
   })
 
   it('STOP : confirme puis se tait pour de bon', async () => {

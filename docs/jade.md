@@ -13,6 +13,10 @@
 
 Ses messages portent l'auteur `jade`. Elle ne devient jamais responsable d'une conversation.
 
+## Demandes « prévenez-moi quand les dates seront publiées »
+
+Réponse fixe, sans modèle (`DATES_ALERT_TEXT`, `src/lib/jade/prompt.ts`), au message prérempli des boutons « Me prévenir » des pages concours : passer régulièrement sur le site, dates vérifiées tous les jours, annonce sur les réseaux sociaux. Aucun message individuel n'est promis. Une demande pour un autre concours dans les 24 h reçoit une version courte. Jade répond même si elle a passé la main depuis moins de 24 h (la conversation reste alors à traiter), mais pas si un humain a écrit. Les demandes formulées autrement suivent la même consigne dans le prompt. Si le texte des boutons change, adapter `isDatesAlertRequest`.
+
 ## Quand elle se tait
 
 - un humain de l'équipe a écrit dans la conversation depuis moins de 24 h (interface ou téléphone) ;

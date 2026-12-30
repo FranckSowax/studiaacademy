@@ -24,6 +24,7 @@ import { INTENTS } from '@/lib/copilot/taxonomy'
 import { jadeChat } from './model'
 import { jadeSystemPrompt, jadeUserMessage, type JadeCatalogueItem, type JadeContext } from './prompt'
 import {
+  datesAlertReply,
   handoverText,
   jadeForcedOff,
   jadeTextProblem,
@@ -156,24 +157,41 @@ export async function jadeOnClientMessage(conversationId: string, messageId: str
     lastAudit(db, conversationId, 'jade.stop', null),
     countAudit(db, conversationId, 'jade.reply', new Date(t.getTime() - DAY_MS)),
   ])
+  const alertReply = datesAlertReply(messageId, lines, quietSince, lastHandoverAt !== null)
   const skip = turnSkipReason({
     messageId,
     lines,
     now: t,
     quietHours: settings.jadeQuietHours,
-    lastHandoverAt,
+    // Une demande d'alerte a une réponse fixe : le silence après un passage de main ne s'y applique pas.
+    lastHandoverAt: alertReply ? null : lastHandoverAt,
     stopped: stoppedAt !== null,
     repliesToday,
     maxRepliesPerDay: settings.jadeRepliesPerConversationPerDay,
   })
   if (skip) return { status: 'skipped', reason: skip }
 
-  const [{ ctx, handover: intentHandover }, offers] = await Promise.all([context(conversationId, db), catalogue()])
   const sendText = deps.sendText ?? sendTextToChat
   const send = async (text: string) => {
     await markChatSeen(chatId).catch(() => undefined)
     await recordSentMessage(await sendText(chatId, text), JADE_IDENTITY)
   }
+
+  if (alertReply) {
+    try {
+      await send(alertReply)
+      // L'envoi marque la conversation répondue ; ce qui a été transmis avant attend toujours l'équipe.
+      if (lastHandoverAt) await giveBackToTeam(db, conversationId)
+      await logCopilotEvent({ actor: JADE_IDENTITY, action: 'jade.reply', conversationId, details: { offers: 0 } }, db)
+      return { status: 'replied', offers: 0 }
+    } catch (error) {
+      console.error('[jade] envoi échoué:', error instanceof Error ? error.message.slice(0, 120) : 'erreur')
+      await giveBackToTeam(db, conversationId)
+      return { status: 'skipped', reason: 'model' }
+    }
+  }
+
+  const [{ ctx, handover: intentHandover }, offers] = await Promise.all([context(conversationId, db), catalogue()])
   const handover = async (text: string, reason: HandoverReason): Promise<JadeOutcome> => {
     await send(handoverText(text))
     await giveBackToTeam(db, conversationId)
