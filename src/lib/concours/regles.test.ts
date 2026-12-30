@@ -137,11 +137,11 @@ describe('tri et sélection', () => {
     expect(prochainesEcheances(fiches, AUJ).map((c) => c.id)).toEqual(['proche', 'milieu', 'ouvre'])
   })
 
-  it('la frise montre toutes les étapes des 3 prochains mois, bornes comprises', () => {
+  it('la frise montre toutes les étapes des 6 prochains mois, bornes comprises', () => {
     const fiches = [
       base({ id: 'deux', date_ouverture: '2027-01-18', date_limite: '2027-03-11', date_epreuve: '2027-04-07' }),
-      base({ id: 'fin', date_limite: '2027-03-17' }),
-      base({ id: 'apres', date_limite: '2027-03-18' }),
+      base({ id: 'fin', date_limite: '2027-06-17' }),
+      base({ id: 'apres', date_limite: '2027-06-18' }),
       base({ id: 'jour', date_limite: AUJ }),
       base({ id: 'close', statut: 'clos', date_epreuve: '2027-01-20' }),
       base({ id: 'perm', statut: 'permanent' }),
@@ -150,7 +150,8 @@ describe('tri et sélection', () => {
       'jour cloture 0',
       'deux ouverture 32',
       'deux cloture 84',
-      'fin cloture 90',
+      'deux epreuve 111',
+      'fin cloture 182',
     ])
   })
 

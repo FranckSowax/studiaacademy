@@ -389,14 +389,17 @@ export function ajouterMois(dateIso: string, mois: number): string {
   return new Date(Date.UTC(a, m - 1 + mois, Math.min(j, dernierJour))).toISOString().slice(0, 10)
 }
 
+/** Période couverte par la frise de l'accueil. */
+export const MOIS_FRISE = 6
+
 /**
  * Toutes les échéances des prochains mois, de la plus proche à la plus lointaine (frise de l'accueil).
  * WHY: une fiche peut y figurer plusieurs fois (ouverture puis clôture) ; une ouverture ne doit pas cacher la clôture.
  *
  * @example
- * echeancesSurMois(fiches, '2026-12-30') // du 30 décembre au 30 mars
+ * echeancesSurMois(fiches, '2026-12-30') // du 30 décembre au 30 juin
  */
-export function echeancesSurMois<T extends Concours>(liste: readonly T[], aujourdHui: string, mois = 3): EcheanceDatee<T>[] {
+export function echeancesSurMois<T extends Concours>(liste: readonly T[], aujourdHui: string, mois = MOIS_FRISE): EcheanceDatee<T>[] {
   const fin = ajouterMois(aujourdHui, mois)
   return liste
     .filter((c) => statutAffiche(c, aujourdHui) !== 'clos')

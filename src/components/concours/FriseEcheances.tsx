@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import Link from 'next/link'
-import { categorieDe, type Categorie, type Concours, type EcheanceDatee, jourMois, LIBELLES_ECHEANCE, libelleMois } from '@/lib/concours/regles'
+import { categorieDe, type Categorie, type Concours, type EcheanceDatee, jourMois, LIBELLES_ECHEANCE, libelleMois, MOIS_FRISE } from '@/lib/concours/regles'
 import { BadgeCategorie, LogoInstitution } from './ConcoursCard'
 import { DefilementFrise } from './DefilementFrise'
 
@@ -32,14 +32,14 @@ function Epingle({ c }: { c: Concours }) {
 }
 
 /**
- * Frise des échéances des 3 prochains mois : une épingle qui sautille sur chaque date, à faire défiler
+ * Frise des échéances des prochains mois (MOIS_FRISE) : une épingle qui sautille sur chaque date, à faire défiler
  * horizontalement sur tous les écrans. Les étapes sont espacées régulièrement (pas à l'échelle), car des
  * dates voisines se chevaucheraient ; le mois s'affiche au-dessus de sa première date.
  */
 export function FriseEcheances({ echeances }: { echeances: EcheanceDatee<Concours>[] }) {
   if (!echeances.length) return null
   return (
-    <DefilementFrise titre={echeances.length > 1 ? 'Les dates des 3 prochains mois' : 'La date des 3 prochains mois'}>
+    <DefilementFrise titre={`${echeances.length > 1 ? 'Les dates' : 'La date'} des ${MOIS_FRISE} prochains mois`}>
       {echeances.map(({ concours: c, date, quoi, jours }, i) => {
         const nouveauMois = date.slice(0, 7) !== echeances[i - 1]?.date.slice(0, 7)
         return (
