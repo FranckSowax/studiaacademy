@@ -18,6 +18,7 @@ import {
   PARCOURS,
   type Parcours,
   prixDemande,
+  selectionParEntretien,
 } from '@/lib/concours/regles'
 import { formatNumber } from '@/lib/utils'
 
@@ -54,7 +55,7 @@ export function DemandeForm({
   const [erreur, setErreur] = useState<string | null>(null)
   const [resultat, setResultat] = useState<{ montant: number | null; lien: string | null } | null>(null)
 
-  const avecFormule = categorie !== 'recrutement' && besoin !== 'inscription' && prixStandard !== null
+  const avecFormule = !selectionParEntretien(categorie) && besoin !== 'inscription' && prixStandard !== null
   const montant = prixDemande(prixStandard, avecFormule ? formule : parcours, besoin, categorie)
 
   const maj = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -69,7 +70,7 @@ export function DemandeForm({
         : b === 'inscription'
           ? 'Liste des pièces et guide du portail, sans préparation'
           : undefined,
-    prix: b === 'inscription' || categorie === 'recrutement' ? fcfa(prixDemande(prixStandard, parcours, b, categorie)) : null,
+    prix: b === 'inscription' || selectionParEntretien(categorie) ? fcfa(prixDemande(prixStandard, parcours, b, categorie)) : null,
   }))
 
   const optionsFormule: OptionDeroulante<Formule>[] = FORMULES_AFFICHEES.map(({ parcours: p, delai }) => ({
@@ -209,7 +210,7 @@ export function DemandeForm({
           ) : (
             <p className="mt-1 text-sm">
               Nous vous envoyons le lien de paiement sur WhatsApp pour{' '}
-              {categorie === 'recrutement'
+              {selectionParEntretien(categorie)
                 ? 'programmer vos entretiens simulés'
                 : sansDate
                   ? 'caler votre préparation'

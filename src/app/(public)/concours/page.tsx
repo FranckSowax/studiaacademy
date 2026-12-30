@@ -9,19 +9,19 @@ import { lireConcoursPublies } from '@/lib/concours/service'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export const metadata: Metadata = {
-  title: 'Concours, bourses, certifications et recrutements | Studia Academy',
+  title: 'Concours, bourses, stages, certifications et recrutements | Studia Academy',
   description:
-    'Concours, bourses, certifications et recrutements accessibles depuis le Gabon et l’Afrique francophone : dates, conditions, préparation en ligne, préparation à l’entretien et aide à l’inscription.',
+    'Concours, bourses, stages, certifications et recrutements accessibles depuis le Gabon et l’Afrique francophone : dates, conditions, préparation en ligne, préparation à l’entretien et aide à l’inscription.',
 }
 
 const ETAPES = [
   {
     titre: 'Choisissez votre objectif',
-    texte: 'Un concours, une bourse, une certification ou un recrutement : dates, conditions et pièces vérifiées.',
+    texte: 'Un concours, une bourse, un stage, une certification ou un recrutement : dates, conditions et pièces vérifiées.',
   },
   {
     titre: 'Préparez-vous',
-    texte: 'Concours et certifications : préparation en ligne selon le temps restant. Bourses et recrutements : dossier et entretien.',
+    texte: 'Concours et certifications : préparation en ligne selon le temps restant. Bourses, stages et recrutements : dossier et entretien.',
   },
   {
     titre: 'Candidatez sans erreur',
@@ -45,7 +45,7 @@ export default async function ConcoursPage({ searchParams }: { searchParams: Pro
             Trouvez votre concours, <span className="text-[#e97e42]"><span className="whitespace-nowrap">préparez-le</span> en ligne</span>
           </h1>
           <p className="mt-3 max-w-2xl text-base text-white/80 md:text-lg">
-            Concours, bourses, certifications et recrutements : dates vérifiées, préparation en ligne et aide au dossier.
+            Concours, bourses, stages, certifications et recrutements : dates vérifiées, préparation en ligne et aide au dossier.
           </p>
         </div>
       </section>

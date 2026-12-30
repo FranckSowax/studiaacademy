@@ -8,6 +8,7 @@ import { DefilementFrise } from './DefilementFrise'
 const COULEUR_EPINGLE: Record<Categorie, string> = {
   concours: 'bg-[#b8541c]',
   bourse: 'bg-fuchsia-700',
+  stage: 'bg-indigo-700',
   certification: 'bg-sky-700',
   recrutement: 'bg-emerald-700',
 }

@@ -22,6 +22,7 @@ import {
   parcoursConseille,
   prixDemande,
   type Concours,
+  selectionParEntretien,
 } from './regles'
 
 /**
@@ -119,7 +120,7 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
       `Besoin : ${libelleBesoin(d.besoin, categorie)}`,
       d.besoin === 'inscription'
         ? null
-        : categorie === 'recrutement'
+        : selectionParEntretien(categorie)
           ? 'Préparation entretiens + tests techniques'
           : PARCOURS[parcours].titre,
       prix !== null ? `${formatNumber(prix)} FCFA TTC` : null,
