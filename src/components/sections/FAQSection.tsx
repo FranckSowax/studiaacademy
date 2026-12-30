@@ -12,7 +12,7 @@ const faqs = [
   {
     question: 'Quels moyens de paiement acceptez-vous ?',
     answer:
-      "Nous acceptons les paiements via Airtel Money, Moov Money, carte bancaire (Visa/Mastercard) et virements bancaires. Des facilités de paiement en plusieurs fois sont disponibles pour les formations longues. Nous nous adaptons aux réalités de l'écosystème financier gabonais.",
+      "Vous pouvez payer par Airtel Money, Moov Money ou virement bancaire.",
   },
   {
     question: 'Les certifications délivrées sont-elles reconnues par les entreprises gabonaises ?',
@@ -28,16 +28,6 @@ const faqs = [
     question: 'Comment fonctionne le diagnostic IA pour mon entreprise ?',
     answer:
       "Il est gratuit et se fait en 3 étapes : vous décrivez votre entreprise en 2 minutes, vos collaborateurs répondent à un questionnaire de 8 minutes sur leur téléphone, puis vous recevez une synthèse à la clôture. Elle montre les heures passées par tâche et celles où l'IA peut faire gagner du temps.",
-  },
-  {
-    question: 'Puis-je changer de module en cours de parcours ?',
-    answer:
-      "Oui, vous pouvez ajuster votre parcours à tout moment. Nous comprenons que vos besoins évoluent. Il suffit de contacter votre coach dédié ou notre équipe support pour réorienter votre programme. Les crédits de formation déjà consommés sont partiellement reportables.",
-  },
-  {
-    question: "Y a-t-il une période d'essai gratuite ?",
-    answer:
-      "Oui. Tout nouvel inscrit bénéficie de 50 crédits offerts dès l'inscription, utilisables sur les tests de compétences, une session d'assistant carrière IA et un accès partiel aux contenus de formation. Aucune carte bancaire n'est requise pour commencer.",
   },
   {
     question: "Comment s'inscrire depuis l'international ?",
@@ -81,7 +71,7 @@ export function FAQSection() {
 
         <div className="mt-10 text-center">
           <p className="text-gray-500 text-sm">
-            Vous avez d'autres questions ?{' '}
+            Vous avez d&apos;autres questions ?{' '}
             <a href="/contact" className="text-[#a84d16] font-semibold hover:underline">
               Contactez-nous
             </a>{' '}
