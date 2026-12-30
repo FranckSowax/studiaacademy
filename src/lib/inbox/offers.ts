@@ -43,7 +43,7 @@ export async function loadOffers(): Promise<Offer[]> {
     key: `formation:${f.id}`,
     source: 'formation',
     id: String(f.id),
-    group: estFormationMetier({ titre: String(f.titre), secteur_slug: text(f.secteur_slug) }) ? 'metier' : 'formation',
+    group: estFormationMetier({ titre: String(f.titre), secteur_slug: text(f.secteur_slug), type_formation: text(f.type_formation), concours_id: text(f.concours_id) }) ? 'metier' : 'formation',
     title: String(f.titre),
     subtitle: text(f.sous_titre),
     price: amount(f.prix_fcfa),

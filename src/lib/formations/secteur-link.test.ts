@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   avecAteliersMetier,
+  estFormationMetier,
   estSecteurValide,
   horsCollectionMetier,
   indexerParSecteur,
@@ -50,6 +51,15 @@ describe('avecAteliersMetier', () => {
 })
 
 describe('indexerParSecteur', () => {
+  it('ne laisse jamais une préparation concours prendre la place de l’atelier du secteur', () => {
+    const atelier = ligne({ slug: 'excel', titre: 'Excel, factures et relances sans y passer ses soirées' })
+    for (const prepa of [{ concours_id: 'c1' }, { type_formation: 'preparation_concours' }]) {
+      const dscg = ligne({ slug: 'dscg', titre: 'Prépa DSCG', secteur_slug: 'comptabilite-finance', ...prepa })
+      expect(indexerParSecteur([dscg, atelier]).get('comptabilite-finance')?.slug).toBe('excel')
+      expect(estFormationMetier(dscg)).toBe(false)
+    }
+  })
+
   it('range chaque formation sous son secteur, avec son code Studia Live', () => {
     const index = indexerParSecteur([
       ligne({ slug: 'assistant-ab12', titre: 'Assistant augmenté', secteur_slug: 'secretariat', live_code: 'ASSIST1' }),

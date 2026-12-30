@@ -13,6 +13,8 @@ export interface FormationSecteur {
 
 export interface LigneFormationSecteur extends FormationSecteur {
   secteur_slug: string | null
+  type_formation?: string | null
+  concours_id?: string | null
 }
 
 const SLUGS = new Set(SECTEURS.map((s) => s.slug))
@@ -65,8 +67,18 @@ function cleTitre(titre: string): string {
 
 const SECTEUR_PAR_TITRE = new Map(SECTEURS.map((s) => [cleTitre(s.formation.titre), s.slug]))
 
+/** Une préparation concours n'est jamais un atelier métier, même rattachée à un secteur dans l'admin. */
+const estPreparation = (f: { type_formation?: string | null; concours_id?: string | null }) =>
+  f.type_formation === 'preparation_concours' || Boolean(f.concours_id)
+
 /** Vrai si la formation fait partie de la collection des ateliers métier (rattachée ou reconnue à son titre). */
-export function estFormationMetier(f: { titre: string; secteur_slug?: string | null }): boolean {
+export function estFormationMetier(f: {
+  titre: string
+  secteur_slug?: string | null
+  type_formation?: string | null
+  concours_id?: string | null
+}): boolean {
+  if (estPreparation(f)) return false
   return Boolean(f.secteur_slug) || SECTEUR_PAR_TITRE.has(cleTitre(f.titre))
 }
 
@@ -77,7 +89,8 @@ export function estFormationMetier(f: { titre: string; secteur_slug?: string | n
  * WHY: les formations créées avec le bon titre mais sans remplir le champ « Formation métier
  * du secteur » restaient mêlées au catalogue général.
  */
-export function indexerParSecteur(lignes: LigneFormationSecteur[]): Map<string, FormationSecteur> {
+export function indexerParSecteur(toutes: LigneFormationSecteur[]): Map<string, FormationSecteur> {
+  const lignes = toutes.filter((l) => !estPreparation(l))
   const index = new Map<string, FormationSecteur>()
   const ranger = (secteur: string, l: LigneFormationSecteur) => {
     if (index.has(secteur)) return
