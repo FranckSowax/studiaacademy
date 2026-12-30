@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Input } from '@/components/ui/input'
-import { CreditCard, Phone, Loader2 } from 'lucide-react'
+import { Phone, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import Image from 'next/image'
 
@@ -19,7 +19,7 @@ interface PaymentModalProps {
   onSuccess: () => void
 }
 
-type PaymentMethod = 'airtel' | 'moov' | 'stripe'
+type PaymentMethod = 'airtel' | 'moov'
 
 export function PaymentModal({ isOpen, onClose, amount, description, onSuccess }: PaymentModalProps) {
   const [method, setMethod] = useState<PaymentMethod>('airtel')
@@ -79,40 +79,25 @@ export function PaymentModal({ isOpen, onClose, amount, description, onSuccess }
                 </div>
               </div>
             </Label>
-
-            <Label
-              htmlFor="stripe"
-              className={`flex flex-col items-center justify-between rounded-md border-2 border-muted bg-popover p-4 hover:bg-accent hover:text-accent-foreground [&:has([data-state=checked])]:border-primary cursor-pointer ${method === 'stripe' ? 'border-primary' : ''}`}
-            >
-              <RadioGroupItem value="stripe" id="stripe" className="sr-only" />
-              <div className="flex w-full items-center justify-between">
-                <div className="flex items-center gap-2">
-                    <CreditCard className="h-5 w-5" />
-                    <span className="font-semibold">Carte Bancaire</span>
-                </div>
-              </div>
-            </Label>
           </RadioGroup>
 
-          {(method === 'airtel' || method === 'moov') && (
-            <div className="grid gap-2">
-              <Label htmlFor="phone">Numéro de téléphone</Label>
-              <Input
-                id="phone"
-                placeholder="07 00 00 00"
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                type="tel"
-              />
-            </div>
-          )}
+          <div className="grid gap-2">
+            <Label htmlFor="phone">Numéro de téléphone</Label>
+            <Input
+              id="phone"
+              placeholder="07 00 00 00"
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
+              type="tel"
+            />
+          </div>
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={isLoading}>
             Annuler
           </Button>
-          <Button onClick={handlePayment} disabled={isLoading || ((method === 'airtel' || method === 'moov') && !phoneNumber)}>
+          <Button onClick={handlePayment} disabled={isLoading || !phoneNumber}>
             {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             Payer {formatNumber(amount)} XAF
           </Button>

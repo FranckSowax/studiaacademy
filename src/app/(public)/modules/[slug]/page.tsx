@@ -201,7 +201,7 @@ export default async function ModulePage({ params }: Props) {
             Prêt à commencer ?
           </h2>
           <p className="text-gray-600 mb-8">
-            Inscrivez-vous gratuitement et recevez 50 crédits de bienvenue pour explorer ce module.
+            Créez votre compte gratuitement, ou posez-nous vos questions avant de vous lancer.
           </p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
             <Link href="/signup">
@@ -210,7 +210,7 @@ export default async function ModulePage({ params }: Props) {
                 className="px-8 py-6 rounded-xl text-white font-bold"
                 style={{ background: `linear-gradient(135deg, ${mod.couleur}, ${mod.couleur}cc)` }}
               >
-                Commencer gratuitement
+                Créer mon compte
                 <ArrowRight className="ml-2 w-5 h-5" />
               </Button>
             </Link>
