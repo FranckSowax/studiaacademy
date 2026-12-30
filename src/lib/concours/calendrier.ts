@@ -12,6 +12,7 @@ import {
   parcoursConseille,
   prixDemande,
   statutAffiche,
+  selectionParEntretien,
 } from './regles'
 
 /** Règles d'affichage de la liste /concours : recherche, groupes, échéance en clair, prix. Pur, sans accès réseau ni base. */
@@ -133,7 +134,7 @@ export function prixPrepa(
   aujourdHui: string,
 ): PrixPrepa {
   const categorie: Categorie = categorieDe(c.famille)
-  if (categorie === 'recrutement') {
+  if (selectionParEntretien(categorie)) {
     return { prix: prixDemande(c.prepa_prix_fcfa, 'standard', 'preparation', categorie), formule: null, aPartirDe: false }
   }
   if (c.prepa_prix_fcfa === null) return { prix: null, formule: null, aPartirDe: false }

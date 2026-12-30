@@ -16,6 +16,7 @@ export const FAMILLES = [
   'competition',
   'recrutement',
   'bourse',
+  'stage',
 ] as const
 export type Famille = (typeof FAMILLES)[number]
 
@@ -29,11 +30,12 @@ export const LIBELLES_FAMILLES: Record<Famille, string> = {
   competition: 'Compétition',
   recrutement: 'Recrutement',
   bourse: 'Bourse',
+  stage: 'Stage',
 }
 
-// ─── Quatre catégories : concours, bourse, certification, recrutement ─────────
+// ─── Cinq catégories : concours, bourse, stage, certification, recrutement ──
 
-export const CATEGORIES = ['concours', 'bourse', 'certification', 'recrutement'] as const
+export const CATEGORIES = ['concours', 'bourse', 'stage', 'certification', 'recrutement'] as const
 export type Categorie = (typeof CATEGORIES)[number]
 
 /** Catégorie affichée au public pour chaque famille de fiche. */
@@ -47,10 +49,16 @@ export const CATEGORIE_DE_FAMILLE: Record<Famille, Categorie> = {
   programme_jeunes_pro: 'recrutement',
   volontariat: 'recrutement',
   bourse: 'bourse',
+  stage: 'stage',
 }
 
 export function categorieDe(famille: Famille): Categorie {
   return CATEGORIE_DE_FAMILLE[famille]
+}
+
+/** Stages et recrutements : pas d'examen, donc une préparation à l'entretien à prix unique. */
+export function selectionParEntretien(categorie: Categorie): boolean {
+  return categorie === 'recrutement' || categorie === 'stage'
 }
 
 /** Ce que le candidat doit comprendre de chaque catégorie, et ce que Studia lui propose. */
@@ -71,6 +79,15 @@ export const INFOS_CATEGORIES: Record<Categorie, { libelle: string; pluriel: str
         'Un financement pour vos études, accordé par un État, une fondation ou une école. La sélection se fait sur dossier, puis souvent en entretien.',
       offre: 'Aide au dossier et préparation à l’entretien de sélection.',
       couleur: 'bg-fuchsia-700 text-white',
+    },
+    stage: {
+      libelle: 'Stage',
+      pluriel: 'Stages',
+      definition:
+        'Une première expérience dans une entreprise ou une organisation, pour les étudiants et les jeunes diplômés. La sélection se fait sur dossier, puis souvent en entretien.',
+      offre:
+        'Préparation à l’entretien de stage : plusieurs entretiens simulés face à des recruteurs différents, avec des questions qui changent à chaque fois, et des tests du domaine visé. Prix unique, sans formule intensive.',
+      couleur: 'bg-indigo-700 text-white',
     },
     certification: {
       libelle: 'Certification',
@@ -467,7 +484,7 @@ export function prixParcours(prixStandard: number | null, parcours: Parcours): n
   return Math.max(prixStandard, PRIX_PLANCHER[parcours] ?? 0)
 }
 
-/** Préparation à l'entretien d'un recrutement (prix unique, quel que soit le temps restant). */
+/** Préparation à l'entretien d'un recrutement ou d'un stage (prix unique, quel que soit le temps restant). */
 export const PRIX_PREPA_ENTRETIEN = 30_000
 
 /** Ce que paie le candidat pour sa demande : inscription seule, ou préparation (inscription offerte). */
@@ -478,14 +495,14 @@ export function prixDemande(
   categorie: Categorie = 'concours',
 ): number | null {
   if (besoin === 'inscription') return PRIX_INSCRIPTION_SEULE
-  if (categorie === 'recrutement') return PRIX_PREPA_ENTRETIEN
+  if (selectionParEntretien(categorie)) return PRIX_PREPA_ENTRETIEN
   return prixParcours(prixStandard, parcours)
 }
 
 /** Libellé d'un besoin selon la catégorie de la fiche. */
 export function libelleBesoin(besoin: Besoin, categorie: Categorie): string {
   if (besoin === 'les_deux') return 'Les deux'
-  if (categorie === 'recrutement') {
+  if (selectionParEntretien(categorie)) {
     return besoin === 'preparation' ? 'La préparation à l’entretien' : 'L’aide à la candidature (dossier, CV, lettre)'
   }
   if (categorie === 'bourse') {
@@ -497,7 +514,7 @@ export function libelleBesoin(besoin: Besoin, categorie: Categorie): string {
   return LIBELLES_BESOINS[besoin]
 }
 
-/** Exercices de la préparation à l'entretien, affichés sur les fiches de recrutement. */
+/** Exercices de la préparation à l'entretien, affichés sur les fiches de recrutement et de stage. */
 export const EXERCICES_ENTRETIEN = [
   'Plusieurs entretiens simulés, comme si vous passiez devant plusieurs recruteurs',
   'Des profils de recruteurs différents : RH, futur manager, jury technique',

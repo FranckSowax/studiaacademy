@@ -22,6 +22,7 @@ import {
   PRIX_PREPA_ENTRETIEN,
   prochaineEcheance,
   statutAffiche,
+  selectionParEntretien,
 } from '@/lib/concours/regles'
 import { lireConcoursPublie } from '@/lib/concours/service'
 import { dureeFormule, FORMULES, fusionnerPrepa, LIBELLES_FORMULES, lirePrepasConcours, lireProgrammePrepa } from '@/lib/concours/preparation'
@@ -117,12 +118,14 @@ export default async function ConcoursFichePage({ params }: Params) {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Link href="/concours" className="inline-flex items-center gap-2 text-sm text-white/60 hover:text-[#f3a268]">
             <ArrowLeft className="h-4 w-4" aria-hidden />
-            Concours, bourses, certifications et recrutements
+            Concours, bourses, stages, certifications et recrutements
           </Link>
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <BadgeCategorie c={c} />
             <BadgeZone zone={c.zone} />
-            <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold">{LIBELLES_FAMILLES[c.famille]}</span>
+            {LIBELLES_FAMILLES[c.famille] !== info.libelle && (
+              <span className="rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-semibold">{LIBELLES_FAMILLES[c.famille]}</span>
+            )}
             <BadgeStatut statut={statut} />
           </div>
           <div className="mt-4 grid gap-8 lg:grid-cols-[1fr_auto] lg:items-end">
@@ -362,7 +365,7 @@ export default async function ConcoursFichePage({ params }: Params) {
               </a>
             )}
             <p className="text-xs font-semibold uppercase tracking-wider text-[#e97e42]">
-              {categorie === 'recrutement'
+              {selectionParEntretien(categorie)
                 ? 'Préparation à l’entretien'
                 : categorie === 'certification'
                   ? 'Préparation à l’examen'
@@ -374,7 +377,7 @@ export default async function ConcoursFichePage({ params }: Params) {
               <span className={`mr-2 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${info.couleur}`}>{info.libelle}</span>
               {info.definition}
             </p>
-            {categorie === 'recrutement' ? (
+            {selectionParEntretien(categorie) ? (
               <>
                 <h2 className="mt-4 font-heading text-xl font-extrabold text-gray-900">Réussir vos entretiens et tests techniques</h2>
                 <p className="mt-2 text-sm text-gray-600">{info.offre}</p>
@@ -417,7 +420,7 @@ export default async function ConcoursFichePage({ params }: Params) {
                 )}
               </>
             )}
-            {categorie === 'recrutement' && <p className="mt-2 text-xs text-gray-500">Prix TTC.</p>}
+            {selectionParEntretien(categorie) && <p className="mt-2 text-xs text-gray-500">Prix TTC.</p>}
             {prepa && !connecte && !prepaSuivie && (
               <p className="mt-5 rounded-2xl bg-orange-50/70 p-4 text-sm text-gray-700">
                 <Link href={`/login?redirect=/concours/${c.slug}`} className="font-semibold text-[#a84d16] underline">
