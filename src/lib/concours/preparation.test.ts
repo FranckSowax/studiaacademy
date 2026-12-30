@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { choisirFormationPrepa, dureeFormule, estFormule, fusionnerPrepa, type PrepaLiee } from './preparation'
+import { choisirFormationPrepa, dureeFormule, dureesPrepa, estFormule, fusionnerPrepa, type PrepaLiee } from './preparation'
 
 const prepa = (p: Partial<PrepaLiee>): PrepaLiee => ({
   id: 'id',
@@ -115,5 +115,27 @@ describe('dureeFormule', () => {
     expect(dureeFormule('commando', undefined, { duree_estimee: '12 semaines' })).toBe('4 semaines')
     expect(dureeFormule('standard', { duree_estimee: 'Intensif : 3 semaines' })).toBe('12 semaines')
     expect(dureeFormule('standard', { duree_estimee: 'Standard :' })).toBe('12 semaines')
+  })
+})
+
+describe('dureesPrepa', () => {
+  const trois = 'Standard : 5 semaines · Intensif : 3 semaines · Commando : 2 semaines'
+
+  it('lit les trois durées dans la Standard, ou dans la formation de chaque formule', () => {
+    expect(dureesPrepa([prepa({ duree_estimee: trois })])).toEqual({ standard: 5, intensif: 3, commando: 2 })
+    expect(
+      dureesPrepa([
+        prepa({ duree_estimee: '8 semaines' }),
+        prepa({ formule_concours: 'intensif', duree_estimee: 'Intensif : 4 semaines' }),
+        prepa({ formule_concours: 'commando', duree_estimee: '2 semaines' }),
+      ]),
+    ).toEqual({ standard: 8, intensif: 4, commando: 2 })
+  })
+
+  it('rend null si une durée manque, est illisible ou incohérente', () => {
+    expect(dureesPrepa([])).toBeNull()
+    expect(dureesPrepa([prepa({ duree_estimee: '12 semaines' })])).toBeNull()
+    expect(dureesPrepa([prepa({ duree_estimee: 'Standard : 1 mois · Intensif : 3 semaines · Commando : 2 semaines' })])).toBeNull()
+    expect(dureesPrepa([prepa({ duree_estimee: 'Standard : 3 semaines · Intensif : 5 semaines · Commando : 2 semaines' })])).toBeNull()
   })
 })

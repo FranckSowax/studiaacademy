@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   formuleRetenue,
+  FORMULES_AFFICHEES,
+  formulesAffichees,
   categorieDe,
   libelleBesoin,
   PRIX_PREPA_ENTRETIEN,
@@ -111,6 +113,31 @@ describe('parcoursConseille', () => {
     expect(parcoursConseille(base(), AUJ)).toBe('standard')
     expect(parcoursConseille(base({ statut: 'permanent' }), AUJ)).toBe('a_la_carte')
     expect(parcoursConseille(base({ statut: 'clos' }), AUJ)).toBe('session_suivante')
+  })
+})
+
+describe('durées réelles de la préparation', () => {
+  const durees_prepa = { standard: 5, intensif: 3, commando: 2 }
+  const tamus = base({ date_limite: '2027-02-05', date_epreuve: '2027-02-14', durees_prepa })
+
+  it('conseille la formule la plus longue qui tient encore, du dernier jour de départ au lendemain', () => {
+    expect(parcoursConseille(tamus, '2026-12-30')).toBe('standard')
+    expect(parcoursConseille(tamus, '2027-01-11')).toBe('standard')
+    expect(parcoursConseille(tamus, '2027-01-12')).toBe('intensif')
+    expect(parcoursConseille(tamus, '2027-01-25')).toBe('intensif')
+    expect(parcoursConseille(tamus, '2027-01-26')).toBe('commando')
+    expect(parcoursConseille(tamus, '2027-02-01')).toBe('commando')
+    expect(parcoursConseille(tamus, '2027-02-02')).toBe('derniere_ligne_droite')
+  })
+
+  it('garde la grille sans durées annoncées', () => {
+    expect(parcoursConseille(base({ ...tamus, durees_prepa: null }), '2026-12-30')).toBe('intensif')
+    expect(formulesAffichees(null)).toBe(FORMULES_AFFICHEES)
+  })
+
+  it('affiche des délais qui suivent les durées', () => {
+    expect(formulesAffichees(durees_prepa).map((f) => f.delai)).toEqual(['5 semaines ou plus', '3 à 4 semaines', 'moins de 3 semaines'])
+    expect(formulesAffichees({ standard: 4, intensif: 3, commando: 1 })[1]?.delai).toBe('3 semaines')
   })
 })
 

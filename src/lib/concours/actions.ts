@@ -9,7 +9,7 @@ import { formatNumber } from '@/lib/utils'
 import { cheminPortail, isPaiementIntegreDisponible } from '@/lib/ebilling/client'
 import { startTargetPayment } from '@/lib/ebilling/paiement-cible'
 import { createClient } from '@/lib/supabase/server'
-import { choisirFormationPrepa, lirePrepasConcours } from './preparation'
+import { choisirFormationPrepa, dureesPrepa, lirePrepasConcours } from './preparation'
 import { lireAvecOffre } from './service'
 import {
   aujourdhuiLibreville,
@@ -79,8 +79,12 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
     d = { ...d, besoin: 'inscription', formule: undefined }
   }
   const categorie = categorieDe(concours.famille)
+  const prepas = d.besoin === 'inscription' ? [] : await lirePrepasConcours(admin, concours.id)
   // WHY: le prix vient de la fiche et de la formule choisie, jamais du navigateur.
-  const parcours = formuleRetenue(d.formule, parcoursConseille(concours, aujourdhuiLibreville()))
+  const parcours = formuleRetenue(
+    d.formule,
+    parcoursConseille({ ...concours, durees_prepa: dureesPrepa(prepas) }, aujourdhuiLibreville()),
+  )
   const prix = prixDemande(concours.prepa_prix_fcfa, parcours, d.besoin, categorie)
 
   // Compte connecté et formation de la formule : le paiement ouvrira l'accès tout seul.
@@ -93,7 +97,7 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
   const formation =
     d.besoin === 'inscription'
       ? null
-      : choisirFormationPrepa(await lirePrepasConcours(admin, concours.id), formuleDeGrille(parcours) as Formule)
+      : choisirFormationPrepa(prepas, formuleDeGrille(parcours) as Formule)
   const liaison = {
     ...(user ? { user_id: user.id } : {}),
     ...(formation ? { formation_id: formation.id } : {}),

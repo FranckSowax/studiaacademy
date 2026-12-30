@@ -318,7 +318,12 @@ export interface Concours {
   prepa_video_url: string | null
   /** Couverture de la préparation rattachée ; ajoutée par lireConcoursAvecCouvertures. */
   couverture_prepa?: string | null
+  /** Durées réelles de la préparation rattachée, en semaines (dureesPrepa) ; absentes ou nulles : grille 12 / 6. */
+  durees_prepa?: DureesFormules | null
 }
+
+/** Durée de chaque formule d'une préparation, en semaines. */
+export type DureesFormules = Record<Formule, number>
 
 const JOUR = 86_400_000
 
@@ -483,14 +488,24 @@ export const PARCOURS: Record<Parcours, { titre: string; description: string }> 
 /**
  * Parcours conseillé selon le temps restant avant l'épreuve (à défaut, avant la clôture).
  * ≥ 12 semaines : standard · 6–11 : intensif · 2–5 : commando · < 2 : dernière ligne droite.
+ * Si la préparation annonce ses trois durées, la formule la plus longue qui tient encore, en commençant aujourd'hui.
  */
-export function parcoursConseille(c: Pick<Concours, 'statut' | 'date_limite' | 'date_epreuve'>, aujourdHui: string): Parcours {
+export function parcoursConseille(
+  c: Pick<Concours, 'statut' | 'date_limite' | 'date_epreuve' | 'durees_prepa'>,
+  aujourdHui: string,
+): Parcours {
   const s = statutAffiche(c, aujourdHui)
   if (s === 'permanent') return 'a_la_carte'
   if (s === 'clos') return 'session_suivante'
   const cible = c.date_epreuve ?? c.date_limite
   if (!cible) return 'standard'
-  const semaines = Math.floor(joursAvant(cible, aujourdHui) / 7)
+  const jours = joursAvant(cible, aujourdHui)
+  if (c.durees_prepa) {
+    const d = c.durees_prepa
+    // WHY: +1, le jour du départ compte. Partir le lundi 11/01 pour une épreuve le dimanche 14/02 fait bien cinq semaines.
+    return (['standard', 'intensif', 'commando'] as const).find((f) => jours + 1 >= d[f] * 7) ?? 'derniere_ligne_droite'
+  }
+  const semaines = Math.floor(jours / 7)
   if (semaines >= 12) return 'standard'
   if (semaines >= 6) return 'intensif'
   if (semaines >= 2) return 'commando'
@@ -559,6 +574,23 @@ export const FORMULES_AFFICHEES: Array<{ parcours: Parcours; delai: string }> = 
   { parcours: 'intensif', delai: '6 à 11 semaines' },
   { parcours: 'commando', delai: 'moins de 6 semaines' },
 ]
+
+/**
+ * Délai affiché devant chaque formule : celui de la grille, ou celui des durées réelles de la préparation.
+ *
+ * @example
+ * formulesAffichees({ standard: 5, intensif: 3, commando: 2 })[1].delai // '3 à 4 semaines'
+ */
+export function formulesAffichees(durees?: DureesFormules | null): Array<{ parcours: Parcours; delai: string }> {
+  if (!durees) return FORMULES_AFFICHEES
+  const { standard: s, intensif: i } = durees
+  const semaines = (n: number) => `${n} semaine${n > 1 ? 's' : ''}`
+  return [
+    { parcours: 'standard', delai: `${semaines(s)} ou plus` },
+    { parcours: 'intensif', delai: s - 1 > i ? `${i} à ${semaines(s - 1)}` : semaines(i) },
+    { parcours: 'commando', delai: `moins de ${semaines(i)}` },
+  ]
+}
 
 export type Formule = 'standard' | 'intensif' | 'commando'
 

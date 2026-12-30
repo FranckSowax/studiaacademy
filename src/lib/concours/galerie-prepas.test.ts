@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { avecCouvertures, concoursAccueil } from './galerie-prepas'
+import { avecCouvertures, avecDurees, concoursAccueil } from './galerie-prepas'
 import { type Concours, jourMois } from './regles'
 
 const formation = (p: Partial<Parameters<typeof avecCouvertures>[1][number]> = {}) => ({
@@ -20,6 +20,19 @@ describe('avecCouvertures', () => {
       ],
     )
     expect(r.map((c) => c.couverture_prepa)).toEqual(['https://x/standard.jpg', null, null])
+  })
+})
+
+describe('avecDurees', () => {
+  it('rattache les durées annoncées, et null aux autres fiches', () => {
+    const r = avecDurees(
+      [{ id: 'c1' }, { id: 'c2' }, { id: 'c3' }],
+      [
+        formation({ duree_estimee: 'Standard : 5 semaines · Intensif : 3 semaines · Commando : 2 semaines' }),
+        formation({ concours_id: 'c2', duree_estimee: '12 semaines' }),
+      ],
+    )
+    expect(r.map((c) => c.durees_prepa)).toEqual([{ standard: 5, intensif: 3, commando: 2 }, null, null])
   })
 })
 

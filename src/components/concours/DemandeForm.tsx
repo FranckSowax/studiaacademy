@@ -11,9 +11,10 @@ import { demanderPreparation } from '@/lib/concours/actions'
 import {
   type Besoin,
   type Categorie,
-  FORMULES_AFFICHEES,
+  type DureesFormules,
   type Formule,
   formuleDeGrille,
+  formulesAffichees,
   libelleBesoin,
   PARCOURS,
   type Parcours,
@@ -37,6 +38,7 @@ export function DemandeForm({
   sansDate,
   prixStandard,
   parcours,
+  durees = null,
   categorie,
   inscriptionSeule = false,
 }: {
@@ -45,6 +47,8 @@ export function DemandeForm({
   sansDate: boolean
   prixStandard: number | null
   parcours: Parcours
+  /** Durées réelles de la préparation, en semaines ; null : délais de la grille. */
+  durees?: DureesFormules | null
   categorie: Categorie
   /** La fiche ne propose que l'aide à l'inscription : pas de choix à faire, le formulaire s'ouvre aux informations. */
   inscriptionSeule?: boolean
@@ -76,7 +80,7 @@ export function DemandeForm({
     prix: b === 'inscription' || selectionParEntretien(categorie) ? fcfa(prixDemande(prixStandard, parcours, b, categorie)) : null,
   }))
 
-  const optionsFormule: OptionDeroulante<Formule>[] = FORMULES_AFFICHEES.map(({ parcours: p, delai }) => ({
+  const optionsFormule: OptionDeroulante<Formule>[] = formulesAffichees(durees).map(({ parcours: p, delai }) => ({
     valeur: p as Formule,
     titre: PARCOURS[p].titre.replace('Parcours ', '').replace(/^./, (x) => x.toUpperCase()),
     detail: `${delai} avant l’épreuve`,
