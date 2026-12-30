@@ -9,7 +9,7 @@ import type { createAdminClient } from '@/lib/supabase/admin'
 import { validationChatId } from '@/lib/marketing/agent'
 import { formatNumber } from '@/lib/utils'
 import { WahaSendError, sendTextToChat } from '@/lib/whatsapp'
-import { PARCOURS, categorieDe, libelleBesoin, type Besoin, type Famille, type Parcours } from './regles'
+import { PARCOURS, categorieDe, libelleBesoin, type Besoin, type Famille, type Parcours, selectionParEntretien } from './regles'
 
 type Admin = ReturnType<typeof createAdminClient>
 
@@ -53,7 +53,7 @@ async function lireAnnonce(admin: Admin, p: PaiementAnnonce): Promise<Annonce | 
     const besoin = data.besoin as Besoin
     const categorie = categorieDe(concours.famille)
     // WHY: les formules Standard / Intensif / Commando n'existent pas pour un recrutement.
-    const parcours = besoin !== 'inscription' && categorie !== 'recrutement' ? PARCOURS[data.parcours as Parcours]?.titre : null
+    const parcours = besoin !== 'inscription' && !selectionParEntretien(categorie) ? PARCOURS[data.parcours as Parcours]?.titre : null
     const aide = besoin === 'les_deux' ? 'Préparation et aide à l’inscription' : libelleBesoin(besoin, categorie)
     return { intitule: concours.intitule, formule: [aide, parcours].filter(Boolean).join(' · '), montant: p.montant }
   }
