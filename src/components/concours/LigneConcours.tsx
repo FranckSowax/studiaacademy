@@ -1,8 +1,8 @@
 import Link from 'next/link'
 import { BellRing, ChevronRight } from 'lucide-react'
 import { type FicheCalendrier, phraseEcheance } from '@/lib/concours/calendrier'
-import { type Echeance, prochaineEcheance, statutAffiche } from '@/lib/concours/regles'
-import { lienWhatsApp } from '@/lib/formations-ia'
+import { attendDate } from '@/lib/concours/alertes-regles'
+import { dateLongue, type Echeance, prochaineEcheance, statutAffiche } from '@/lib/concours/regles'
 import { BadgeCategorie, LogoInstitution } from './ConcoursCard'
 import { PrixPrepa } from './PrixPrepa'
 
@@ -40,7 +40,7 @@ function Logo({ c, className }: { c: FicheCalendrier; className: string }) {
 
 /**
  * Une fiche en une ligne compacte : date, nom, échéance en clair, prix de la préparation.
- * Toute la ligne mène à la fiche ; sans date publiée, un lien propose d'être prévenu sur WhatsApp.
+ * Toute la ligne mène à la fiche ; sans date publiée, la date de la dernière vérification et un lien vers l'alerte WhatsApp de la fiche.
  *
  * @example
  * <LigneConcours c={fiche} aujourdHui="2026-12-30" />
@@ -50,7 +50,7 @@ export function LigneConcours({ c, aujourdHui }: { c: FicheCalendrier; aujourdHu
   const statut = statutAffiche(c, aujourdHui)
   const ouverte = statut !== 'clos'
   const datee = ouverte && e.date !== null
-  const aPrevenir = ouverte && !datee && statut !== 'permanent'
+  const aPrevenir = attendDate(c, aujourdHui)
   // Le titre du groupe dit déjà « Dates pas encore publiées » : la note ne s'affiche que si elle ajoute quelque chose.
   const note = c.dates_note?.startsWith('Dates pas encore publiées') ? null : c.dates_note
   const info = !ouverte ? 'Session close' : datee ? phraseEcheance(e) : statut === 'permanent' ? 'Examen toute l’année, à la date de votre choix' : note
@@ -68,21 +68,22 @@ export function LigneConcours({ c, aujourdHui }: { c: FicheCalendrier; aujourdHu
           <span className="min-w-0 truncate">{c.organisme}</span>
         </p>
         {info && <p className={`mt-1 line-clamp-2 text-sm ${datee ? `font-semibold ${couleurEcheance(e)}` : 'text-gray-600'}`}>{info}</p>}
+        {aPrevenir && c.date_verif && (
+          <p className="mt-1 text-sm text-gray-600">Date pas encore publiée, vérifiée le {dateLongue(c.date_verif)}</p>
+        )}
         <div className="mt-1 flex flex-wrap items-center gap-x-4">
           <p className="text-sm font-semibold text-[#a84d16]">
             <PrixPrepa c={c} aujourdHui={aujourdHui} />
           </p>
           {aPrevenir && (
-            <a
-              href={lienWhatsApp(`Bonjour, prévenez-moi quand les dates seront publiées : ${c.intitule}`)}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              href={`/concours/${c.slug}#alerte`}
               aria-label={`Me prévenir sur WhatsApp : ${c.intitule}`}
               className="relative z-10 -my-2 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[#0b7a55] underline-offset-4 hover:underline"
             >
               <BellRing className="h-4 w-4" aria-hidden />
               Me prévenir sur WhatsApp
-            </a>
+            </Link>
           )}
         </div>
       </div>

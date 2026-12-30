@@ -36,11 +36,12 @@ export type FicheCalendrier = Pick<
   | 'prepa_prix_fcfa'
   | 'image_url'
   | 'durees_prepa'
+  | 'date_verif'
 >
 
 export function versFicheCalendrier(c: Concours): FicheCalendrier {
-  const { id, slug, famille, offre, zone, intitule, organisme, statut, date_ouverture, date_limite, date_epreuve, dates_note, prepa_prix_fcfa, image_url, durees_prepa } = c
-  return { id, slug, famille, offre, zone, intitule, organisme, statut, date_ouverture, date_limite, date_epreuve, dates_note, prepa_prix_fcfa, image_url, durees_prepa }
+  const { id, slug, famille, offre, zone, intitule, organisme, statut, date_ouverture, date_limite, date_epreuve, dates_note, prepa_prix_fcfa, image_url, durees_prepa, date_verif } = c
+  return { id, slug, famille, offre, zone, intitule, organisme, statut, date_ouverture, date_limite, date_epreuve, dates_note, prepa_prix_fcfa, image_url, durees_prepa, date_verif }
 }
 
 // ─── Recherche ───────────────────────────────────────────────────────

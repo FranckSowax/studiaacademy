@@ -3,6 +3,7 @@ export const dynamic = 'force-dynamic'
 import { ConcoursAdmin } from '@/components/admin/ConcoursAdmin'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { aujourdhuiLibreville } from '@/lib/concours/regles'
+import { compterAlertes } from '@/lib/concours/alertes'
 import { lireContactsInternes, lireInscriptions, lireTousConcours } from '@/lib/concours/service'
 import { lireDossiers, lireModeEnvoi } from '@/lib/concours/suivi'
 import { createAdminClient } from '@/lib/supabase/admin'
@@ -12,12 +13,13 @@ export default async function AdminConcoursPage({ searchParams }: { searchParams
   await requireAdmin()
   const { fiche, demande, dossier } = await searchParams
   const admin = createAdminClient()
-  const [fiches, demandes, suivi, envoi, contacts] = await Promise.all([
+  const [fiches, demandes, suivi, envoi, contacts, alertes] = await Promise.all([
     lireTousConcours(admin),
     lireInscriptions(admin),
     lireDossiers(admin),
     lireModeEnvoi(admin),
     lireContactsInternes(admin),
+    compterAlertes(admin),
   ])
   if (!fiches || !demandes) {
     return (
@@ -27,5 +29,5 @@ export default async function AdminConcoursPage({ searchParams }: { searchParams
       </div>
     )
   }
-  return <ConcoursAdmin fiches={fiches} contacts={contacts} demandes={demandes} aujourdHui={aujourdhuiLibreville()} ouvrir={{ fiche, demande, dossier }} suivi={{ ...suivi, envoi }} />
+  return <ConcoursAdmin fiches={fiches} contacts={contacts} alertes={alertes} demandes={demandes} aujourdHui={aujourdhuiLibreville()} ouvrir={{ fiche, demande, dossier }} suivi={{ ...suivi, envoi }} />
 }

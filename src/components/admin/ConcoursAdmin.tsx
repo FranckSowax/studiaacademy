@@ -46,6 +46,8 @@ import {
   type Zone,
   ZONES,
 } from '@/lib/concours/regles'
+import type { CompteAlertes } from '@/lib/concours/alertes'
+import { relancerAlertes } from '@/lib/concours/alertes-actions'
 import type { ConcoursAdmin, InscriptionConcours } from '@/lib/concours/service'
 import type { Dossier } from '@/lib/concours/suivi'
 import { ouvrirSuivi } from '@/lib/concours/suivi-admin-actions'
@@ -55,6 +57,8 @@ interface Props {
   fiches: ConcoursAdmin[]
   /** Contacts des centres d'examen, par fiche : admin seulement. */
   contacts: Record<string, string>
+  /** Personnes à prévenir quand la date est publiée, par fiche. */
+  alertes: Record<string, CompteAlertes>
   demandes: InscriptionConcours[]
   /** Ligne à montrer à l'arrivée (lien du tableau de bord). */
   ouvrir?: { fiche?: string; demande?: string; dossier?: string }
@@ -64,7 +68,7 @@ interface Props {
 }
 
 /** Admin — calendrier de Cléo (publication, corrections, prix) et demandes reçues du site. */
-export function ConcoursAdmin({ fiches, contacts, demandes, aujourdHui, ouvrir, suivi }: Props) {
+export function ConcoursAdmin({ fiches, contacts, alertes, demandes, aujourdHui, ouvrir, suivi }: Props) {
   const nouvelles = demandes.filter((d) => d.statut === 'nouvelle').length
   const brouillons = fiches.filter((f) => !f.publie).length
   const aEnvoyer = suivi.dossiers.reduce((n, d) => n + d.messages.filter((m) => m.statut === 'a_valider').length, 0)
@@ -73,7 +77,7 @@ export function ConcoursAdmin({ fiches, contacts, demandes, aujourdHui, ouvrir, 
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Concours & certifications</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Fiches trouvées par <strong>Cléo</strong>, l’agent de veille (mise à jour chaque lundi), ou créées par l’équipe. Une fiche
+          Fiches trouvées par <strong>Cléo</strong>, l’agent de veille (tour complet chaque lundi, dates manquantes chaque jour), ou créées par l’équipe. Une fiche
           n’apparaît sur le site qu’une fois publiée.{' '}
           <Link href="/concours" target="_blank" className="inline-flex items-center gap-1 text-[#a84d16] hover:underline">
             Voir la page publique <ExternalLink className="h-3 w-3" />
@@ -93,7 +97,7 @@ export function ConcoursAdmin({ fiches, contacts, demandes, aujourdHui, ouvrir, 
           </TabsTrigger>
         </TabsList>
         <TabsContent value="fiches" className="mt-4">
-          <Fiches fiches={fiches} contacts={contacts} aujourdHui={aujourdHui} ouverte={ouvrir?.fiche} />
+          <Fiches fiches={fiches} contacts={contacts} alertes={alertes} aujourdHui={aujourdHui} ouverte={ouvrir?.fiche} />
         </TabsContent>
         <TabsContent value="demandes" className="mt-4">
           <Demandes demandes={demandes} suivies={new Set(suivi.dossiers.map((d) => d.inscription_id))} />
@@ -139,11 +143,13 @@ function useAction() {
 function Fiches({
   fiches,
   contacts,
+  alertes,
   aujourdHui,
   ouverte,
 }: {
   fiches: ConcoursAdmin[]
   contacts: Record<string, string>
+  alertes: Record<string, CompteAlertes>
   aujourdHui: string
   ouverte?: string
 }) {
@@ -243,6 +249,21 @@ function Fiches({
                       ? ` · aide à l’inscription seule, ${PRIX_INSCRIPTION_SEULE.toLocaleString('fr-FR')} FCFA TTC`
                       : f.prepa_prix_fcfa !== null ? ` · prépa ${f.prepa_prix_fcfa.toLocaleString('fr-FR')} FCFA TTC` : ' · prix non fixé'}
                   </p>
+                  {alertes[f.id] && (
+                    <p className="mt-1 text-xs font-semibold text-[#0b7a55]">
+                      {alertes[f.id]!.attente} à prévenir sur WhatsApp quand la date est publiée
+                      {alertes[f.id]!.echecs > 0 && (
+                        <button
+                          type="button"
+                          disabled={enCours}
+                          onClick={() => lancer(() => relancerAlertes(f.id))}
+                          className="ml-2 text-red-700 underline underline-offset-2"
+                        >
+                          {alertes[f.id]!.echecs} non envoyé{alertes[f.id]!.echecs > 1 ? 's' : ''} : relancer
+                        </button>
+                      )}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-4 text-xs">
                   <label className="flex items-center gap-2">

@@ -18,6 +18,7 @@ const fiche = (over: Partial<FicheCalendrier> = {}): FicheCalendrier => ({
   dates_note: null,
   prepa_prix_fcfa: 50_000,
   image_url: null,
+  date_verif: null,
   ...over,
 })
 
