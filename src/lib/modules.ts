@@ -18,30 +18,6 @@ export interface Module {
 
 export const modules: Module[] = [
   {
-    slug: 'universites-chinoises',
-    titre: 'Universités Chinoises',
-    sousTitre: 'Studia China Pass · Études & Bourses en Chine',
-    slogan: 'De Libreville aux meilleures universités chinoises',
-    description:
-      "Studia China Pass, c'est un programme intégré : 6 à 9 mois de préparation Mandarin + Anglais à Libreville, l'inscription dans une université chinoise, l'accompagnement aux bourses et un suivi 360° de l'étudiant et de sa famille — du premier entretien jusqu'au diplôme.",
-    couleur: '#7C3AED',
-    gradient: 'from-violet-600 to-purple-700',
-    gradientBg: 'from-violet-50 to-purple-50',
-    badge: 'Programme phare',
-    features: [
-      'Préparation Mandarin (HSK) + Anglais (IELTS) à Libreville',
-      'Accès à +280 universités chinoises agréées',
-      'Accompagnement aux bourses : CSC, universitaires, provinciales',
-      'Suivi 360° de l’étudiant et de la famille jusqu’au diplôme',
-      'Accompagnement visa & installation en Chine',
-      'Certification Studia vérifiable',
-    ],
-    iconName: 'GraduationCap',
-    cta: 'Découvrir les universités',
-    coverImage: '/universites-chinoises.png',
-    backImage: '/universites-chinoises.png',
-  },
-  {
     slug: 'tests-competences',
     titre: 'Tests de Compétences',
     sousTitre: 'Évaluation & Certification',

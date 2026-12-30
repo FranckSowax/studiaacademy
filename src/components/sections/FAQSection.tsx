@@ -42,12 +42,7 @@ const faqs = [
   {
     question: "Comment s'inscrire depuis l'international ?",
     answer:
-      "L'inscription est 100% en ligne et accessible depuis n'importe quel pays. Les formations en ligne sont accessibles immédiatement après inscription. Pour les formations présentiel à Libreville ou les programmes Universités Chinoises, notre équipe vous accompagne pour la logistique (visa, hébergement, transport).",
-  },
-  {
-    question: 'Puis-je accéder aux universités chinoises sans parler mandarin ?',
-    answer:
-      "Oui, absolument. Notre programme inclut des cours de mandarin intensifs dès les premières semaines. Beaucoup de programmes universitaires en Chine sont disponibles en anglais ou en français pour les étudiants étrangers. Nous vous accompagnons dans le choix de l'université adaptée à votre niveau linguistique.",
+      "L'inscription est 100% en ligne et accessible depuis n'importe quel pays. Les formations en ligne sont accessibles immédiatement après inscription. Pour les formations en salle à Libreville, écrivez à notre équipe avant d'organiser votre voyage.",
   },
 ]
 

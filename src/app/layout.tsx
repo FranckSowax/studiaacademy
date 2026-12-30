@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   alternates: { canonical: './' },
   title: "Studia Academy — Centre d'Excellence | Libreville, Gabon",
   description:
-    "Studia Academy, centre d'excellence basé à Libreville (Gabon). Formations, tests de compétences, universités chinoises, audit IA entreprises et accompagnement pédagogique pour l'Afrique Centrale.",
+    "Studia Academy, centre d'excellence basé à Libreville (Gabon). Formations en ligne et en salle, préparation aux concours, tests de compétences et diagnostic IA pour les entreprises pour l'Afrique Centrale.",
   keywords: [
     "formation",
     "emploi",
@@ -43,7 +43,7 @@ export const metadata: Metadata = {
     "Gabon",
     "Libreville",
     "Afrique Centrale",
-    "universités chinoises",
+    "préparation concours",
     "Sowax Group",
     "Studia Lab",
     "audit IA",

@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { GraduationCap, Target, Users, Globe, Award, Zap } from 'lucide-react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import { modules } from '@/lib/modules'
 
 export const metadata: Metadata = {
   title: 'À propos — Studia Academy, centre de formation à Libreville',
@@ -14,14 +15,14 @@ const values = [
     icon: GraduationCap,
     title: 'Excellence académique',
     description:
-      "Nous maintenons les plus hauts standards de qualité pédagogique, en partenariat avec des institutions académiques reconnues en Chine et en Afrique.",
+      "Nous maintenons les plus hauts standards de qualité pédagogique, avec des formateurs praticiens et des exercices tirés de situations réelles.",
     color: '#7C3AED',
   },
   {
     icon: Globe,
     title: 'Ouverture internationale',
     description:
-      "Nous construisons des ponts entre l'Afrique Centrale et le monde, notamment via notre programme d'accès aux universités chinoises.",
+      "Nous préparons en ligne, depuis l'Afrique Centrale, aux certifications et aux concours internationaux.",
     color: '#3B82F6',
   },
   {
@@ -70,7 +71,7 @@ const team = [
   {
     name: 'Partenaires',
     role: 'Réseau institutions',
-    description: "Universités chinoises, entreprises gabonaises, institutions d'Afrique Centrale.",
+    description: "Entreprises gabonaises, institutions d'Afrique Centrale.",
     emoji: '🤝',
   },
 ]
@@ -111,15 +112,14 @@ export default function AboutPage() {
                 les professionnels et les entreprises d'Afrique Centrale.
               </p>
               <p className="text-gray-600 leading-relaxed">
-                Nous combinons l'intelligence artificielle, des partenariats académiques
-                internationaux (notamment avec des universités chinoises) et un accompagnement
+                Nous combinons l'intelligence artificielle et un accompagnement
                 humain de proximité pour offrir une expérience de formation unique sur le continent.
               </p>
               <div className="grid grid-cols-2 gap-4 pt-4">
                 {[
                   { label: 'Fondée en', value: '2022' },
                   { label: 'Libreville', value: 'Gabon' },
-                  { label: 'Modules', value: '9' },
+                  { label: 'Modules', value: String(modules.length) },
                   { label: 'Groupe', value: 'Sowax' },
                 ].map((item) => (
                   <div key={item.label} className="bg-[#fbf8f3] rounded-2xl p-4 border border-[#f0ebe3]">

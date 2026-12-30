@@ -53,7 +53,7 @@ const chapters: Chapter[] = [
     id: 'communaute', icon: Users,
     kicker: 'Pilier 2 · La communauté',
     title: "Ouvrir l'IA à toute la communauté",
-    body: "Initiation grand public, IA pour les candidats aux universités chinoises, pour entrepreneurs et expatriés. Aïcha transmet à son tour.",
+    body: "Initiation grand public, IA pour les étudiants, les entrepreneurs et les expatriés. Aïcha transmet à son tour.",
     companion: 'Aïcha forme la communauté',
     tint: '#2a1f4d', src: '/if-ch3-web.mp4', poster: '/if-ch3-poster.jpg',
   },
