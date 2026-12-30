@@ -15,7 +15,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ je
   const { jeton } = await params
   // Location relative : derrière le proxy, l'adresse de la requête est interne au conteneur.
   const vers = (cible: string) => new NextResponse(null, { status: 303, headers: { 'Cache-Control': 'no-store', Location: cible } })
-  if (!estJeton(jeton)) return vers('/formations/en-ligne')
+  if (!estJeton(jeton)) return vers('/formations')
   const page = `/essai/${jeton}`
   if (!(await consumeRateLimit(`essai-prospect:jeton:${jeton}`, RATE_LIMITS.essaiProspectPerJeton))) return vers(`${page}?erreur=1`)
   const admin = createAdminClient()

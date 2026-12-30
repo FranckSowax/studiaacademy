@@ -22,7 +22,7 @@ const EMPTY: HomeSlideInput = {
   sous_titre: '',
   texte: '',
   cta_label: 'Découvrir',
-  cta_href: '/formations/en-ligne',
+  cta_href: '/formations',
   image_url: '',
   is_active: true,
 }
@@ -262,7 +262,7 @@ export function HomeSlidesManager({ initial }: { initial: HomeSlide[] }) {
                 </div>
                 <div>
                   <Label className="text-sm">Lien du bouton</Label>
-                  <Input placeholder="/formations/en-ligne" value={editing.cta_href ?? ''} onChange={(e) => setEditing({ ...editing, cta_href: e.target.value })} className="rounded-xl" />
+                  <Input placeholder="/formations" value={editing.cta_href ?? ''} onChange={(e) => setEditing({ ...editing, cta_href: e.target.value })} className="rounded-xl" />
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">

@@ -132,7 +132,7 @@ export function DashboardFormations() {
           </p>
         </div>
         <Link
-          href={hasEnrolled ? '/dashboard/courses' : '/formations/en-ligne'}
+          href={hasEnrolled ? '/dashboard/courses' : '/formations'}
           className="px-2 sm:px-3 py-1 bg-white text-[#e97e42] rounded-full text-xs sm:text-sm font-medium hover:bg-[#fbf8f3] transition-colors flex items-center gap-1"
         >
           {hasEnrolled ? 'Tout voir' : 'Catalogue'} <ChevronRight className="w-3.5 h-3.5" />

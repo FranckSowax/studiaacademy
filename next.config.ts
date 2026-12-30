@@ -11,6 +11,8 @@ const nextConfig: NextConfig = {
     return [
       // Programme retiré du site (30/12/2026) : les anciens liens et Google mènent aux formations.
       { source: "/modules/universites-chinoises", destination: "/formations", permanent: true },
+      // Le catalogue est affiché sur /formations même (30/12/2026). Les fiches /formations/en-ligne/<slug> ne bougent pas.
+      { source: "/formations/en-ligne", destination: "/formations", permanent: true },
     ];
   },
   images: {

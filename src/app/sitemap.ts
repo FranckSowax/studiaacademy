@@ -62,7 +62,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     '/formations-ia',
     '/formations-ia/entreprises',
     '/formations',
-    '/formations/en-ligne',
     '/formations/presentiel',
     '/outils',
     '/entreprise/diagnostic',

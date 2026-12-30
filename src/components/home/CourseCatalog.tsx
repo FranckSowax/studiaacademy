@@ -25,7 +25,7 @@ export interface CatalogFormation {
 }
 
 /**
- * Carte d'une formation en ligne : la même sur l'accueil et sur /formations/en-ligne.
+ * Carte d'une formation en ligne : la même sur l'accueil et sur /formations.
  *
  * @example
  * <CourseCard f={formation} places={etatPlaces(max, prises)} />
@@ -50,11 +50,9 @@ export function CourseCard({ f, places }: { f: CatalogFormation; places: EtatPla
             <PlayCircle className="h-12 w-12 text-[#e97e42]/50" />
           </div>
         )}
-        <TypeFormationBadge type={f.type_formation} className="absolute left-3 top-3" />
+        {/* En bas à droite de la couverture ; remonté au-dessus du bandeau « Places limitées ». */}
+        <TypeFormationBadge type={f.type_formation} className={`absolute right-2 ${places ? 'bottom-9' : 'bottom-2'}`} />
         <PlacesLimiteesBandeau etat={places} />
-        <span className={`absolute right-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#e97e42] opacity-0 shadow-lg transition-opacity duration-300 group-hover:opacity-100 ${places ? 'bottom-10' : 'bottom-3'}`}>
-          <PlayCircle className="h-5 w-5" />
-        </span>
       </div>
 
       <div className="flex flex-1 flex-col p-4">
@@ -103,7 +101,7 @@ export function CourseCard({ f, places }: { f: CatalogFormation; places: EtatPla
   )
 }
 
-/** Ancre d'une ligne de catégorie sur /formations/en-ligne. */
+/** Ancre d'une ligne de catégorie sur /formations. */
 export const ancreTypeFormation = (type: TypeFormation) => `categorie-${type}`
 
 /**
@@ -111,17 +109,20 @@ export const ancreTypeFormation = (type: TypeFormation) => `categorie-${type}`
  * cartes en défilement horizontal (quatre visibles sur grand écran).
  *
  * @example
- * <LigneFormations groupe={groupe} places={places} toutVoir="/formations/en-ligne" />
+ * <LigneFormations groupe={groupe} places={places} toutVoir="/formations" />
  */
 export function LigneFormations({
   groupe,
   places = {},
   toutVoir,
+  onToutVoir,
 }: {
   groupe: GroupeTypeFormation<CatalogFormation>
   places?: PlacesParFormation
   /** Lien « Tout voir » ; absent sur la page du catalogue elle-même. */
   toutVoir?: string
+  /** Sur la page du catalogue : affiche toute la catégorie sans changer de page. */
+  onToutVoir?: () => void
 }) {
   const n = groupe.items.length
   return (
@@ -141,8 +142,18 @@ export function LigneFormations({
             Tout voir <ArrowRight className="h-4 w-4" />
           </Link>
         )}
+        {onToutVoir && (
+          <button
+            type="button"
+            onClick={onToutVoir}
+            aria-label={`Tout voir : ${groupe.libelle}`}
+            className="-my-3 inline-flex min-h-11 flex-shrink-0 items-center gap-1 text-sm font-semibold text-[#a84d16] hover:underline"
+          >
+            Tout voir <ArrowRight className="h-4 w-4" aria-hidden />
+          </button>
+        )}
       </div>
-      <ul className="-mx-4 flex snap-x snap-mandatory gap-5 overflow-x-auto px-4 pb-6 pt-2 [scrollbar-width:thin] sm:mx-0 sm:px-0">
+      <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-5 overflow-x-auto px-4 pb-6 pt-2 [scrollbar-width:thin] sm:mx-0 sm:scroll-px-0 sm:px-0">
         {groupe.items.map((f) => (
           <li
             key={f.id}

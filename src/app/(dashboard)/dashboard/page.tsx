@@ -157,7 +157,7 @@ export default function DashboardPage() {
                   : 'Vous ne suivez pas encore de formation.'}
               </p>
               <Link
-                href="/formations/en-ligne"
+                href="/formations"
                 className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[#e97e42] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d56a2e]"
               >
                 Voir les formations

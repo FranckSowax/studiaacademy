@@ -142,7 +142,7 @@ export default async function FormationDetailPage({
             contenu (vidéo, description…) remonte ainsi juste sous le titre. */}
         <div className="relative py-10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <Link href="/formations/en-ligne" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-[#e97e42] mb-6">
+            <Link href="/formations" className="inline-flex items-center gap-2 text-sm text-gray-500 hover:text-[#e97e42] mb-6">
               <ArrowLeft className="w-4 h-4" />
               Formations en ligne
             </Link>
@@ -176,7 +176,7 @@ export default async function FormationDetailPage({
                       </div>
                     )}
                     {estFormationMetier(f) && <UpgradeMetierSticker className="absolute left-3 top-3" />}
-                    <TypeFormationBadge type={f.type_formation} className="absolute right-3 top-3" />
+                    <TypeFormationBadge type={f.type_formation} className={`absolute right-2 ${places ? 'bottom-9' : 'bottom-2'}`} />
                     <PlacesLimiteesBandeau etat={places} />
                   </div>
                   <div className="p-6">

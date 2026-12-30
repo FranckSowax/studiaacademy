@@ -50,7 +50,7 @@ export async function syncLessonsFromGeneration(
   await supabase.from('formation_lessons').insert(lessons)
 
   revalidatePath('/admin/formations')
-  revalidatePath('/formations/en-ligne')
+  revalidatePath('/formations')
 }
 
 async function assertAdmin() {
@@ -219,7 +219,6 @@ export async function publishGeneration(
   await syncLessonsFromGeneration(supabase, generationId)
 
   revalidatePath('/admin/formations')
-  revalidatePath('/formations/en-ligne')
   revalidatePath('/formations')
   return { success: true, formationId: formationId ?? undefined }
 }
