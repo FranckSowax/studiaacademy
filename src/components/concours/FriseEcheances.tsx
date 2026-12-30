@@ -1,6 +1,8 @@
+import type { CSSProperties } from 'react'
 import Link from 'next/link'
-import { categorieDe, type Categorie, type Concours, jourMois, LIBELLES_ECHEANCE, prochaineEcheance } from '@/lib/concours/regles'
+import { categorieDe, type Categorie, type Concours, type EcheanceDatee, jourMois, LIBELLES_ECHEANCE, libelleMois } from '@/lib/concours/regles'
 import { BadgeCategorie, LogoInstitution } from './ConcoursCard'
+import { DefilementFrise } from './DefilementFrise'
 
 /** Couleur de l'épingle, la même que le badge de la catégorie. */
 const COULEUR_EPINGLE: Record<Categorie, string> = {
@@ -8,8 +10,6 @@ const COULEUR_EPINGLE: Record<Categorie, string> = {
   certification: 'bg-sky-700',
   recrutement: 'bg-emerald-700',
 }
-
-const COLONNES = ['', 'md:grid-cols-1', 'md:grid-cols-2', 'md:grid-cols-3'] as const
 
 /** Épingle dont la pointe se pose sur la date ; elle porte le logo de l'institution. */
 function Epingle({ c }: { c: Concours }) {
@@ -30,52 +30,51 @@ function Epingle({ c }: { c: Concours }) {
 }
 
 /**
- * Mini frise des prochaines échéances : une épingle qui sautille sur chaque date.
- * Les étapes sont espacées régulièrement (pas à l'échelle), car des dates voisines se chevaucheraient.
- * Horizontale sur ordinateur, verticale sur mobile. Composant serveur : l'animation est en CSS (globals.css).
+ * Frise des échéances des 3 prochains mois : une épingle qui sautille sur chaque date, à faire défiler
+ * horizontalement sur tous les écrans. Les étapes sont espacées régulièrement (pas à l'échelle), car des
+ * dates voisines se chevaucheraient ; le mois s'affiche au-dessus de sa première date.
  */
-export function FriseEcheances({ concours, aujourdHui }: { concours: Concours[]; aujourdHui: string }) {
-  if (!concours.length) return null
-  const n = Math.min(concours.length, 3)
+export function FriseEcheances({ echeances }: { echeances: EcheanceDatee<Concours>[] }) {
+  if (!echeances.length) return null
   return (
-    <div className="frise mt-10 rounded-3xl border border-[#ece4d8] bg-white px-5 py-6 shadow-sm md:px-8">
-      <h3 className="font-heading text-lg font-extrabold">{n > 1 ? `Les ${n} prochaines dates à ne pas manquer` : 'La prochaine date à ne pas manquer'}</h3>
-      <div className="relative mt-5">
-        {/* Le fil : vertical sur mobile, horizontal à hauteur de la pointe des épingles ensuite. */}
-        <span
-          className="absolute bottom-2 left-[30px] top-4 w-1 rounded-full bg-gradient-to-b from-[#f3ede3] to-[#e97e42] md:bottom-auto md:left-0 md:right-0 md:top-[82px] md:h-1 md:w-auto md:bg-gradient-to-r"
-          aria-hidden
-        />
-        <ol className={`relative grid gap-6 md:gap-8 ${COLONNES[n]}`}>
-          {concours.slice(0, n).map((c) => {
-            const e = prochaineEcheance(c, aujourdHui)
-            if (!e.date || !e.quoi) return null
-            return (
-              <li key={c.id} className="frise-etape">
-                <Link
-                  href={`/concours/${c.slug}`}
-                  className="group flex items-start gap-4 rounded-2xl outline-offset-4 focus-visible:outline-2 focus-visible:outline-[#e97e42] md:flex-col md:items-start md:gap-3"
-                >
-                  <Epingle c={c} />
-                  <span className="block min-w-0 flex-1 pt-2 md:pt-0">
-                    <span className="flex flex-wrap items-baseline gap-x-3">
-                      <time dateTime={e.date} className="font-heading text-2xl font-extrabold leading-tight">
-                        {jourMois(e.date)}
-                      </time>
-                      <span className="text-sm font-bold tabular-nums text-[#c4622a]">{e.jours === 0 ? 'Aujourd’hui' : `J-${e.jours}`}</span>
-                    </span>
-                    <span className="mt-0.5 block text-sm text-gray-600">{LIBELLES_ECHEANCE[e.quoi]}</span>
-                    <span className="mt-2 block">
-                      <BadgeCategorie c={c} />
-                    </span>
-                    <span className="mt-1.5 line-clamp-2 font-semibold leading-snug group-hover:text-[#a84d16]">{c.intitule}</span>
-                  </span>
-                </Link>
-              </li>
-            )
-          })}
-        </ol>
-      </div>
-    </div>
+    <DefilementFrise titre={echeances.length > 1 ? 'Les dates des 3 prochains mois' : 'La date des 3 prochains mois'}>
+      {echeances.map(({ concours: c, date, quoi, jours }, i) => {
+        const nouveauMois = date.slice(0, 7) !== echeances[i - 1]?.date.slice(0, 7)
+        return (
+          <li
+            key={`${c.id}-${quoi}`}
+            className="frise-etape relative w-52 shrink-0 snap-start pr-5 md:w-60"
+            style={{ '--frise-retard': `${(i % 8) * 0.35}s` } as CSSProperties}
+          >
+            {/* Le fil, à hauteur de la pointe des épingles : chaque étape en porte un morceau. */}
+            <span className="absolute left-0 right-0 top-[126px] h-1 bg-[#f0b48f]" aria-hidden />
+            <p className="h-11 pt-1">
+              {nouveauMois && (
+                <span className="inline-block rounded-full bg-[#fff1e6] px-3 py-1 text-sm font-bold capitalize text-[#a84d16]">
+                  {libelleMois(date.slice(0, 7))}
+                </span>
+              )}
+            </p>
+            <Link
+              href={`/concours/${c.slug}`}
+              className="group relative block rounded-2xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-[#e97e42]"
+            >
+              <Epingle c={c} />
+              <span className="mt-3 flex flex-wrap items-baseline gap-x-3">
+                <time dateTime={date} className="font-heading text-xl font-extrabold leading-tight">
+                  {jourMois(date)}
+                </time>
+                <span className="text-sm font-bold tabular-nums text-[#a84d16]">{jours === 0 ? 'Aujourd’hui' : `J-${jours}`}</span>
+              </span>
+              <span className="mt-0.5 block text-sm text-gray-600">{LIBELLES_ECHEANCE[quoi]}</span>
+              <span className="mt-2 block">
+                <BadgeCategorie c={c} />
+              </span>
+              <span className="mt-1.5 line-clamp-2 font-semibold leading-snug group-hover:text-[#a84d16]">{c.intitule}</span>
+            </Link>
+          </li>
+        )
+      })}
+    </DefilementFrise>
   )
 }

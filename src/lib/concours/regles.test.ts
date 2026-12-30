@@ -15,9 +15,10 @@ import {
   joursAvant,
   libelleMois,
   parcoursConseille,
-  plusProches,
   prochaineEcheance,
   prochainesEcheances,
+  ajouterMois,
+  echeancesSurMois,
   slugifier,
   statutAffiche,
   trierCalendrier,
@@ -124,12 +125,7 @@ describe('tri et sélection', () => {
     expect(trierCalendrier(liste, AUJ).map((c) => c.id)).toEqual(['proche', 'loin', 'perm', 'flou', 'clos'])
   })
 
-  it('les plus proches mettent en avant les fiches choisies et excluent les closes', () => {
-    const avecAvant = liste.map((c) => (c.id === 'perm' ? { ...c, mis_en_avant: true } : c))
-    expect(plusProches(avecAvant, AUJ, 3).map((c) => c.id)).toEqual(['perm', 'proche', 'loin'])
-  })
-
-  it('la frise suit l’ordre des dates et ignore les fiches sans date, closes ou mises en avant', () => {
+  it('les prochaines dates suivent l’ordre du calendrier et ignore les fiches sans date, closes ou mises en avant', () => {
     const fiches = [
       base({ id: 'loin', date_epreuve: '2027-04-07', mis_en_avant: true }),
       base({ id: 'perm', statut: 'permanent' }),
@@ -139,6 +135,28 @@ describe('tri et sélection', () => {
       base({ id: 'milieu', date_epreuve: '2027-01-15' }),
     ]
     expect(prochainesEcheances(fiches, AUJ).map((c) => c.id)).toEqual(['proche', 'milieu', 'ouvre'])
+  })
+
+  it('la frise montre toutes les étapes des 3 prochains mois, bornes comprises', () => {
+    const fiches = [
+      base({ id: 'deux', date_ouverture: '2027-01-18', date_limite: '2027-03-11', date_epreuve: '2027-04-07' }),
+      base({ id: 'fin', date_limite: '2027-03-17' }),
+      base({ id: 'apres', date_limite: '2027-03-18' }),
+      base({ id: 'jour', date_limite: AUJ }),
+      base({ id: 'close', statut: 'clos', date_epreuve: '2027-01-20' }),
+      base({ id: 'perm', statut: 'permanent' }),
+    ]
+    expect(echeancesSurMois(fiches, AUJ).map((e) => `${e.concours.id} ${e.quoi} ${e.jours}`)).toEqual([
+      'jour cloture 0',
+      'deux ouverture 32',
+      'deux cloture 84',
+      'fin cloture 90',
+    ])
+  })
+
+  it('ajoute des mois sans déborder sur le mois suivant', () => {
+    expect(ajouterMois('2026-12-30', 3)).toBe('2027-03-30')
+    expect(ajouterMois('2026-11-30', 3)).toBe('2027-02-28')
   })
 })
 

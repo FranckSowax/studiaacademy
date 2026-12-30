@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { FORMULES, estFormule } from './preparation'
 import { lireConcoursPublies } from './service'
-import { plusProches, prochaineEcheance, type Concours, type Formule } from './regles'
+import { prochaineEcheance, statutAffiche, trierCalendrier, type Concours, type Formule } from './regles'
 
 /** Couvertures des préparations rattachées aux fiches concours, et choix des fiches de l'accueil. */
 
@@ -53,7 +53,8 @@ export async function lireConcoursAvecCouvertures(db: SupabaseClient): Promise<C
 export const MAX_CONCOURS_ACCUEIL = 12
 
 /**
- * Fiches de l'accueil : les plus proches, puis, sans date publiée, celles dont la préparation est déjà prête.
+ * Fiches de l'accueil, dans l'ordre des dates (le même que /concours et que la frise) ; ensuite les fiches sans
+ * date : celles mises en avant dans l'admin, puis celles dont la préparation est déjà prête.
  * WHY: cette section est la seule de l'accueil à montrer les préparations ; une prépa prête ne doit pas
  * passer après une fiche sans date ni préparation.
  *
@@ -61,7 +62,7 @@ export const MAX_CONCOURS_ACCUEIL = 12
  * concoursAccueil(fiches, '2026-12-30')
  */
 export function concoursAccueil(fiches: Concours[], aujourdHui: string, max = MAX_CONCOURS_ACCUEIL): Concours[] {
-  const tries = plusProches(fiches, aujourdHui, fiches.length)
-  const rang = (c: Concours) => (c.mis_en_avant || prochaineEcheance(c, aujourdHui).date ? 0 : c.couverture_prepa ? 1 : 2)
-  return [...tries].sort((a, b) => rang(a) - rang(b)).slice(0, max)
+  const ouvertes = fiches.filter((c) => statutAffiche(c, aujourdHui) !== 'clos')
+  const rang = (c: Concours) => (prochaineEcheance(c, aujourdHui).date ? 0 : c.mis_en_avant ? 1 : c.couverture_prepa ? 2 : 3)
+  return trierCalendrier(ouvertes, aujourdHui).sort((a, b) => rang(a) - rang(b)).slice(0, max)
 }

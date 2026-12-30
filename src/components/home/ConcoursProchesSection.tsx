@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { ArrowRight } from 'lucide-react'
 import { ConcoursCard } from '@/components/concours/ConcoursCard'
 import { FriseEcheances } from '@/components/concours/FriseEcheances'
-import { type Concours, prochainesEcheances } from '@/lib/concours/regles'
+import { type Concours, echeancesSurMois } from '@/lib/concours/regles'
 import { concoursAccueil } from '@/lib/concours/galerie-prepas'
 
 /**
@@ -35,9 +35,9 @@ export function ConcoursProchesSection({ concours, aujourdHui }: { concours: Con
           </Link>
         </div>
 
-        <FriseEcheances concours={prochainesEcheances(concours, aujourdHui)} aujourdHui={aujourdHui} />
+        <FriseEcheances echeances={echeancesSurMois(concours, aujourdHui)} />
 
-        {/* Galerie horizontale, à faire défiler sur tous les écrans. */}
+        {/* Galerie horizontale, de la date la plus proche à la plus lointaine, puis les fiches sans date. */}
         <div className="-mx-4 mt-8 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-4 sm:-mx-6 sm:scroll-px-6 sm:px-6 lg:-mx-8 lg:scroll-px-8 lg:px-8">
           {proches.map((c) => (
             <div key={c.id} className="w-[82%] shrink-0 snap-start sm:w-[45%] lg:w-[calc((100%-3rem)/4)]">
