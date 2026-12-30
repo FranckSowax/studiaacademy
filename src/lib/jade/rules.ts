@@ -108,6 +108,31 @@ export type SkipReason =
   | 'politeness'
   | 'capped'
 
+/**
+ * Message prérempli des boutons « Me prévenir » des pages concours
+ * (LigneConcours.tsx et concours/[slug]/page.tsx).
+ *
+ * @example
+ * isDatesAlertRequest('Bonjour, prévenez-moi quand les dates seront publiées : ENA Gabon') // true
+ */
+export function isDatesAlertRequest(text: string | null): boolean {
+  return /^\s*bonjour,?\s+pr[ée]venez-moi\s+(?:quand les dates seront publi[ée]es|de la prochaine session)\s*:/i.test((text ?? '').normalize('NFC'))
+}
+
+/**
+ * Le message est-il une demande d'alerte à laquelle le serveur répond seul ?
+ * Non si une autre question du client attend encore : le modèle répond alors à tout.
+ */
+export function answersAlertDirectly(messageId: string, lines: readonly ThreadLine[], handedOver: boolean): boolean {
+  const sorted = [...lines].sort((a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime())
+  const index = sorted.findIndex((l) => l.id === messageId)
+  if (index < 0 || !isDatesAlertRequest(sorted[index].text)) return false
+  // Après un passage de main, les autres questions sont déjà chez l'équipe.
+  if (handedOver) return true
+  for (let i = index - 1; i >= 0 && !sorted[i].fromMe; i--) if (!isDatesAlertRequest(sorted[i].text)) return false
+  return true
+}
+
 export interface TurnInput {
   /** Message du client qui a déclenché Jade. */
   messageId: string

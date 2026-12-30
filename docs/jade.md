@@ -13,6 +13,13 @@
 
 Ses messages portent l'auteur `jade`. Elle ne devient jamais responsable d'une conversation.
 
+## Concours : elle lit la page
+
+`src/lib/jade/concours.ts`. À chaque réponse, Jade lit les fiches publiées (`/concours/…`).
+
+- **Boutons « Me prévenir »** : réponse écrite par le serveur depuis la fiche nommée, sans modèle. Dates à venir si elles sont publiées ; sinon : pas encore publiées, vérifiées tous les jours, à suivre sur la page et sur les réseaux sociaux. Aucun message individuel n'est promis. Version courte pour les concours suivants dans les 24 h. Elle répond même après un passage de main (la conversation reste alors à traiter), mais pas si un humain a écrit. Si le texte des boutons change, adapter `isDatesAlertRequest`.
+- **Autres questions** (« qui peut candidater à la BEAC ? ») : les 4 fiches au plus dont parle le client sont jointes au modèle, qui répond avec leur contenu. Le filtre accepte alors l'adresse de ces pages et les chiffres qui y figurent mot pour mot ; tout autre prix, date ou lien reste refusé.
+
 ## Quand elle se tait
 
 - un humain de l'équipe a écrit dans la conversation depuis moins de 24 h (interface ou téléphone) ;
