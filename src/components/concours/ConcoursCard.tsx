@@ -16,6 +16,7 @@ import {
   type Statut,
   type Zone,
 } from '@/lib/concours/regles'
+import { PrixPrepa } from './PrixPrepa'
 
 const TONS_STATUT: Record<Statut, string> = {
   ouvert: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
@@ -150,7 +151,7 @@ export function LogoInstitution({ c }: { c: Pick<Concours, 'image_url' | 'organi
   )
 }
 
-/** Carte d'une fiche concours (calendrier et page d'accueil). */
+/** Carte d'une fiche concours (page d'accueil), avec le prix de sa préparation. */
 export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; aujourdHui: string; sombre?: boolean }) {
   const e = prochaineEcheance(c, aujourdHui)
   const statut = statutAffiche(c, aujourdHui)
@@ -173,7 +174,10 @@ export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; a
         )}
       </div>
       <h3 className="mt-3 font-heading text-lg font-extrabold leading-snug">{c.intitule}</h3>
-      <p className={`mb-5 mt-1 text-sm ${sombre ? 'text-white/60' : 'text-gray-500'}`}>{c.organisme}</p>
+      <p className={`mt-1 text-sm ${sombre ? 'text-white/60' : 'text-gray-500'}`}>{c.organisme}</p>
+      <p className={`mb-5 mt-2 text-sm font-semibold ${sombre ? 'text-[#f3a268]' : 'text-[#a84d16]'}`}>
+        <PrixPrepa c={c} aujourdHui={aujourdHui} />
+      </p>
 
       <div className={`mt-auto flex items-end justify-between gap-3 border-t pt-4 ${sombre ? 'border-white/10' : 'border-[#f1ebe2]'}`}>
         <div className="min-w-0">

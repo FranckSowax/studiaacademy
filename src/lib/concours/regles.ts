@@ -517,6 +517,13 @@ export function lecteurVideo(brute: string | null | undefined): Video | null {
   return null
 }
 
+/** Jour et mois en toutes lettres, avec « 1er ». @example jourMois('2027-01-01') // '1er janvier' */
+export function jourMois(iso: string): string {
+  return new Date(`${iso}T12:00:00Z`)
+    .toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+    .replace(/^1 /, '1er ')
+}
+
 /** Date au format « 15 janvier 2027 ». */
 export function dateLongue(dateIso: string): string {
   return new Date(`${dateIso}T12:00:00Z`).toLocaleDateString('fr-FR', {

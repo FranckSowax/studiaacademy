@@ -7,7 +7,7 @@ import { formatNumber } from '@/lib/utils'
 import { PlacesLimiteesBandeau } from '@/components/formations/PlacesLimiteesBandeau'
 import { TypeFormationBadge } from '@/components/formations/TypeFormationBadge'
 import { etatPlaces, type EtatPlaces, type PlacesParFormation } from '@/lib/formations/places'
-import { regrouperParType, type GroupeTypeFormation, type TypeFormation } from '@/lib/formations/type-formation'
+import type { GroupeTypeFormation, TypeFormation } from '@/lib/formations/type-formation'
 
 export interface CatalogFormation {
   id: string
@@ -159,44 +159,19 @@ export function LigneFormations({
 }
 
 /**
- * Formations en ligne de la page d'accueil : une ligne par catégorie demandée
- * (Ateliers & Masterclass, Formations courtes, Formations certifiantes).
- * Les catégories sans formation publiée ne s'affichent pas.
+ * Quelques formations de la page d'accueil : une rangée à faire défiler sur mobile, une grille ensuite.
+ *
+ * @example
+ * <GrilleFormations formations={selectionAccueil(formations, slides)} places={places} />
  */
-export function CourseCatalog({
-  formations,
-  types,
-  places = {},
-}: {
-  formations: CatalogFormation[]
-  types: readonly TypeFormation[]
-  /** Places prises des formations à places limitées, par identifiant. */
-  places?: PlacesParFormation
-}) {
-  const groupes = regrouperParType(formations, { types })
-
-  if (groupes.length === 0) {
-    return (
-      <p className="rounded-3xl border border-[#ece4d8] bg-[#fbf8f3] py-10 text-center text-gray-500">
-        Découvrez toutes nos formations dans{' '}
-        <Link href="/formations/en-ligne" className="font-semibold text-[#a84d16] hover:underline">
-          le catalogue en ligne
-        </Link>
-        .
-      </p>
-    )
-  }
-
+export function GrilleFormations({ formations, places = {} }: { formations: CatalogFormation[]; places?: PlacesParFormation }) {
   return (
-    <div className="space-y-12">
-      {groupes.map((g) => (
-        <LigneFormations
-          key={g.type}
-          groupe={g}
-          places={places}
-          toutVoir={`/formations/en-ligne#${ancreTypeFormation(g.type)}`}
-        />
+    <ul className="-mx-4 flex snap-x snap-mandatory scroll-px-4 gap-4 overflow-x-auto px-4 pb-4 [scrollbar-width:thin] sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-5 sm:overflow-visible sm:px-0 lg:grid-cols-3">
+      {formations.map((f) => (
+        <li key={f.id} className="flex w-[80%] flex-shrink-0 snap-start sm:w-auto">
+          <CourseCard f={f} places={etatPlaces(places[f.id]?.max, places[f.id]?.prises)} />
+        </li>
       ))}
-    </div>
+    </ul>
   )
 }

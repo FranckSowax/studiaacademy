@@ -1,4 +1,4 @@
-/** Slide du hero de la page d'accueil (table `home_slides`). */
+/** Carte « À la une » de la page d'accueil (table `home_slides`). */
 export interface HomeSlide {
   id: string
   ordre: number

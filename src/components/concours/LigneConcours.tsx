@@ -1,11 +1,10 @@
 import Link from 'next/link'
 import { BellRing, ChevronRight } from 'lucide-react'
-import { type FicheCalendrier, phraseEcheance, prixPrepa } from '@/lib/concours/calendrier'
-import { LIBELLES_FORMULES } from '@/lib/concours/preparation'
+import { type FicheCalendrier, phraseEcheance } from '@/lib/concours/calendrier'
 import { categorieDe, type Echeance, INFOS_CATEGORIES, prochaineEcheance, statutAffiche } from '@/lib/concours/regles'
 import { lienWhatsApp } from '@/lib/formations-ia'
-import { formatNumber } from '@/lib/utils'
 import { LogoInstitution } from './ConcoursCard'
+import { PrixPrepa } from './PrixPrepa'
 
 /** Une clôture à moins de 30 jours passe en rouge : c'est la seule échéance qui ferme une porte. */
 const CLOTURE_PROCHE = 30
@@ -36,17 +35,6 @@ function Logo({ c, className }: { c: FicheCalendrier; className: string }) {
     <span className={`relative shrink-0 items-center justify-center overflow-hidden rounded-xl border border-[#ece4d8] bg-white ${className}`}>
       <LogoInstitution c={c} />
     </span>
-  )
-}
-
-function Prix({ c, aujourdHui }: { c: FicheCalendrier; aujourdHui: string }) {
-  const { prix, formule, aPartirDe } = prixPrepa(c, aujourdHui)
-  if (prix === null) return <>Prépa : tarif sur WhatsApp</>
-  const nom = categorieDe(c.famille) === 'recrutement' ? 'Prépa entretien' : formule && !aPartirDe ? `Prépa ${LIBELLES_FORMULES[formule]}` : 'Prépa'
-  return (
-    <>
-      {nom} {aPartirDe ? 'dès' : ':'} <span className="whitespace-nowrap">{formatNumber(prix)} FCFA</span>
-    </>
   )
 }
 
@@ -81,7 +69,7 @@ export function LigneConcours({ c, aujourdHui }: { c: FicheCalendrier; aujourdHu
         {info && <p className={`mt-1 line-clamp-2 text-sm ${datee ? `font-semibold ${couleurEcheance(e)}` : 'text-gray-600'}`}>{info}</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-4">
           <p className="text-sm font-semibold text-[#a84d16]">
-            <Prix c={c} aujourdHui={aujourdHui} />
+            <PrixPrepa c={c} aujourdHui={aujourdHui} />
           </p>
           {aPrevenir && (
             <a

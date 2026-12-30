@@ -27,7 +27,7 @@ const EMPTY: HomeSlideInput = {
   is_active: true,
 }
 
-/** Gestion des slides du hero de la page d'accueil (5 maximum). */
+/** Gestion des cartes « À la une » de la page d'accueil (5 maximum). */
 export function HomeSlidesManager({ initial }: { initial: HomeSlide[] }) {
   const router = useRouter()
   const [editing, setEditing] = useState<HomeSlideInput | null>(null)
@@ -122,7 +122,7 @@ export function HomeSlidesManager({ initial }: { initial: HomeSlide[] }) {
       )}
       {activeCount === 0 && (
         <p className="rounded-xl bg-[#fff7ed] px-4 py-2 text-sm text-[#a84d16]">
-          Aucun slide visible : le site affiche le hero par défaut avec la barre de recherche.
+          Aucune carte visible : la rangée « À la une » ne s’affiche pas.
         </p>
       )}
 
@@ -217,7 +217,7 @@ export function HomeSlidesManager({ initial }: { initial: HomeSlide[] }) {
               </div>
 
               <div>
-                <Label className="text-sm">Image de fond (paysage, 1920 × 1080 conseillé, 5 Mo max)</Label>
+                <Label className="text-sm">Image (paysage, 1920 × 1080 conseillé, 5 Mo max)</Label>
                 <div className="mt-1 flex items-center gap-2">
                   <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-[#e2e8f0] px-3 py-2 text-sm text-gray-500 hover:border-[#e97e42]">
                     {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}

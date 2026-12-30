@@ -36,7 +36,7 @@ export default async function AdminAccueilPage() {
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Page d&apos;accueil</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            Composez le carrousel du haut de page et choisissez les événements mis en avant.
+            Composez les mises en avant et choisissez les événements affichés.
           </p>
         </div>
         <Link
@@ -49,12 +49,12 @@ export default async function AdminAccueilPage() {
         </Link>
       </div>
 
-      {/* Slides du hero */}
+      {/* À la une */}
       <section className="space-y-4">
         <div>
-          <h3 className="text-xl font-bold tracking-tight">Slides du hero</h3>
+          <h3 className="text-xl font-bold tracking-tight">À la une</h3>
           <p className="mt-1 text-sm text-muted-foreground">
-            Image de fond, textes, bouton, ordre et visibilité du carrousel.
+            Cartes affichées au-dessus des formations : image, titre, sous-titre, bouton et ordre. Le titre du haut de page est fixe.
           </p>
         </div>
         {slides.error ? (

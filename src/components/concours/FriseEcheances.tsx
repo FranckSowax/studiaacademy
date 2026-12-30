@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { categorieDe, type Categorie, type Concours, LIBELLES_ECHEANCE, prochaineEcheance } from '@/lib/concours/regles'
+import { categorieDe, type Categorie, type Concours, jourMois, LIBELLES_ECHEANCE, prochaineEcheance } from '@/lib/concours/regles'
 import { BadgeCategorie, LogoInstitution } from './ConcoursCard'
 
 /** Couleur de l'épingle, la même que le badge de la catégorie. */
@@ -10,9 +10,6 @@ const COULEUR_EPINGLE: Record<Categorie, string> = {
 }
 
 const COLONNES = ['', 'md:grid-cols-1', 'md:grid-cols-2', 'md:grid-cols-3'] as const
-
-const jourMois = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
 
 /** Épingle dont la pointe se pose sur la date ; elle porte le logo de l'institution. */
 function Epingle({ c }: { c: Concours }) {
