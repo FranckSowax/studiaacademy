@@ -11,7 +11,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { getFormationsParSecteur } from '@/lib/formations/secteur-formations'
-import { horsCollectionMetier } from '@/lib/formations/secteur-link'
+import { avecAteliersMetier } from '@/lib/formations/secteur-link'
 import { EVENT_TYPE_LABELS, lienEvenement, placesRestantes, typeEvenement } from '@/lib/events/rules'
 import { formatNumber } from '@/lib/utils'
 import { FormationsBrowser, type BrowserFormation } from '@/components/formations/FormationsBrowser'
@@ -72,8 +72,7 @@ export default async function FormationsPage({
       .order('date_debut', { ascending: true }),
   ])
 
-  // La collection « Upgrade Métier » ne se montre que dans sa section de l'accueil.
-  const enLigne = horsCollectionMetier((formationsRes.data ?? []) as BrowserFormation[], collection)
+  const enLigne = avecAteliersMetier((formationsRes.data ?? []) as BrowserFormation[], collection)
   const evenements = (evenementsRes.data ?? []) as PresentielSession[]
   const pluriel = (n: number, mot: string) => `${n} ${mot}${n > 1 ? 's' : ''}`
 
@@ -87,8 +86,8 @@ export default async function FormationsPage({
     },
     {
       icon: Briefcase,
-      titre: 'Une formation IA pour mon métier',
-      texte: 'RH, comptabilité, commerce, santé, éducation… une formation par secteur.',
+      titre: 'Un atelier IA pour mon métier',
+      texte: 'RH, comptabilité, commerce, santé, éducation… un atelier par secteur.',
       href: '/#metiers',
       action: 'Choisir mon métier',
     },

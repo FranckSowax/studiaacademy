@@ -106,7 +106,7 @@ describe('recommandations d’une conversation', () => {
     const r = await getRecommendations(CONV, { db, offers: async () => CATALOG, now: NOW })
     if (r.status !== 'ok') throw new Error('attendu : ok')
     expect(r.items.map((i) => i.key)).toEqual(['formation:c', 'formation:a'])
-    expect(r.items[0]).toMatchObject({ groupLabel: 'Upgrade Métier (en ligne)', freshness: 'formation publiée au catalogue' })
+    expect(r.items[0]).toMatchObject({ groupLabel: 'Atelier métier (en ligne)', freshness: 'formation publiée au catalogue' })
     expect(r.items[1].gaps).toEqual(['au-dessus du budget annoncé'])
     expect(r.items[1].presentation).toContain('IA : Les Bases')
     expect(r.items[1].presentation).toContain('https://example.test/formation:a')

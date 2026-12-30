@@ -9,7 +9,7 @@ import { Footer } from '@/components/layout/footer'
 import { getSecteur, SECTEURS, type OutilIA } from '@/lib/secteurs'
 import { WHATSAPP_NUMBER } from '@/lib/formations-ia'
 import { getFormationsParSecteur } from '@/lib/formations/secteur-formations'
-import { UpgradeMetierSticker } from '@/components/formations/UpgradeMetierSticker'
+import { AtelierSticker } from '@/components/formations/AtelierSticker'
 import {
   ArrowLeft, ArrowRight, Calculator, CheckCircle2, ChevronRight, ClipboardList, GraduationCap,
   HeartPulse, Landmark, MapPin, Megaphone, MessageCircle, Rocket, ShieldCheck, ShoppingBag,
@@ -44,7 +44,7 @@ export default async function SecteurPage({ params }: { params: Promise<{ slug: 
   // Formation réelle créée dans l'admin et rattachée à ce secteur (absente tant qu'elle n'est pas publiée).
   const liee = (await getFormationsParSecteur()).get(secteur.slug)
   const waText = encodeURIComponent(
-    `Bonjour Studia Academy, je suis intéressé(e) par la formation « ${f.titre} » (${secteur.label}).`,
+    `Bonjour Studia Academy, je suis intéressé(e) par l’atelier « ${f.titre} » (${secteur.label}).`,
   )
 
   return (
@@ -59,10 +59,10 @@ export default async function SecteurPage({ params }: { params: Promise<{ slug: 
             <div className="relative mx-auto max-w-7xl px-4 pb-14 pt-10 sm:px-6 lg:px-8 lg:pb-20">
               <Link href="/#metiers" className="mb-6 inline-flex items-center gap-2 text-sm text-white/80 hover:text-white">
                 <ArrowLeft className="h-4 w-4" />
-                Toutes les formations métier
+                Tous les ateliers par métier
               </Link>
               <div className="max-w-2xl">
-                <UpgradeMetierSticker className="mb-4 mr-3" />
+                <AtelierSticker className="mb-4 mr-3" />
                 <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-sm font-medium backdrop-blur">
                   <SectorIcon className="h-4 w-4" />
                   {secteur.label}
@@ -72,7 +72,7 @@ export default async function SecteurPage({ params }: { params: Promise<{ slug: 
                 {liee?.live_code && (
                   <p className="mt-5 inline-flex items-center gap-2 rounded-full bg-[#e97e42]/20 px-3 py-1 text-sm font-medium text-[#f8b98a]">
                     <Sparkles className="h-4 w-4" />
-                    Formation interactive sur Studia Live
+                    Atelier interactif sur Studia Live
                   </p>
                 )}
                 <div className="mt-8 flex flex-wrap gap-3">
@@ -81,7 +81,7 @@ export default async function SecteurPage({ params }: { params: Promise<{ slug: 
                       href={`/formations/en-ligne/${liee.slug}`}
                       className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#e97e42] to-[#d56a2e] px-6 py-3.5 font-bold text-white shadow-lg shadow-[#e97e42]/30 transition-shadow hover:shadow-xl"
                     >
-                      Commencer la formation
+                      Commencer l’atelier
                       <ArrowRight className="h-5 w-5" />
                     </Link>
                   ) : (
@@ -92,7 +92,7 @@ export default async function SecteurPage({ params }: { params: Promise<{ slug: 
                     className="inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#e97e42] to-[#d56a2e] px-6 py-3.5 font-bold text-white shadow-lg shadow-[#e97e42]/30 transition-shadow hover:shadow-xl"
                   >
                     <MessageCircle className="h-5 w-5" />
-                    Je veux cette formation
+                    Je veux cet atelier
                   </a>
                   )}
                   <a
@@ -170,7 +170,7 @@ export default async function SecteurPage({ params }: { params: Promise<{ slug: 
                 <MapPin className="h-5 w-5 text-[#e97e42]" />
                 <h2 className="mt-3 font-heading text-lg font-bold text-gray-900">Pour toute une équipe</h2>
                 <p className="mt-2 text-sm text-gray-600">
-                  Cette formation peut être animée dans votre entreprise, sur vos propres documents.
+                  Cet atelier peut être animé dans votre entreprise, sur vos propres documents.
                 </p>
                 <Link href="/contact" className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[#a84d16] hover:gap-2">
                   Demander une session

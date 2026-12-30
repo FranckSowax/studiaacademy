@@ -181,7 +181,7 @@ export interface JadeCatalogueItem {
 
 const GROUP_LABELS: Record<string, string> = {
   formation: 'Formation en ligne',
-  metier: 'Upgrade Métier (en ligne)',
+  metier: 'Atelier métier (en ligne)',
   evenement: 'Événement en présentiel',
 }
 

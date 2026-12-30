@@ -17,7 +17,6 @@ import { EnrollCTA } from '@/components/formations/EnrollCTA'
 import { OffrirFormation } from '@/components/cadeaux/OffrirFormation'
 import { accesFormationAutorise } from '@/lib/formations/free-access'
 import { FormationIntroVideo } from '@/components/formations/FormationIntroVideo'
-import { UpgradeMetierSticker } from '@/components/formations/UpgradeMetierSticker'
 import { estFormationMetier } from '@/lib/formations/secteur-link'
 import { getAppConfig } from '@/lib/config/app-config'
 import { PlacesLimiteesBandeau } from '@/components/formations/PlacesLimiteesBandeau'
@@ -175,8 +174,7 @@ export default async function FormationDetailPage({
                         <PlayCircle className="w-12 h-12 text-[#e97e42]" />
                       </div>
                     )}
-                    {estFormationMetier(f) && <UpgradeMetierSticker className="absolute left-3 top-3" />}
-                    <TypeFormationBadge type={f.type_formation} className={`absolute right-2 ${places ? 'bottom-9' : 'bottom-2'}`} />
+                    <TypeFormationBadge type={estFormationMetier(f) ? 'atelier_masterclass' : f.type_formation} className={`absolute right-2 ${places ? 'bottom-9' : 'bottom-2'}`} />
                     <PlacesLimiteesBandeau etat={places} />
                   </div>
                   <div className="p-6">

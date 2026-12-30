@@ -6,7 +6,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn, formatNumber } from '@/lib/utils'
-import { UpgradeMetierSticker } from '@/components/formations/UpgradeMetierSticker'
+import { AtelierSticker } from '@/components/formations/AtelierSticker'
 import { estFormationMetier } from '@/lib/formations/secteur-link'
 import { PlacesLimiteesBandeau } from '@/components/formations/PlacesLimiteesBandeau'
 import { etatPlaces } from '@/lib/formations/places'
@@ -66,7 +66,7 @@ export function AdminFormationCard({ formation: f, inscrits, enAttente, busy, on
         <span className="absolute right-3 top-3 rounded-full bg-gray-900/80 px-2.5 py-1 text-xs font-semibold text-white">
           {gratuit ? 'Gratuit' : `${formatNumber(f.prix_fcfa)} FCFA`}
         </span>
-        {estFormationMetier(f) && <UpgradeMetierSticker className={`absolute left-3 ${places ? 'bottom-10' : 'bottom-3'}`} />}
+        {estFormationMetier(f) && <AtelierSticker className={`absolute left-3 ${places ? 'bottom-10' : 'bottom-3'}`} />}
         <PlacesLimiteesBandeau etat={places} />
       </Link>
 

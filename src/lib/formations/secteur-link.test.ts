@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  avecAteliersMetier,
   estSecteurValide,
   horsCollectionMetier,
   indexerParSecteur,
@@ -33,6 +34,18 @@ describe('horsCollectionMetier', () => {
 
   it('laisse la liste intacte quand la collection est vide', () => {
     expect(horsCollectionMetier(liste, new Map())).toBe(liste)
+  })
+})
+
+describe('avecAteliersMetier', () => {
+  it('range les formations métier en ateliers, après les autres, avec leur secteur', () => {
+    const f = (slug: string, categorie: string | null = null) => ({ slug, titre: slug, categorie, type_formation: 'formation_courte' })
+    const collection = indexerParSecteur([ligne({ slug: 'rh', secteur_slug: 'ressources-humaines' }), ligne({ slug: 'sec', secteur_slug: 'secretariat' })])
+    expect(avecAteliersMetier([f('rh'), f('sbam', 'Accueil'), f('sec', 'Bureau')], collection)).toEqual([
+      f('sbam', 'Accueil'),
+      { ...f('rh', 'Ressources Humaines'), type_formation: 'atelier_masterclass' },
+      { ...f('sec', 'Bureau'), type_formation: 'atelier_masterclass' },
+    ])
   })
 })
 

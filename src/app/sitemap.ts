@@ -86,7 +86,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.9,
   }))
 
-  // Fiches des formations « Boostez votre métier », une par secteur.
+  // Fiches des ateliers métier, une par secteur.
   const metierRoutes = SECTEURS.map((s) => ({
     url: `${BASE_URL}/entreprise/secteur/${s.slug}`,
     lastModified: new Date(),

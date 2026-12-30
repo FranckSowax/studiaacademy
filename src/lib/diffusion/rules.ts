@@ -158,7 +158,8 @@ export function normalizeDripConfig(raw: unknown): DripConfig {
   return {
     enabled: bool(o.enabled, DEFAULT_DRIP_CONFIG.enabled),
     name: str(o.name, 60),
-    categories: uniqueStrings(o.categories, 80),
+    // WHY: les campagnes enregistrées avant le 30/12/2026 gardent l'ancien nom de la catégorie.
+    categories: uniqueStrings(o.categories, 80).map((c) => (c.toLowerCase() === 'upgrade métier' ? CATEGORIE_ATELIERS : c)),
     group_id: group && GROUP_ID_PATTERN.test(group) ? group : null,
     channel_id: channel && CHANNEL_ID_PATTERN.test(channel) ? channel : null,
     products_enabled: bool(o.products_enabled, DEFAULT_DRIP_CONFIG.products_enabled),
@@ -229,8 +230,10 @@ export interface OfferCategory {
   offers: DiffusionOffer[]
 }
 
+const CATEGORIE_ATELIERS = 'Ateliers métier'
+
 const GROUP_CATEGORY: Record<Exclude<OfferGroup, 'formation'>, string> = {
-  metier: 'Upgrade Métier',
+  metier: CATEGORIE_ATELIERS,
   evenement: 'Événements',
 }
 const GROUP_RANK: Record<OfferGroup, number> = { formation: 0, metier: 1, evenement: 2 }
@@ -243,7 +246,7 @@ export function offerCategory(offer: Pick<Offer, 'group' | 'category'>): string 
 
 /**
  * Catégories publiables (au moins une offre avec couverture publique), dans l'ordre du
- * catalogue : rubriques de formations, puis Upgrade Métier, puis Événements.
+ * catalogue : rubriques de formations, puis ateliers métier, puis Événements.
  */
 export function publishableCategories(offers: DiffusionOffer[], selected: string[] = []): OfferCategory[] {
   const wanted = new Set(selected.map((c) => c.toLowerCase()))

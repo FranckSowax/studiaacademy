@@ -4,7 +4,7 @@ import { loadOffers } from '@/lib/inbox/offers'
 
 export const dynamic = 'force-dynamic'
 
-/** Offres proposables depuis la messagerie : formations en ligne, Upgrade Métier, événements à venir. */
+/** Offres proposables depuis la messagerie : formations en ligne, ateliers métier, événements à venir. */
 export async function GET() {
   const me = await getInboxIdentity()
   if (!me) return NextResponse.json({ error: 'Accès refusé' }, { status: 403 })

@@ -159,8 +159,8 @@ function OverviewScreen({ data, onOpen, onCreate, onToggle }: { data: Overview; 
   return (
     <>
       <p className="text-sm text-slate-600 dark:text-slate-300">
-        Un groupe WhatsApp = une campagne. Chaque campagne publie dans son groupe les <strong>offres</strong> du catalogue (formations, Upgrade
-        Métier, événements) et ses <strong>annonces</strong> (photos, vidéos), aux heures choisies. Le statut WhatsApp, la chaîne, Facebook et
+        Un groupe WhatsApp = une campagne. Chaque campagne publie dans son groupe les <strong>offres</strong> du catalogue (formations, ateliers
+        métier, événements) et ses <strong>annonces</strong> (photos, vidéos), aux heures choisies. Le statut WhatsApp, la chaîne, Facebook et
         Instagram sont des options à cocher dans chaque campagne.
       </p>
       <div className="grid gap-3 md:grid-cols-2">

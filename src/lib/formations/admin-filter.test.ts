@@ -28,7 +28,7 @@ describe('filtrerFormations', () => {
     expect(ids(filtrerFormations(FORMATIONS, { ...DEFAULT_FILTERS, status: 'draft' }))).toEqual(['c', 'd'])
   })
 
-  it('sépare la collection Upgrade Métier du catalogue', () => {
+  it('sépare les ateliers métier du catalogue', () => {
     expect(ids(filtrerFormations(FORMATIONS, { ...DEFAULT_FILTERS, collection: 'metier' }))).toEqual(['d'])
     expect(ids(filtrerFormations(FORMATIONS, { ...DEFAULT_FILTERS, collection: 'catalogue' }))).toEqual(['a', 'b', 'c'])
   })
