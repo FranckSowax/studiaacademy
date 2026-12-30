@@ -9,7 +9,7 @@
 import { isPoliteness } from '@/lib/inbox/politeness'
 import { forbiddenReason, type RejectionReason } from '@/lib/copilot/reply-strategies'
 import type { InboxIdentity } from '@/lib/inbox/identity'
-import { DATES_ALERT_REPEAT_TEXT, DATES_ALERT_TEXT, HANDOVER_TEXT, JADE_MAX_LENGTH, JADE_MAX_OFFERS } from './prompt'
+import { HANDOVER_TEXT, JADE_MAX_LENGTH, JADE_MAX_OFFERS } from './prompt'
 
 /** Auteur des messages de Jade dans wa_messages.sent_by et le journal. */
 export const JADE_IDENTITY: InboxIdentity = { id: 'jade', name: 'Jade', role: 'collab' }
@@ -120,20 +120,17 @@ export function isDatesAlertRequest(text: string | null): boolean {
 }
 
 /**
- * Réponse fixe à une demande d'alerte, plus courte si la réponse complète a
- * été donnée depuis `since`. null : ce n'est pas une demande d'alerte, ou une
- * autre question du client attend encore (le modèle répond alors à tout).
+ * Le message est-il une demande d'alerte à laquelle le serveur répond seul ?
+ * Non si une autre question du client attend encore : le modèle répond alors à tout.
  */
-export function datesAlertReply(messageId: string, lines: readonly ThreadLine[], since: Date, handedOver: boolean): string | null {
+export function answersAlertDirectly(messageId: string, lines: readonly ThreadLine[], handedOver: boolean): boolean {
   const sorted = [...lines].sort((a, b) => new Date(a.sentAt).getTime() - new Date(b.sentAt).getTime())
   const index = sorted.findIndex((l) => l.id === messageId)
-  if (index < 0 || !isDatesAlertRequest(sorted[index].text)) return null
+  if (index < 0 || !isDatesAlertRequest(sorted[index].text)) return false
   // Après un passage de main, les autres questions sont déjà chez l'équipe.
-  if (!handedOver) {
-    for (let i = index - 1; i >= 0 && !sorted[i].fromMe; i--) if (!isDatesAlertRequest(sorted[i].text)) return null
-  }
-  const given = sorted.some((l) => l.fromMe && l.text?.trim() === DATES_ALERT_TEXT && new Date(l.sentAt).getTime() >= since.getTime())
-  return given ? DATES_ALERT_REPEAT_TEXT : DATES_ALERT_TEXT
+  if (handedOver) return true
+  for (let i = index - 1; i >= 0 && !sorted[i].fromMe; i--) if (!isDatesAlertRequest(sorted[i].text)) return false
+  return true
 }
 
 export interface TurnInput {

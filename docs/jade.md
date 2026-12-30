@@ -13,9 +13,12 @@
 
 Ses messages portent l'auteur `jade`. Elle ne devient jamais responsable d'une conversation.
 
-## Demandes « prévenez-moi quand les dates seront publiées »
+## Concours : elle lit la page
 
-Réponse fixe, sans modèle (`DATES_ALERT_TEXT`, `src/lib/jade/prompt.ts`), au message prérempli des boutons « Me prévenir » des pages concours : passer régulièrement sur le site, dates vérifiées tous les jours, annonce sur les réseaux sociaux. Aucun message individuel n'est promis. Une demande pour un autre concours dans les 24 h reçoit une version courte. Jade répond même si elle a passé la main depuis moins de 24 h (la conversation reste alors à traiter), mais pas si un humain a écrit. Les demandes formulées autrement suivent la même consigne dans le prompt. Si le texte des boutons change, adapter `isDatesAlertRequest`.
+`src/lib/jade/concours.ts`. À chaque réponse, Jade lit les fiches publiées (`/concours/…`).
+
+- **Boutons « Me prévenir »** : réponse écrite par le serveur depuis la fiche nommée, sans modèle. Dates à venir si elles sont publiées ; sinon : pas encore publiées, vérifiées tous les jours, à suivre sur la page et sur les réseaux sociaux. Aucun message individuel n'est promis. Version courte pour les concours suivants dans les 24 h. Elle répond même après un passage de main (la conversation reste alors à traiter), mais pas si un humain a écrit. Si le texte des boutons change, adapter `isDatesAlertRequest`.
+- **Autres questions** (« qui peut candidater à la BEAC ? ») : les 4 fiches au plus dont parle le client sont jointes au modèle, qui répond avec leur contenu. Le filtre accepte alors l'adresse de ces pages et les chiffres qui y figurent mot pour mot ; tout autre prix, date ou lien reste refusé.
 
 ## Quand elle se tait
 

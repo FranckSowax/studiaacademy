@@ -21,10 +21,13 @@ import type { ChatFn } from '@/lib/copilot/analyze'
 import { getCopilotPanel } from '@/lib/copilot/panel-state'
 import { getCopilotSettings, logCopilotEvent } from '@/lib/copilot/service'
 import { INTENTS } from '@/lib/copilot/taxonomy'
+import { lireConcoursPublies } from '@/lib/concours/service'
+import type { Concours } from '@/lib/concours/regles'
+import { alerteDejaExpliquee, ficheDuBouton, ficheEnTexte, fichesCitees, pageConcours, problemeAvecFiches, reponseAlerte } from './concours'
 import { jadeChat } from './model'
 import { jadeSystemPrompt, jadeUserMessage, type JadeCatalogueItem, type JadeContext } from './prompt'
 import {
-  datesAlertReply,
+  answersAlertDirectly,
   handoverText,
   jadeForcedOff,
   jadeTextProblem,
@@ -125,6 +128,15 @@ async function catalogue(): Promise<JadeCatalogueItem[]> {
   }
 }
 
+/** Pages concours publiées ; vide si la lecture échoue (Jade répond alors comme sans page). */
+async function pagesConcours(db: Db): Promise<Concours[]> {
+  try {
+    return (await lireConcoursPublies(db)) ?? []
+  } catch {
+    return []
+  }
+}
+
 /**
  * Remet la conversation dans « à traiter » pour l'équipe : l'envoi de Jade
  * l'a marquée répondue.
@@ -157,14 +169,14 @@ export async function jadeOnClientMessage(conversationId: string, messageId: str
     lastAudit(db, conversationId, 'jade.stop', null),
     countAudit(db, conversationId, 'jade.reply', new Date(t.getTime() - DAY_MS)),
   ])
-  const alertReply = datesAlertReply(messageId, lines, quietSince, lastHandoverAt !== null)
+  const alert = answersAlertDirectly(messageId, lines, lastHandoverAt !== null)
   const skip = turnSkipReason({
     messageId,
     lines,
     now: t,
     quietHours: settings.jadeQuietHours,
-    // Une demande d'alerte a une réponse fixe : le silence après un passage de main ne s'y applique pas.
-    lastHandoverAt: alertReply ? null : lastHandoverAt,
+    // Une demande d'alerte reçoit une réponse du serveur : le silence après un passage de main ne s'y applique pas.
+    lastHandoverAt: alert ? null : lastHandoverAt,
     stopped: stoppedAt !== null,
     repliesToday,
     maxRepliesPerDay: settings.jadeRepliesPerConversationPerDay,
@@ -177,9 +189,12 @@ export async function jadeOnClientMessage(conversationId: string, messageId: str
     await recordSentMessage(await sendText(chatId, text), JADE_IDENTITY)
   }
 
-  if (alertReply) {
+  const { siteUrl } = getAppConfig().brand
+  const concours = await pagesConcours(db)
+  if (alert) {
+    const fiche = ficheDuBouton(lines.find((l) => l.id === messageId)?.text ?? null, concours)
     try {
-      await send(alertReply)
+      await send(reponseAlerte(fiche, alerteDejaExpliquee(lines, quietSince), siteUrl, t))
       // L'envoi marque la conversation répondue ; ce qui a été transmis avant attend toujours l'équipe.
       if (lastHandoverAt) await giveBackToTeam(db, conversationId)
       await logCopilotEvent({ actor: JADE_IDENTITY, action: 'jade.reply', conversationId, details: { offers: 0 } }, db)
@@ -203,11 +218,14 @@ export async function jadeOnClientMessage(conversationId: string, messageId: str
   if (intentHandover) return handover('', 'plainte')
 
   const dialogue = buildNumberedDialogue(lines, settings.analysisMessages)
+  const dits = lines.filter((l) => !l.fromMe && l.text).slice(0, 6).map((l) => l.text ?? '')
+  const citees = fichesCitees(dits, concours)
+  const pages = citees.map((c) => ficheEnTexte(c, siteUrl, t))
   let raw: unknown
   try {
     const call = await (deps.chat ?? jadeChat)([
       { role: 'system', content: jadeSystemPrompt(getAppConfig().brand.name) },
-      { role: 'user', content: dialogueUserMessage(jadeUserMessage(ctx, offers, dialogue.text), t) },
+      { role: 'user', content: dialogueUserMessage(jadeUserMessage(ctx, offers, dialogue.text, pages), t) },
     ])
     raw = extractModelJson(call.content)
   } catch (error) {
@@ -239,7 +257,7 @@ export async function jadeOnClientMessage(conversationId: string, messageId: str
       case 'reply': {
         const known = new Set(offers.map((o) => o.key))
         const keys = decision.offers.filter((k) => known.has(k))
-        const problem = decision.text ? jadeTextProblem(decision.text) : null
+        const problem = decision.text ? problemeAvecFiches(decision.text, pages, citees.map((c) => pageConcours(c, siteUrl))) : null
         if (problem) {
           await logCopilotEvent({ actor: JADE_IDENTITY, action: 'jade.blocked', conversationId, details: { reason: problem } }, db)
           return await handover('', 'filtre')

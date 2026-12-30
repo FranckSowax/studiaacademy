@@ -163,7 +163,7 @@ describe('Jade — de bout en bout (fausse base)', () => {
       alerte('a2', '2026-12-20T14:52:00.000Z', 'ENA Gabon'),
     )
     expect(await jadeOnClientMessage('conv', 'a2', d)).toEqual({ status: 'replied', offers: 0 })
-    expect(d.sendText.mock.calls).toEqual([['241@c.us', DATES_ALERT_TEXT], ['241@c.us', DATES_ALERT_REPEAT_TEXT]])
+    expect(d.sendText.mock.calls).toEqual([['241@c.us', DATES_ALERT_TEXT], ['241@c.us', DATES_ALERT_REPEAT_TEXT]]) // fiches absentes : réponse générale
     expect(d.chat).not.toHaveBeenCalled()
     expect(tables.wa_copilot_audit.map((a) => a.action)).toEqual(['jade.reply', 'jade.reply'])
   })
@@ -186,6 +186,38 @@ describe('Jade — de bout en bout (fausse base)', () => {
     expect(d.chat).toHaveBeenCalledOnce()
     tables.wa_messages.push({ id: 'h', public_ref: 'h', conversation_id: 'conv', from_me: true, sent_by: 'user-uuid', type: 'chat', text: 'Bonsoir', sent_at: '2026-12-20T14:59:40.000Z' }, alerte('a2', '2026-12-20T14:59:50.000Z', 'BEAC'))
     expect(await jadeOnClientMessage('conv', 'a2', d)).toEqual({ status: 'skipped', reason: 'human_active' })
+  })
+
+  const beac = {
+    slug: 'concours-beac-aes', publie: true, famille: 'concours_emploi', intitule: "Concours BEAC – Agents d'Encadrement Supérieur (AES)",
+    organisme: "Banque des États de l'Afrique Centrale", statut: 'prevu', date_ouverture: null, date_limite: null, date_epreuve: null, fiabilite: 'officiel',
+    conditions: '21 à 32 ans (35 ans avec 5 ans de responsabilités supérieures); Bac+4/5 selon le métier', epreuves: '1 h culture générale', frais: 'Aucun frais',
+    pieces: ['casier judiciaire < 3 mois', 'copies certifiées des diplômes'], pieges: [], prepa_prix_fcfa: 50000, priorite: 'P0',
+  }
+
+  it('bouton BEAC : répond avec l’état de la page, puis avec les dates dès qu’elles y sont', async () => {
+    const { db, tables } = setup()
+    tables.concours = [{ ...beac }]
+    tables.wa_messages.splice(0, 1, alerte('a1', '2026-12-20T14:59:30.000Z', beac.intitule))
+    const d = deps(db, { action: 'none' })
+    await jadeOnClientMessage('conv', 'a1', d)
+    expect(d.sendText.mock.calls[0]).toEqual(['241@c.us', expect.stringMatching(/pas encore publiées.*tous les jours.*réseaux sociaux[^]*\/concours\/concours-beac-aes$/)])
+    tables.concours[0].date_limite = '2027-02-15'
+    await jadeOnClientMessage('conv', 'a1', d)
+    expect(d.sendText.mock.calls[1]).toEqual(['241@c.us', expect.stringContaining('clôture des inscriptions le 15 février 2027')])
+    expect(d.chat).not.toHaveBeenCalled()
+  })
+
+  it('question libre sur la BEAC : la page part au modèle, ses chiffres passent, les autres non', async () => {
+    const { db, tables } = setup()
+    tables.concours = [{ ...beac }]
+    tables.wa_messages[0].text = 'Qui peut candidater au concours BEAC ?'
+    const bon = 'Il faut un Bac+4 ou Bac+5, avoir de 21 à 32 ans et un casier judiciaire de moins de 3 mois. La préparation Standard coûte 50 000 FCFA.'
+    const d = deps(db, { action: 'reply', text: bon, offers: [] })
+    expect(await jadeOnClientMessage('conv', 'c2', d)).toEqual({ status: 'replied', offers: 0 })
+    expect(JSON.stringify(d.chat.mock.calls)).toContain('21 à 32 ans')
+    const faux = deps(db, { action: 'reply', text: 'Clôture le 12 mars 2027.', offers: [] })
+    expect(await jadeOnClientMessage('conv', 'c2', faux)).toEqual({ status: 'handover', reason: 'filtre' })
   })
 
   it('STOP : confirme puis se tait pour de bon', async () => {
