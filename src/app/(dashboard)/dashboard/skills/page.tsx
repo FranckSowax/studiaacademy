@@ -56,7 +56,7 @@ export default async function SkillsPage() {
             Vos compétences s’affichent ici dès que vous suivez une formation. Chaque formation terminée valide les siennes.
           </p>
           <Link
-            href="/formations/en-ligne"
+            href="/formations"
             className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#e97e42] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d56a2e]"
           >
             <BookOpen className="h-4 w-4" />

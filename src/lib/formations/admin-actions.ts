@@ -254,7 +254,7 @@ export async function updateFormation(
 
   revalidatePath('/admin/formations')
   revalidatePath(`/admin/formations/${id}`)
-  revalidatePath('/formations/en-ligne')
+  revalidatePath('/formations')
   revalidatePath(`/formations/en-ligne/${data.slug}`)
   revalidatePath('/')
   if (input.concours !== undefined) revalidatePath('/concours/[slug]', 'page')
@@ -266,7 +266,7 @@ export async function togglePublishFormation(id: string, publish: boolean) {
   if (!ok) return { success: false }
   await supabase.from('formations').update({ is_published: publish }).eq('id', id)
   revalidatePath('/admin/formations')
-  revalidatePath('/formations/en-ligne')
+  revalidatePath('/formations')
   return { success: true }
 }
 

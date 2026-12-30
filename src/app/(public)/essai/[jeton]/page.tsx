@@ -23,7 +23,7 @@ const BOUTON_SECOND = 'inline-flex rounded-xl border-2 border-[#a84d16] px-6 py-
 /** Page de vente de la formation essayée ; la liste des formations si elle n'est pas en ligne. */
 async function lienFormation(admin: ReturnType<typeof createAdminClient>, code: string): Promise<string> {
   const { data } = await admin.from('formations').select('slug').eq('live_code', code).eq('is_published', true).limit(1).maybeSingle()
-  return data?.slug ? `/formations/en-ligne/${encodeURIComponent(data.slug as string)}` : '/formations/en-ligne'
+  return data?.slug ? `/formations/en-ligne/${encodeURIComponent(data.slug as string)}` : '/formations'
 }
 
 /**

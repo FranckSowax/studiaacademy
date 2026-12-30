@@ -1,25 +1,33 @@
 'use client'
 
-import { useState, useMemo } from 'react'
-import { Search, PlayCircle, X } from 'lucide-react'
-import { LigneFormations, type CatalogFormation } from '@/components/home/CourseCatalog'
+import { useMemo, useRef, useState } from 'react'
+import Link from 'next/link'
+import { BarChart, Briefcase, LayoutGrid, PlayCircle, Search, Wallet, X } from 'lucide-react'
+import { CourseCard, LigneFormations, type CatalogFormation } from '@/components/home/CourseCatalog'
+import { FiltreDeroulant, type OptionFiltre } from '@/components/concours/FiltreDeroulant'
 import { SECTEURS } from '@/lib/secteurs'
-import type { PlacesParFormation } from '@/lib/formations/places'
-import { libelleTypeFormation, regrouperParType } from '@/lib/formations/type-formation'
+import { etatPlaces, type PlacesParFormation } from '@/lib/formations/places'
+import { LIBELLES_TYPE_FORMATION, normaliserTypeFormation, regrouperParType, TYPES_FORMATION } from '@/lib/formations/type-formation'
+import { filtrerCatalogue, SANS_FILTRE, secteurDe, TRANCHES_PRIX, type FiltresCatalogue } from '@/lib/formations/catalogue'
 
 /** Même forme que les cartes de l'accueil : une seule carte pour les deux pages. */
 export type BrowserFormation = CatalogFormation
 
-const ORDER = SECTEURS.map((s) => s.label)
+const ORDRE_SECTEURS = SECTEURS.map((s) => s.label)
 
-const PRIX_OPTIONS: { key: string; label: string; test: (p: number) => boolean }[] = [
-  { key: 'all', label: 'Tous les prix', test: () => true },
-  { key: 'free', label: 'Gratuit', test: (p) => p === 0 },
-  { key: 'lt60', label: '≤ 60k', test: (p) => p > 0 && p <= 60000 },
-  { key: '60-100', label: '60–100k', test: (p) => p > 60000 && p <= 100000 },
-  { key: 'gt100', label: '> 100k', test: (p) => p > 100000 },
-]
+/** Secteurs connus d'abord, dans leur ordre ; les autres ensuite, par ordre alphabétique. */
+function comparerSecteurs(a: string, b: string) {
+  const [ia, ib] = [a, b].map((s) => ORDRE_SECTEURS.indexOf(s)).map((i) => (i === -1 ? Infinity : i))
+  return ia === ib ? a.localeCompare(b, 'fr') : ia - ib
+}
 
+/** Retire d'un menu les choix sans résultat, sauf celui en cours. */
+const utiles = <V extends string>(options: OptionFiltre<V>[], choix: V | null) => options.filter((o) => o.compte > 0 || o.valeur === choix)
+
+/**
+ * Catalogue de /formations : recherche et filtres, puis une ligne par catégorie.
+ * Dès qu'un filtre est actif, les résultats passent en grille : rien n'est caché sur le côté.
+ */
 export function FormationsBrowser({
   formations,
   places = {},
@@ -34,98 +42,155 @@ export function FormationsBrowser({
   /** Secteur pré-sélectionné (`?secteur=`), ignoré s'il n'existe pas dans le catalogue. */
   initialSecteur?: string
 }) {
-  const [q, setQ] = useState(initialQuery)
-  const [secteur, setSecteur] = useState(() =>
-    initialSecteur && formations.some((f) => (f.categorie ?? 'Autres formations') === initialSecteur)
-      ? initialSecteur
-      : 'all',
-  )
-  const [niveau, setNiveau] = useState('all')
-  const [prix, setPrix] = useState('all')
+  const haut = useRef<HTMLDivElement>(null)
+  const [filtres, setFiltres] = useState<FiltresCatalogue>(() => {
+    const secteur = initialSecteur ? secteurDe({ categorie: initialSecteur }) : null
+    return {
+      ...SANS_FILTRE,
+      q: initialQuery,
+      secteur: secteur && formations.some((f) => secteurDe(f) === secteur) ? secteur : null,
+    }
+  })
+  const changer = (c: Partial<FiltresCatalogue>) => setFiltres((f) => ({ ...f, ...c }))
 
-  // Options dynamiques
-  const secteurs = useMemo(() => {
-    const set = new Set(formations.map((f) => f.categorie ?? 'Autres formations'))
-    return [...set].sort((a, b) => {
-      const ia = ORDER.indexOf(a), ib = ORDER.indexOf(b)
-      if (ia === -1 && ib === -1) return a.localeCompare(b)
-      if (ia === -1) return 1; if (ib === -1) return -1; return ia - ib
-    })
-  }, [formations])
-  const niveaux = useMemo(() => [...new Set(formations.map((f) => f.niveau).filter(Boolean) as string[])].sort(), [formations])
+  const resultats = useMemo(() => filtrerCatalogue(formations, filtres), [formations, filtres])
+  const actif = filtres.q.trim() !== '' || Boolean(filtres.type || filtres.secteur || filtres.niveau || filtres.prix)
 
-  const groups = useMemo(() => {
-    const query = q.trim().toLowerCase()
-    const prixTest = PRIX_OPTIONS.find((o) => o.key === prix)?.test ?? (() => true)
-    const filtered = formations.filter((f) => {
-      const cat = f.categorie ?? 'Autres formations'
-      if (secteur !== 'all' && cat !== secteur) return false
-      if (niveau !== 'all' && f.niveau !== niveau) return false
-      if (!prixTest(f.prix_fcfa)) return false
-      if (query && !(
-        f.titre.toLowerCase().includes(query) ||
-        (f.sous_titre ?? '').toLowerCase().includes(query) ||
-        cat.toLowerCase().includes(query) ||
-        (libelleTypeFormation(f.type_formation) ?? '').toLowerCase().includes(query))) return false
-      return true
-    })
+  // Le compte de chaque option tient compte des autres filtres, pas du sien.
+  const sans = (nom: keyof FiltresCatalogue) => filtrerCatalogue(formations, { ...filtres, [nom]: null })
+  const [pourType, pourSecteur, pourNiveau, pourPrix] = [sans('type'), sans('secteur'), sans('niveau'), sans('prix')]
+  const secteurs = [...new Set(formations.map(secteurDe))].sort(comparerSecteurs)
+  const niveaux = [...new Set(formations.flatMap((f) => (f.niveau ? [f.niveau] : [])))].sort((a, b) => a.localeCompare(b, 'fr'))
+  const types = TYPES_FORMATION.filter((t) => formations.some((f) => normaliserTypeFormation(f.type_formation) === t))
 
-    // Une ligne par catégorie (Ateliers & Masterclass, Formations courtes…), dans l'ordre fixé.
-    return regrouperParType(filtered)
-  }, [formations, q, secteur, niveau, prix])
-
-  const total = groups.reduce((s, g) => s + g.items.length, 0)
-  const hasFilters = secteur !== 'all' || niveau !== 'all' || prix !== 'all' || q.trim() !== ''
-  const reset = () => { setQ(''); setSecteur('all'); setNiveau('all'); setPrix('all') }
+  const n = resultats.length
 
   return (
-    <div>
-      {/* Recherche */}
-      <div className="relative max-w-xl mb-4">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+    <div ref={haut} className="scroll-mt-20">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" aria-hidden />
         <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Rechercher une formation, un métier, un secteur…"
-          className="w-full pl-12 pr-10 py-3.5 rounded-2xl border border-[#f0ebe3] bg-white focus:border-[#e97e42] focus:outline-none text-sm shadow-sm"
+          type="search"
+          value={filtres.q}
+          onChange={(e) => changer({ q: e.target.value })}
+          autoComplete="off"
+          aria-label="Rechercher une formation"
+          placeholder="Rechercher : Excel, anglais, IA…"
+          className="h-14 w-full rounded-2xl border border-[#e5dccf] bg-white pl-12 pr-12 text-base text-gray-900 shadow-sm outline-none placeholder:text-gray-500 focus-visible:border-[#b8541c] focus-visible:ring-4 focus-visible:ring-[#e97e42]/25 [&::-webkit-search-cancel-button]:hidden"
         />
-        {q && <button onClick={() => setQ('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"><X className="w-5 h-5" /></button>}
-      </div>
-
-      {/* Filtres */}
-      <div className="flex flex-wrap items-center gap-3 mb-6">
-        <select value={secteur} onChange={(e) => setSecteur(e.target.value)} className="rounded-xl border border-[#f0ebe3] bg-white px-3 py-2 text-sm focus:border-[#e97e42] focus:outline-none">
-          <option value="all">Tous les secteurs</option>
-          {secteurs.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-        <select value={niveau} onChange={(e) => setNiveau(e.target.value)} className="rounded-xl border border-[#f0ebe3] bg-white px-3 py-2 text-sm focus:border-[#e97e42] focus:outline-none">
-          <option value="all">Tous les niveaux</option>
-          {niveaux.map((nv) => <option key={nv} value={nv}>{nv}</option>)}
-        </select>
-        <div className="flex items-center gap-1.5">
-          {PRIX_OPTIONS.map((o) => (
-            <button key={o.key} onClick={() => setPrix(o.key)}
-              className={`px-3 py-2 rounded-xl text-sm font-medium border transition-colors ${prix === o.key ? 'bg-[#e97e42] text-white border-[#e97e42]' : 'bg-white text-gray-600 border-[#f0ebe3] hover:border-[#e97e42]'}`}>
-              {o.label}
-            </button>
-          ))}
-        </div>
-        {hasFilters && (
-          <button onClick={reset} className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-[#e97e42]"><X className="w-4 h-4" />Réinitialiser</button>
+        {filtres.q && (
+          <button
+            type="button"
+            onClick={() => changer({ q: '' })}
+            aria-label="Effacer la recherche"
+            className="absolute right-1.5 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-xl text-gray-500 hover:text-gray-900"
+          >
+            <X className="h-5 w-5" aria-hidden />
+          </button>
         )}
-        <span className="ml-auto text-sm text-gray-400">{total} formation{total > 1 ? 's' : ''}</span>
       </div>
 
-      {total === 0 ? (
-        <div className="text-center py-20 bg-[#fbf8f3] rounded-3xl border border-[#f0ebe3]">
-          <PlayCircle className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-          <p className="text-gray-500">Aucune formation ne correspond à ces critères.</p>
-          {hasFilters && <button onClick={reset} className="mt-3 text-[#e97e42] font-semibold hover:underline">Réinitialiser les filtres</button>}
+      <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3">
+        <FiltreDeroulant
+          nom="Catégorie"
+          libelleTout="Toutes les catégories"
+          libelleToutCourt="Toutes"
+          compteTout={pourType.length}
+          icone={LayoutGrid}
+          options={utiles(types.map((t) => ({
+            valeur: t,
+            libelle: LIBELLES_TYPE_FORMATION[t],
+            compte: pourType.filter((f) => normaliserTypeFormation(f.type_formation) === t).length,
+          })), filtres.type)}
+          valeur={filtres.type}
+          onChange={(type) => changer({ type })}
+          cote="start"
+        />
+        <FiltreDeroulant
+          nom="Secteur"
+          libelleTout="Tous les secteurs"
+          libelleToutCourt="Tous"
+          compteTout={pourSecteur.length}
+          icone={Briefcase}
+          options={utiles(secteurs.map((s) => ({ valeur: s, libelle: s, compte: pourSecteur.filter((f) => secteurDe(f) === s).length })), filtres.secteur)}
+          valeur={filtres.secteur}
+          onChange={(secteur) => changer({ secteur })}
+          cote="end"
+        />
+        <FiltreDeroulant
+          nom="Niveau"
+          libelleTout="Tous les niveaux"
+          libelleToutCourt="Tous"
+          compteTout={pourNiveau.length}
+          icone={BarChart}
+          options={utiles(niveaux.map((v) => ({ valeur: v, libelle: v, compte: pourNiveau.filter((f) => f.niveau === v).length })), filtres.niveau)}
+          valeur={filtres.niveau}
+          onChange={(niveau) => changer({ niveau })}
+          cote="start"
+        />
+        <FiltreDeroulant
+          nom="Prix"
+          libelleTout="Tous les prix"
+          libelleToutCourt="Tous"
+          compteTout={pourPrix.length}
+          icone={Wallet}
+          options={utiles(TRANCHES_PRIX.map((t) => ({ valeur: t.valeur, libelle: t.libelle, compte: pourPrix.filter((f) => t.test(f.prix_fcfa ?? 0)).length })), filtres.prix)}
+          valeur={filtres.prix}
+          onChange={(prix) => changer({ prix })}
+          cote="end"
+        />
+      </div>
+
+      <div className="mb-3 mt-1 flex min-h-11 items-center justify-between gap-3 text-sm">
+        <p className="text-gray-600" aria-live="polite">
+          {n} formation{n > 1 ? 's' : ''}
+        </p>
+        {actif && (
+          <button
+            type="button"
+            onClick={() => setFiltres(SANS_FILTRE)}
+            className="inline-flex min-h-11 items-center gap-1 font-semibold text-[#a84d16] hover:underline"
+          >
+            <X className="h-4 w-4" aria-hidden /> Tout effacer
+          </button>
+        )}
+      </div>
+
+      {n === 0 ? (
+        <div className="rounded-3xl border border-[#f0ebe3] bg-white px-6 py-14 text-center">
+          <PlayCircle className="mx-auto mb-3 h-12 w-12 text-gray-300" aria-hidden />
+          <p className="text-gray-600">Aucune formation ne correspond à ces critères.</p>
+          <p className="mt-2 text-sm text-gray-600">
+            Vous cherchez une formation IA pour votre métier ?{' '}
+            <Link href="/#metiers" className="font-semibold text-[#a84d16] hover:underline">
+              Voir la collection Upgrade Métier
+            </Link>
+          </p>
         </div>
+      ) : actif ? (
+        <ul className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {resultats.map((f) => (
+            <li key={f.id} className="flex min-w-0">
+              <CourseCard f={f} places={etatPlaces(places[f.id]?.max, places[f.id]?.prises)} />
+            </li>
+          ))}
+        </ul>
       ) : (
-        <div className="space-y-10">
-          {groups.map((g) => (
-            <LigneFormations key={g.type} groupe={g} places={places} />
+        <div className="space-y-8">
+          {regrouperParType(resultats).map((g) => (
+            <LigneFormations
+              key={g.type}
+              groupe={g}
+              places={places}
+              onToutVoir={
+                g.items.length > 1
+                  ? () => {
+                      changer({ type: g.type })
+                      haut.current?.scrollIntoView()
+                    }
+                  : undefined
+              }
+            />
           ))}
         </div>
       )}

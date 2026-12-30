@@ -225,7 +225,7 @@ export default async function MesFormationsPage() {
             <p className="text-white/90 mb-5 max-w-md mx-auto">
               Vous n'êtes inscrit·e à aucune formation pour le moment. Découvrez notre catalogue et lancez-vous !
             </p>
-            <Link href="/formations/en-ligne" className="inline-flex items-center gap-2 bg-white text-[#e97e42] px-6 py-3 rounded-xl font-semibold hover:bg-[#fbf8f3] transition-colors">
+            <Link href="/formations" className="inline-flex items-center gap-2 bg-white text-[#e97e42] px-6 py-3 rounded-xl font-semibold hover:bg-[#fbf8f3] transition-colors">
               Explorer les formations <ArrowRight className="w-4 h-4" />
             </Link>
           </div>

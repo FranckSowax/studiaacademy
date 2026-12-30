@@ -38,7 +38,7 @@ export default async function RessourcesPage() {
           ))}
         </ol>
       </section>
-      <Link href="/formations/en-ligne" className="flex items-center gap-3 rounded-2xl border border-[#f0ebe3] bg-white p-6 transition-all hover:shadow-lg">
+      <Link href="/formations" className="flex items-center gap-3 rounded-2xl border border-[#f0ebe3] bg-white p-6 transition-all hover:shadow-lg">
         <BookOpen className="h-6 w-6 text-[#e97e42]" />
         <span>
           <span className="block font-semibold text-gray-900">Catalogue des formations</span>

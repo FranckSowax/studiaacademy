@@ -51,7 +51,7 @@ export default async function ProDashboard() {
           <p className="text-sm text-gray-500 mt-0.5 mb-2">Annonces, CV, contrats…</p>
           <span className="text-sm font-semibold text-[#7C3AED] inline-flex items-center gap-1">Explorer<ChevronRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" /></span>
         </Link>
-        <Link href="/formations/en-ligne" className="group bg-white rounded-2xl border border-[#f0ebe3] p-5 hover:shadow-lg transition-all">
+        <Link href="/formations" className="group bg-white rounded-2xl border border-[#f0ebe3] p-5 hover:shadow-lg transition-all">
           <div className="w-11 h-11 rounded-xl bg-blue-100 flex items-center justify-center mb-3"><GraduationCap className="w-5 h-5 text-blue-600" /></div>
           <h3 className="font-bold font-heading text-gray-900">Formations entreprise</h3>
           <p className="text-sm text-gray-500 mt-0.5 mb-2">IA, digitalisation, data…</p>
@@ -84,7 +84,7 @@ export default async function ProDashboard() {
         <div>
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-lg font-bold font-heading text-gray-900 flex items-center gap-2"><GraduationCap className="w-5 h-5 text-blue-600" />Formations pour vos équipes</h2>
-            <Link href="/formations/en-ligne" className="text-sm text-[#7C3AED] hover:underline">Tout voir</Link>
+            <Link href="/formations" className="text-sm text-[#7C3AED] hover:underline">Tout voir</Link>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {(formations ?? []).map((f) => (

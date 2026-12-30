@@ -56,7 +56,7 @@ export default async function PanierPage({ searchParams }: { searchParams: Promi
               Les offres de ce lien ne sont plus disponibles. Répondez à notre message WhatsApp, ou parcourez nos formations.
             </p>
             <Link
-              href="/formations/en-ligne"
+              href="/formations"
               className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#e97e42] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#d56a2e]"
             >
               Voir les formations

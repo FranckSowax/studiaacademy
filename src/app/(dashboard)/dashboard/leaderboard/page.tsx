@@ -47,7 +47,7 @@ export default async function LeaderboardPage({
         <div className="w-16 h-16 bg-[#fff7ed] rounded-2xl flex items-center justify-center mx-auto mb-4"><Trophy className="w-8 h-8 text-[#e97e42]" /></div>
         <h1 className="text-xl font-bold font-heading text-gray-900 mb-2">Aucun classement pour l&apos;instant</h1>
         <p className="text-gray-500 max-w-sm mx-auto mb-6">Inscrivez-vous à une formation ou participez à une session Studia Live pour rejoindre son classement et suivre votre progression face aux autres apprenants.</p>
-        <Link href="/formations/en-ligne" className="inline-flex items-center gap-2 bg-[#e97e42] hover:bg-[#d56a2e] text-white rounded-xl px-5 py-3 font-medium">Découvrir les formations</Link>
+        <Link href="/formations" className="inline-flex items-center gap-2 bg-[#e97e42] hover:bg-[#d56a2e] text-white rounded-xl px-5 py-3 font-medium">Découvrir les formations</Link>
       </div>
     )
   }
