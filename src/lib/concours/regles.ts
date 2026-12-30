@@ -358,7 +358,7 @@ export function prochainesEcheances<T extends Concours>(liste: T[], aujourdHui: 
 }
 
 /** Clé de mois (AAAA-MM) de la prochaine échéance, ou « sans-date ». */
-export function cleMois(c: Concours, aujourdHui: string): string {
+export function cleMois(c: Pick<Concours, 'date_ouverture' | 'date_limite' | 'date_epreuve'>, aujourdHui: string): string {
   const d = prochaineEcheance(c, aujourdHui).date
   return d ? d.slice(0, 7) : 'sans-date'
 }
