@@ -1,16 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { FORMULES, estFormule } from './preparation'
 import { lireConcoursPublies } from './service'
-import {
-  categorieDe,
-  formuleDeGrille,
-  parcoursConseille,
-  prixDemande,
-  prochaineEcheance,
-  type Concours,
-  type Echeance,
-  type Formule,
-} from './regles'
+import { prixPrepa } from './calendrier'
+import { prochaineEcheance, type Concours, type Echeance, type Formule } from './regles'
 
 /**
  * Galerie des préparations concours (accueil, section « 01 · Formations en ligne ») :
@@ -117,19 +109,8 @@ function prixCarte(
   liees: readonly FormationPrepaGalerie[],
   aujourdHui: string,
 ): Pick<CartePrepa, 'prix' | 'formulePrix' | 'prixAPartirDe'> {
-  const categorie = categorieDe(c.famille)
-  if (categorie === 'recrutement') {
-    return { prix: prixDemande(c.prepa_prix_fcfa, 'standard', 'preparation', categorie), formulePrix: null, prixAPartirDe: false }
-  }
-  if (c.prepa_prix_fcfa !== null) {
-    const parcours = parcoursConseille(c, aujourdHui)
-    const formulePrix = formuleDeGrille(parcours) as Formule
-    return {
-      prix: prixDemande(c.prepa_prix_fcfa, parcours, 'preparation', categorie),
-      formulePrix,
-      prixAPartirDe: formulePrix === 'standard',
-    }
-  }
+  const { prix: prixFiche, formule, aPartirDe } = prixPrepa(c, aujourdHui)
+  if (prixFiche !== null) return { prix: prixFiche, formulePrix: formule, prixAPartirDe: aPartirDe }
   const prix = liees.map((f) => f.prix_fcfa).filter((p): p is number => typeof p === 'number' && p > 0)
   return { prix: prix.length ? Math.min(...prix) : null, formulePrix: null, prixAPartirDe: true }
 }
