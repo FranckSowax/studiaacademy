@@ -11,7 +11,7 @@ import { useScrolled } from '@/hooks/useScroll'
 
 const navLinks = [
   { label: 'Formations', href: '/formations' },
-  { label: 'Événements', href: '/#evenements' },
+  { label: 'Événements', href: '/formations/presentiel' },
   { label: 'Concours', href: '/concours' },
   { label: 'Entreprise', href: '/entreprise' },
   { label: 'Formateurs', href: '/formateurs' },

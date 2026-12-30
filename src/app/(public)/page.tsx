@@ -298,8 +298,6 @@ export default async function HomePage() {
   events.sort((a, b) => a.date.getTime() - b.date.getTime())
   const agenda = events.slice(0, reglages.max)
   const nextEvent = agenda[0]
-  // Agenda vide : on ne montre que les journées IA, dont les dates se fixent sur demande.
-  const journeesSeules = !nextEvent && reglages.journeesIa
 
   // Le nombre annoncé est celui des cartes visibles plus bas, pas celui de toutes les formations publiées.
   const nbFormations = regrouperParType(formations, { types: TYPES_ACCUEIL }).reduce((n, g) => n + g.items.length, 0)
@@ -438,211 +436,194 @@ export default async function HomePage() {
                 )}
 
                 {nextEvent && (
-                  <Link
-                    href={nextEvent.href}
-                    className={`animate-fade-up animate-fade-up-delay-3 flex max-w-[330px] items-center gap-3 rounded-2xl border border-white/10 bg-[#1b1714]/95 p-3.5 text-white shadow-2xl backdrop-blur-md transition-transform hover:-translate-y-0.5 ${
-                      featured ? 'absolute -bottom-10 -left-10 -rotate-2' : ''
-                    }`}
-                  >
-                    <div className="flex h-14 w-14 flex-shrink-0 flex-col items-center justify-center rounded-xl bg-[#e97e42]">
-                      <span className="font-heading text-xl font-extrabold leading-none">
-                        {fmt(nextEvent.date, { day: 'numeric' })}
-                      </span>
-                      <span className="text-[10px] font-semibold uppercase">
-                        {fmt(nextEvent.date, { month: 'short' }).replace('.', '')}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#f3a268]">
-                        Prochain événement en salle
-                      </p>
-                      <p className="font-heading text-sm font-bold leading-snug line-clamp-2">{nextEvent.titre}</p>
-                    </div>
-                  </Link>
-                )}
-              </div>
-            )}
+                    <Link
+                      href={nextEvent.href}
+                      className={`animate-fade-up animate-fade-up-delay-3 flex max-w-[330px] items-center gap-3 rounded-2xl border border-white/10 bg-[#1b1714]/95 p-3.5 text-white shadow-2xl backdrop-blur-md transition-transform hover:-translate-y-0.5 ${
+                        featured ? 'absolute -bottom-10 -left-10 -rotate-2' : ''
+                      }`}
+                    >
+                      <div className="flex h-14 w-14 flex-shrink-0 flex-col items-center justify-center rounded-xl bg-[#e97e42]">
+                        <span className="font-heading text-xl font-extrabold leading-none">
+                          {fmt(nextEvent.date, { day: 'numeric' })}
+                        </span>
+                        <span className="text-[10px] font-semibold uppercase">
+                          {fmt(nextEvent.date, { month: 'short' }).replace('.', '')}
+                        </span>
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#f3a268]">
+                          Prochain événement en salle
+                        </p>
+                        <p className="font-heading text-sm font-bold leading-snug line-clamp-2">{nextEvent.titre}</p>
+                      </div>
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* ─── 3 PORTES D'ENTRÉE ─────────────────────────────────────── */}
+        <section aria-label="Nos trois offres" className="relative z-10 -mt-24 w-full px-4 sm:px-6 lg:-mt-28 lg:px-8">
+          <div className="mx-auto grid max-w-7xl gap-3 lg:grid-cols-3 lg:gap-4">
+            {pillars.map((p) => (
+              // WHY: deux lignes seulement (titre, information utile). L'orange reste un accent
+              // (liseré, information, pastille) : la carte blanche se lit sur le hero sombre comme sur le fond crème.
+              <a
+                key={p.title}
+                href={p.href}
+                className="group relative flex items-center justify-between gap-4 overflow-hidden rounded-2xl bg-white py-4 pl-6 pr-4 shadow-[0_18px_45px_-24px_rgba(15,13,11,0.55)] ring-1 ring-black/5 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_55px_-24px_rgba(233,126,66,0.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e97e42]"
+              >
+                <span aria-hidden="true" className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-gradient-to-b from-[#f3a268] to-[#d56a2e]" />
+                <span className="min-w-0">
+                  <span className="block truncate font-heading text-base font-extrabold leading-tight text-[#141828] sm:text-lg">{p.title}</span>
+                  <span className="mt-0.5 block truncate text-sm font-semibold text-[#a84d16]">{p.meta}</span>
+                </span>
+                <span
+                  aria-hidden="true"
+                  className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[#fff1e7] text-[#d56a2e] transition-colors duration-300 group-hover:bg-[#e97e42] group-hover:text-white"
+                >
+                  <ArrowRight className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-0.5" />
+                </span>
+              </a>
+            ))}
           </div>
         </section>
-      )}
 
-      {/* ─── 3 PORTES D'ENTRÉE ─────────────────────────────────────── */}
-      <section aria-label="Nos trois offres" className="relative z-10 -mt-24 w-full px-4 sm:px-6 lg:-mt-28 lg:px-8">
-        <div className="mx-auto grid max-w-7xl gap-3 lg:grid-cols-3 lg:gap-4">
-          {pillars.map((p) => (
-            // WHY: deux lignes seulement (titre, information utile). L'orange reste un accent
-            // (liseré, information, pastille) : la carte blanche se lit sur le hero sombre comme sur le fond crème.
-            <a
-              key={p.title}
-              href={p.href}
-              className="group relative flex items-center justify-between gap-4 overflow-hidden rounded-2xl bg-white py-4 pl-6 pr-4 shadow-[0_18px_45px_-24px_rgba(15,13,11,0.55)] ring-1 ring-black/5 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_55px_-24px_rgba(233,126,66,0.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e97e42]"
-            >
-              <span aria-hidden="true" className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-gradient-to-b from-[#f3a268] to-[#d56a2e]" />
-              <span className="min-w-0">
-                <span className="block truncate font-heading text-base font-extrabold leading-tight text-[#141828] sm:text-lg">{p.title}</span>
-                <span className="mt-0.5 block truncate text-sm font-semibold text-[#a84d16]">{p.meta}</span>
-              </span>
-              <span
-                aria-hidden="true"
-                className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[#fff1e7] text-[#d56a2e] transition-colors duration-300 group-hover:bg-[#e97e42] group-hover:text-white"
-              >
-                <ArrowRight className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-0.5" />
-              </span>
-            </a>
-          ))}
-        </div>
-      </section>
+        {/* ─── STUDIA LIVE : la pédagogie interactive ────────────────── */}
+        <StudiaLiveSection />
 
-      {/* ─── STUDIA LIVE : la pédagogie interactive ────────────────── */}
-      <StudiaLiveSection />
+        {/* ─── CONCOURS & CERTIFICATIONS LES PLUS PROCHES ─────────────── */}
+        <ConcoursProchesSection />
 
-      {/* ─── CONCOURS & CERTIFICATIONS LES PLUS PROCHES ─────────────── */}
-      <ConcoursProchesSection />
-
-      {/* ─── 1 · FORMATIONS EN LIGNE ───────────────────────────────── */}
-      <section id="formations" className="w-full scroll-mt-20 bg-white py-20 md:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeader
-            eyebrow="01 · Formations en ligne"
-            title={
-              <>
-                Nos formations, <span className="text-[#c4622a]">par format</span>
-              </>
-            }
-            description="Ateliers et masterclass, formations courtes ou certifiantes : des cours IA concrets, à suivre à votre rythme."
-            action={{ href: '/formations/en-ligne', label: 'Tout le catalogue' }}
-          />
-
-          {/* Avec le slider en hero, la recherche vit ici */}
-          {slides.length > 0 && (
-            <CatalogSearch className="mb-8 max-w-xl border border-[#ece4d8] shadow-sm" />
-          )}
-
-          {formations.length === 0 ? (
-            <div className="rounded-3xl border border-[#ece4d8] bg-[#fbf8f3] py-16 text-center">
-              <PlayCircle className="mx-auto mb-3 h-12 w-12 text-gray-300" />
-              <p className="text-gray-500">Les premières formations arrivent bientôt.</p>
-              <Link href="/contact" className="mt-4 inline-block font-semibold text-[#a84d16] hover:underline">
-                Être prévenu·e
-              </Link>
-            </div>
-          ) : (
-            <CourseCatalog
-              formations={formations}
-              types={TYPES_ACCUEIL}
-              places={await getPlacesFormations(supabase)}
+        {/* ─── 1 · FORMATIONS EN LIGNE ───────────────────────────────── */}
+        <section id="formations" className="w-full scroll-mt-20 bg-white py-20 md:py-24">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <SectionHeader
+              eyebrow="01 · Formations en ligne"
+              title={
+                <>
+                  Nos formations, <span className="text-[#c4622a]">par format</span>
+                </>
+              }
+              description="Ateliers et masterclass, formations courtes ou certifiantes : des cours IA concrets, à suivre à votre rythme."
+              action={{ href: '/formations/en-ligne', label: 'Tout le catalogue' }}
             />
-          )}
 
-          {/* Préparations concours déjà créées, avec la couverture de leur formation */}
-          <PrepasGallery />
-        </div>
-      </section>
+            {/* Avec le slider en hero, la recherche vit ici */}
+            {slides.length > 0 && (
+              <CatalogSearch className="mb-8 max-w-xl border border-[#ece4d8] shadow-sm" />
+            )}
 
-      {/* ─── COLLECTION UPGRADE MÉTIER : une formation par métier ──── */}
-      <MetiersIASection />
+            {formations.length === 0 ? (
+              <div className="rounded-3xl border border-[#ece4d8] bg-[#fbf8f3] py-16 text-center">
+                <PlayCircle className="mx-auto mb-3 h-12 w-12 text-gray-300" />
+                <p className="text-gray-500">Les premières formations arrivent bientôt.</p>
+                <Link href="/contact" className="mt-4 inline-block font-semibold text-[#a84d16] hover:underline">
+                  Être prévenu·e
+                </Link>
+              </div>
+            ) : (
+              <CourseCatalog
+                formations={formations}
+                types={TYPES_ACCUEIL}
+                places={await getPlacesFormations(supabase)}
+              />
+            )}
 
-      {/* ─── 2 · ÉVÉNEMENTS EN PRÉSENTIEL ──────────────────────────── */}
-      <section id="evenements" className="w-full scroll-mt-20 py-20 md:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeader
-            eyebrow="02 · Agenda Studia Academy"
-            title={
-              <>
-                Rendez-vous <span className="text-[#c4622a]">en salle</span>, à Libreville
-              </>
-            }
-            description={
-              journeesSeules
-                ? 'Des journées de formation à l’IA en présentiel, à la date qui vous convient.'
-                : 'Formations en présentiel, masterclass, présentations et événements : réservez votre place en ligne, les places sont limitées.'
-            }
-            action={
-              journeesSeules
-                ? { href: '/contact?sujet=presentiel', label: 'Demander une date' }
-                : { href: '/formations/presentiel', label: 'Tout l’agenda' }
-            }
-          />
+            {/* Préparations concours déjà créées, avec la couverture de leur formation */}
+            <PrepasGallery />
+          </div>
+        </section>
 
-          <div className={`grid grid-cols-1 gap-8 ${reglages.journeesIa && !journeesSeules ? 'lg:grid-cols-[1.1fr_0.9fr]' : ''}`}>
-            {/* Agenda */}
-            {!journeesSeules && (
+        {/* ─── COLLECTION UPGRADE MÉTIER : une formation par métier ──── */}
+        <MetiersIASection />
+
+        {/* ─── 2 · ÉVÉNEMENTS EN PRÉSENTIEL : masqués tant qu'aucune date n'est publiée ── */}
+        {nextEvent && (
+        <section id="evenements" className="w-full scroll-mt-20 py-20 md:py-24">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <SectionHeader
+              eyebrow="02 · Agenda Studia Academy"
+              title={
+                <>
+                  Rendez-vous <span className="text-[#c4622a]">en salle</span>, à Libreville
+                </>
+              }
+              description="Formations en présentiel, masterclass, présentations et événements : réservez votre place en ligne, les places sont limitées."
+              action={{ href: '/formations/presentiel', label: 'Tout l’agenda' }}
+            />
+
+            <div className={`grid grid-cols-1 gap-8 ${reglages.journeesIa ? 'lg:grid-cols-[1.1fr_0.9fr]' : ''}`}>
+              {/* Agenda */}
               <div>
                 <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-gray-500">
                   <CalendarDays className="h-4 w-4 text-[#e97e42]" />
                   Prochaines dates
                 </h3>
-                {agenda.length === 0 ? (
-                  <div className="rounded-2xl border border-[#ece4d8] bg-white p-8 text-center">
-                    <p className="text-gray-500">Aucune date programmée pour le moment.</p>
-                    <Link href="/contact" className="mt-3 inline-block font-semibold text-[#a84d16] hover:underline">
-                      Être informé·e des prochaines dates
-                    </Link>
-                  </div>
-                ) : (
-                  <div className="space-y-3">
-                    {agenda.map((e) => (
-                      <EventRow key={e.id} event={e} />
-                    ))}
-                  </div>
-                )}
+                <div className="space-y-3">
+                  {agenda.map((e) => (
+                    <EventRow key={e.id} event={e} />
+                  ))}
+                </div>
               </div>
-            )}
 
-            {/* Programmes des journées IA (masquables depuis /admin/accueil) */}
-            {reglages.journeesIa && (
-            <div>
-              <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-gray-500">
-                <Users className="h-4 w-4 text-[#e97e42]" />
-                Les journées IA
-              </h3>
-              <div className={`grid grid-cols-2 gap-3 ${journeesSeules ? 'lg:grid-cols-4' : ''}`}>
-                {formationsIA.map((f) => {
-                  const next = nextFiaDate[f.slug]
-                  return (
-                    <Link
-                      key={f.slug}
-                      href={`/formations-ia/${f.slug}`}
-                      className="group relative flex aspect-[4/5] flex-col justify-end overflow-hidden rounded-2xl bg-gray-900 p-4 text-white"
-                    >
-                      <Image
-                        src={`/fia-hero-${f.slug}-poster.jpg`}
-                        alt=""
-                        fill
-                        sizes="(max-width: 1024px) 50vw, 260px"
-                        className="object-cover opacity-70 transition-transform duration-500 group-hover:scale-105"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-[#0f0d0b] via-[#0f0d0b]/50 to-transparent" />
-                      <span className="absolute left-3 top-3 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md">
-                        {f.code} · {f.tag}
-                      </span>
-                      <div className="relative">
-                        <h4 className="font-heading text-base font-extrabold leading-tight">{f.titre}</h4>
-                        <p className="mt-1 text-xs text-white/70 line-clamp-2">{f.sousTitre}</p>
-                        <p className="mt-2 text-xs font-semibold text-[#f3a268]">
-                          {next ? fmt(next, { day: 'numeric', month: 'long' }) : 'Dates sur demande'} ·{' '}
-                          {prixLabel(f.prixFcfa)}
-                        </p>
-                      </div>
-                    </Link>
-                  )
-                })}
+              {/* Programmes des journées IA (masquables depuis /admin/accueil) */}
+              {reglages.journeesIa && (
+              <div>
+                <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-gray-500">
+                  <Users className="h-4 w-4 text-[#e97e42]" />
+                  Les journées IA
+                </h3>
+                <div className="grid grid-cols-2 gap-3">
+                  {formationsIA.map((f) => {
+                    const next = nextFiaDate[f.slug]
+                    return (
+                      <Link
+                        key={f.slug}
+                        href={`/formations-ia/${f.slug}`}
+                        className="group relative flex aspect-[4/5] flex-col justify-end overflow-hidden rounded-2xl bg-gray-900 p-4 text-white"
+                      >
+                        <Image
+                          src={`/fia-hero-${f.slug}-poster.jpg`}
+                          alt=""
+                          fill
+                          sizes="(max-width: 1024px) 50vw, 260px"
+                          className="object-cover opacity-70 transition-transform duration-500 group-hover:scale-105"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-[#0f0d0b] via-[#0f0d0b]/50 to-transparent" />
+                        <span className="absolute left-3 top-3 rounded-full bg-white/15 px-2.5 py-1 text-[11px] font-semibold backdrop-blur-md">
+                          {f.code} · {f.tag}
+                        </span>
+                        <div className="relative">
+                          <h4 className="font-heading text-base font-extrabold leading-tight">{f.titre}</h4>
+                          <p className="mt-1 text-xs text-white/70 line-clamp-2">{f.sousTitre}</p>
+                          <p className="mt-2 text-xs font-semibold text-[#f3a268]">
+                            {next ? fmt(next, { day: 'numeric', month: 'long' }) : 'Dates sur demande'} ·{' '}
+                            {prixLabel(f.prixFcfa)}
+                          </p>
+                        </div>
+                      </Link>
+                    )
+                  })}
+                </div>
+                <Link
+                  href="/contact?sujet=presentiel"
+                  className="mt-4 flex items-center justify-between rounded-2xl border border-dashed border-[#d9cdbb] px-5 py-4 text-sm transition-colors hover:border-[#e97e42] hover:bg-white"
+                >
+                  <span className="text-gray-600">
+                    <strong className="text-gray-900">Une session pour vos équipes ?</strong> Toutes nos journées
+                    existent en intra-entreprise.
+                  </span>
+                  <ArrowRight className="ml-3 h-5 w-5 flex-shrink-0 text-[#e97e42]" />
+                </Link>
               </div>
-              <Link
-                href="/contact?sujet=presentiel"
-                className="mt-4 flex items-center justify-between rounded-2xl border border-dashed border-[#d9cdbb] px-5 py-4 text-sm transition-colors hover:border-[#e97e42] hover:bg-white"
-              >
-                <span className="text-gray-600">
-                  <strong className="text-gray-900">Une session pour vos équipes ?</strong> Toutes nos journées
-                  existent en intra-entreprise.
-                </span>
-                <ArrowRight className="ml-3 h-5 w-5 flex-shrink-0 text-[#e97e42]" />
-              </Link>
+              )}
             </div>
-            )}
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* ─── POURQUOI STUDIA ACADEMY (sous les événements) ─────────── */}
       <PourquoiStudiaSection />
@@ -680,7 +661,7 @@ export default async function HomePage() {
         <div className="relative mx-auto grid max-w-7xl gap-14 px-4 sm:px-6 lg:grid-cols-2 lg:items-center lg:px-8">
           <div>
             <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-[#f3a268]">
-              03 · Diagnostic entreprise
+              {nextEvent ? '03' : '02'} · Diagnostic entreprise
             </p>
             <h2 className="font-heading text-3xl font-extrabold leading-tight md:text-[2.6rem]">
               Où part le temps de vos équipes&nbsp;?

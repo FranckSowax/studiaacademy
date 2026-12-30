@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import {
   ArrowRight, Award, Bot, CalendarDays, Flame, Hand, Laptop, MessageSquareText, NotebookPen, PlayCircle, Smartphone,
   Sparkles, Timer, Trophy, Users, Wand2, Zap,
@@ -302,14 +303,14 @@ export function StudiaLiveSection() {
                 <Fonction key={f.titre} {...f} />
               ))}
             </ul>
-            <a
-              href="#evenements"
+            <Link
+              href="/formations/presentiel"
               className="group mt-8 inline-flex items-center gap-2 self-start rounded-full border border-gray-900 px-5 py-2.5 text-sm font-semibold text-gray-900 transition-colors hover:bg-gray-900 hover:text-white"
             >
               <CalendarDays className="h-4 w-4" />
               Voir les formations en salle
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-            </a>
+            </Link>
           </article>
 
           <article className="flex flex-col rounded-3xl border border-[#ece4d8] bg-[#fbf8f3] p-6 md:p-8">
