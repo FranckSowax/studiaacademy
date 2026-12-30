@@ -15,7 +15,7 @@ export async function getFormationsParSecteur(): Promise<Map<string, FormationSe
         .select(colonnes)
         .eq('is_published', true)
         .order('updated_at', { ascending: false })
-    let { data, error } = await lire('id, slug, titre, prix_fcfa, live_code, secteur_slug')
+    let { data, error } = await lire('id, slug, titre, prix_fcfa, live_code, secteur_slug, type_formation, concours_id')
     // Colonne `secteur_slug` absente (migration non appliquée) : on se rabat sur les titres seuls.
     if (error) ({ data, error } = await lire('id, slug, titre, prix_fcfa, live_code'))
     if (error || !data) return new Map()
@@ -26,6 +26,8 @@ export async function getFormationsParSecteur(): Promise<Map<string, FormationSe
       prix_fcfa: l.prix_fcfa ?? 0,
       live_code: l.live_code ?? null,
       secteur_slug: l.secteur_slug ?? null,
+      type_formation: l.type_formation ?? null,
+      concours_id: l.concours_id ?? null,
     }))
     return indexerParSecteur(lignes)
   } catch {
