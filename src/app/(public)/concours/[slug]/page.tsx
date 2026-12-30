@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { AlertTriangle, ArrowLeft, ArrowRight, BookOpen, CheckCircle, CheckSquare, ListOrdered, ShieldAlert, Timer, Users } from 'lucide-react'
 import { BadgeCategorie, BadgeStatut, BadgeZone, Rebours } from '@/components/concours/ConcoursCard'
+import { AlerteDate } from '@/components/concours/AlerteDate'
 import { DemandeForm } from '@/components/concours/DemandeForm'
 import {
   aujourdhuiLibreville,
@@ -26,6 +27,8 @@ import {
   statutAffiche,
   selectionParEntretien,
 } from '@/lib/concours/regles'
+import { lireAlerte } from '@/lib/concours/alertes'
+import { attendDate } from '@/lib/concours/alertes-regles'
 import { lireConcoursPublie } from '@/lib/concours/service'
 import { dureeFormule, dureesPrepa, FORMULES, fusionnerPrepa, LIBELLES_FORMULES, lirePrepasConcours, lireProgrammePrepa } from '@/lib/concours/preparation'
 import { codeLiveActif } from '@/lib/studia-live/lancement'
@@ -110,6 +113,10 @@ export default async function ConcoursFichePage({ params }: Params) {
     etapes = await lireEtapesPayees(admin, c.id, user, prepaSuivie !== null)
   }
 
+  // Concours sans date : dernière vérification de l'agent, et alerte WhatsApp pour les inscrits.
+  const alerte = attendDate(c, aujourdHui) ? await lireAlerte(admin, c.id, user?.id ?? null) : null
+  const verifieeLe = c.date_verif ? dateLongue(c.date_verif) : null
+
   const video = lecteurVideo(prepa?.videoUrl ?? c.prepa_video_url)
   const categorie = categorieDe(c.famille)
   const info = INFOS_CATEGORIES[categorie]
@@ -157,12 +164,31 @@ export default async function ConcoursFichePage({ params }: Params) {
                 </div>
               </div>
             )}
+            {alerte && (
+              <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-6 py-5">
+                <p className="font-semibold">Date pas encore publiée</p>
+                {verifieeLe && <p className="mt-1 text-sm text-white/70">Vérifiée le {verifieeLe}</p>}
+                <a href="#alerte" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-[#f3a268] underline underline-offset-4">
+                  Me prévenir sur WhatsApp
+                </a>
+              </div>
+            )}
           </div>
         </div>
       </section>
 
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_420px] lg:px-8">
         <div className="space-y-5">
+          {alerte && (
+            <AlerteDate
+              concoursId={c.id}
+              slug={c.slug}
+              verifieeLe={verifieeLe}
+              connecte={connecte}
+              alerte={alerte}
+              lienSecours={lienWhatsApp(`Bonjour, prévenez-moi quand les dates seront publiées : ${c.intitule}`)}
+            />
+          )}
           {prepa?.cover && (
             <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl border border-[#ece4d8] bg-white">
               <Image
