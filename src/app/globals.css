@@ -167,17 +167,6 @@
   .animate-fade-up-delay-4 { animation-delay: 400ms; }
 }
 
-/* Hero d'accueil : témoin visuel du minuteur de défilement (HomeHeroSlider). */
-@media (prefers-reduced-motion: no-preference) {
-  .hero-slide-progress {
-    animation: heroSlideProgress linear both;
-  }
-}
-@keyframes heroSlideProgress {
-  from { transform: scaleX(0); }
-  to   { transform: scaleX(1); }
-}
-
 /* Frise des échéances (FriseEcheances) : l'épingle sautille, se pose, puis attend.
    Le mouvement s'arrête au survol et au focus clavier. */
 @media (prefers-reduced-motion: no-preference) {

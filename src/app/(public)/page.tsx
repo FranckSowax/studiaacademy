@@ -2,36 +2,24 @@ export const dynamic = 'force-dynamic'
 
 import Link from 'next/link'
 import Image from 'next/image'
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Award,
-  CalendarDays,
-  CheckCircle,
-  ClipboardCheck,
-  MapPin,
-  MessageCircle,
-  MonitorPlay,
-  PlayCircle,
-  Search,
-  Send,
-  Sparkles,
-  Users,
-} from 'lucide-react'
+import { ArrowRight, ArrowUpRight, CalendarDays, MapPin, MessageCircle, Search, Send, Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { BoutonWhatsApp } from '@/components/layout/BoutonWhatsApp'
+import { HeroAccueil } from '@/components/home/HeroAccueil'
+import { ALaUne } from '@/components/home/ALaUne'
 import { FAQSection } from '@/components/sections/FAQSection'
 import { MetiersIASection } from '@/components/sections/MetiersIASection'
 import { getFormationsParSecteur } from '@/lib/formations/secteur-formations'
 import { horsCollectionMetier } from '@/lib/formations/secteur-link'
-import { CourseCatalog, type CatalogFormation } from '@/components/home/CourseCatalog'
-import { regrouperParType, TYPES_ACCUEIL } from '@/lib/formations/type-formation'
+import { GrilleFormations, type CatalogFormation } from '@/components/home/CourseCatalog'
 import { getPlacesFormations } from '@/lib/formations/places-data'
-import { HomeHeroSlider } from '@/components/home/HomeHeroSlider'
 import { ConcoursProchesSection } from '@/components/home/ConcoursProchesSection'
-import { PrepasGallery } from '@/components/home/PrepasGallery'
-import { PourquoiStudiaSection, StudiaLiveSection } from '@/components/home/StudiaLiveSection'
+import { StudiaLiveSection } from '@/components/home/StudiaLiveSection'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { lireConcoursAvecCouvertures } from '@/lib/concours/galerie-prepas'
+import { aujourdhuiLibreville, jourMois, prochaineEcheance, prochainesEcheances, type Concours } from '@/lib/concours/regles'
+import { formationsAccueil, resumePrix, selectionAccueil } from '@/lib/home/selection'
 import { formationsIA, WHATSAPP_NUMBER } from '@/lib/formations-ia'
 import { getSessionsBySlug } from '@/lib/formations-ia-data'
 import { COLONNES_REGLAGES, estAfficheAccueil, normaliserReglages } from '@/lib/home/event-settings'
@@ -75,29 +63,6 @@ function placesText(n: number | null): { label: string; tone: string } | null {
 }
 
 // ─── Contenus éditoriaux ─────────────────────────────────────────────
-
-const parcours = [
-  {
-    icon: Search,
-    title: 'Trouvez votre formation',
-    description: 'Parcourez le catalogue par secteur et par niveau, ou réservez une place en salle à Libreville.',
-  },
-  {
-    icon: MonitorPlay,
-    title: 'Apprenez à votre rythme',
-    description: 'Leçons interactives, vidéos et quiz : reprenez exactement là où vous vous êtes arrêté·e.',
-  },
-  {
-    icon: ClipboardCheck,
-    title: 'Validez vos acquis',
-    description: 'Un quiz final par formation confirme ce que vous savez réellement mettre en pratique.',
-  },
-  {
-    icon: Award,
-    title: 'Obtenez votre attestation',
-    description: 'Une attestation Studia Academy à ajouter à votre CV et à présenter à votre employeur.',
-  },
-]
 
 // WHY: reprend le parcours réel de /entreprise/diagnostic (fiche de 2 min, questionnaire de 8 min,
 // synthèse à la clôture). Aucun délai de rapport n'est promis : la synthèse dépend de la clôture.
@@ -148,20 +113,17 @@ function CatalogSearch({ className = '' }: { className?: string }) {
 }
 
 function SectionHeader({
-  eyebrow,
   title,
   description,
   action,
 }: {
-  eyebrow: string
   title: React.ReactNode
   description: string
   action?: { href: string; label: string }
 }) {
   return (
-    <div className="mb-10 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+    <div className="mb-7 flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
       <div className="max-w-2xl">
-        <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-[#a84d16]">{eyebrow}</p>
         <h2 className="font-heading text-3xl font-extrabold leading-tight text-gray-900 md:text-[2.6rem]">{title}</h2>
         <p className="mt-3 text-lg text-gray-500">{description}</p>
       </div>
@@ -219,12 +181,21 @@ function EventRow({ event }: { event: HomeEvent }) {
   )
 }
 
+/** Fiches concours publiées ; liste vide si la table est illisible, pour que l'accueil s'affiche quand même. */
+async function lireConcours(): Promise<Concours[]> {
+  try {
+    return (await lireConcoursAvecCouvertures(createAdminClient())) ?? []
+  } catch {
+    return []
+  }
+}
+
 // ─── Page ────────────────────────────────────────────────────────────
 
 export default async function HomePage() {
   const supabase = await createClient()
 
-  const [slidesRes, formationsRes, sessionsRes, fiaSessions, reglagesRes] = await Promise.all([
+  const [slidesRes, formationsRes, sessionsRes, fiaSessions, reglagesRes, concours] = await Promise.all([
     supabase
       .from('home_slides')
       .select('id, ordre, titre, sous_titre, texte, cta_label, cta_href, image_url, is_active')
@@ -247,12 +218,14 @@ export default async function HomePage() {
       .limit(MAX_SESSIONS_LUES),
     getSessionsBySlug(),
     supabase.from('home_settings').select(COLONNES_REGLAGES).maybeSingle(),
+    lireConcours(),
   ])
+  const aujourdHui = aujourdhuiLibreville()
 
   // Réglages de /admin/accueil ; valeurs par défaut si la table n'existe pas encore.
   const reglages = normaliserReglages(reglagesRes.data)
 
-  // Table absente ou vide → hero par défaut (recherche) plutôt qu'une page cassée.
+  // Mises en avant de /admin/accueil, montrées avec les formations.
   const slides = (slidesRes.data ?? []) as HomeSlide[]
   // La collection « Upgrade Métier » ne se montre que dans sa section, pas dans le catalogue.
   const formations = horsCollectionMetier(
@@ -260,9 +233,6 @@ export default async function HomePage() {
     await getFormationsParSecteur(),
   )
   const sessions = ((sessionsRes.data ?? []) as PresentielSession[]).filter((s) => estAfficheAccueil(s))
-  const featured = formations[0]
-  const popularCategories = [...new Set(formations.map((f) => f.categorie).filter(Boolean) as string[])].slice(0, 4)
-
   // Agenda unifié : sessions en salle + prochaines journées IA
   const todayIso = sinceYesterdayIso().slice(0, 10)
   const nextFiaDate: Record<string, Date | undefined> = {}
@@ -299,253 +269,85 @@ export default async function HomePage() {
   const agenda = events.slice(0, reglages.max)
   const nextEvent = agenda[0]
 
-  // Le nombre annoncé est celui des cartes visibles plus bas, pas celui de toutes les formations publiées.
-  const nbFormations = regrouperParType(formations, { types: TYPES_ACCUEIL }).reduce((n, g) => n + g.items.length, 0)
+  const proposees = formationsAccueil(formations)
+  const selection = selectionAccueil(formations, slides)
+  const prix = resumePrix(proposees)
+  const prochainConcours = prochainesEcheances(concours, aujourdHui, 1)[0]
+  const dateConcours = prochainConcours && prochaineEcheance(prochainConcours, aujourdHui).date
 
-  const pillars = [
+  const portes = [
     {
-      title: 'Formations en ligne',
-      meta:
-        nbFormations > 0
-          ? `${nbFormations} formation${nbFormations > 1 ? 's' : ''} disponible${nbFormations > 1 ? 's' : ''}`
-          : 'Catalogue en ouverture',
-      href: '#formations',
+      titre: 'Préparer un concours',
+      info: dateConcours
+        ? `Prochaine date : ${jourMois(dateConcours)}`
+        : 'Dates, préparation, aide au dossier',
+      href: '/concours',
     },
-    // Sans date programmée, la porte mène aux concours plutôt qu'à un agenda vide.
-    nextEvent
-      ? {
-          title: 'Événements Studia Academy',
-          meta: `Prochaine date : ${fmt(nextEvent.date, { day: 'numeric', month: 'long' })}`,
-          href: '#evenements',
-        }
-      : { title: 'Concours et recrutements', meta: 'Dates, préparation, aide au dossier', href: '/concours' },
     {
-      title: 'Diagnostic entreprise',
-      // WHY: le diagnostic IA ne promet plus de rapport en 48 h ; il tient en un questionnaire de 8 minutes
-      // par salarié (voir /entreprise/diagnostic), et la synthèse arrive à la clôture.
-      meta: 'Gratuit · 8 min par salarié',
-      href: '#diagnostic',
+      titre: 'Se former en ligne',
+      info:
+        prix.min === null
+          ? 'Voir le catalogue'
+          : `Dès ${formatNumber(prix.min)} FCFA${prix.gratuites > 0 ? `, ${prix.gratuites} gratuite${prix.gratuites > 1 ? 's' : ''}` : ''}`,
+      href: '/formations/en-ligne',
     },
+    { titre: 'Former mon équipe', info: 'Commencez par un diagnostic gratuit', href: '/entreprise/diagnostic' },
   ]
 
   return (
     <div className="flex flex-col bg-[#fbf8f3]">
-      {/* ─── HERO : slides gérés dans /admin/accueil, sinon hero par défaut ─── */}
-      {slides.length > 0 ? (
-        <HomeHeroSlider slides={slides} />
-      ) : (
-        <section className="relative w-full overflow-hidden bg-[#0f0d0b]">
-          <video
-            className="absolute inset-0 h-full w-full object-cover opacity-60"
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="metadata"
-            poster="/hero-studia-poster.jpg"
-            aria-hidden="true"
-          >
-            <source src="/hero-studia.mp4" type="video/mp4" />
-          </video>
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0f0d0b] via-[#0f0d0b]/85 to-[#0f0d0b]/40" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0f0d0b] via-transparent to-[#0f0d0b]/60" />
-          <div className="pointer-events-none absolute -right-24 top-16 h-[480px] w-[480px] rounded-full bg-[#e97e42]/20 blur-[120px]" />
+      {/* ─── TITRE FIXE ET TROIS CHOIX ─────────────────────────────── */}
+      <HeroAccueil
+        portes={portes}
+        evenement={nextEvent ? { titre: nextEvent.titre, date: fmt(nextEvent.date, { day: 'numeric', month: 'long' }) } : null}
+      />
 
-          <div className="relative mx-auto grid grid-cols-1 w-full max-w-7xl gap-12 px-4 pb-36 pt-32 sm:px-6 md:pt-40 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:px-8 lg:pb-44">
-            <div>
-              <p className="animate-fade-up inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-sm font-medium text-white backdrop-blur-md">
-                <Sparkles className="h-4 w-4 text-[#f3a268]" />
-                La plateforme de formation de Studia Academy
-              </p>
+      {/* ─── CONCOURS : dates et prix de la préparation ────────────── */}
+      <ConcoursProchesSection concours={concours} aujourdHui={aujourdHui} />
 
-              <h1 className="animate-fade-up animate-fade-up-delay-1 mt-6 font-heading text-4xl font-extrabold leading-[1.05] tracking-tight text-white sm:text-5xl lg:text-[4.1rem]">
-                Formez-vous à l&apos;IA.
-                <br />
-                <span className="bg-gradient-to-r from-[#f8b98a] to-[#e97e42] bg-clip-text text-transparent">
-                  En ligne, en salle, en équipe.
-                </span>
-              </h1>
+      {/* ─── FORMATIONS EN LIGNE ───────────────────────────────────── */}
+      <section id="formations" className="w-full scroll-mt-20 bg-white py-14 md:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <SectionHeader
+            title={
+              <>
+                Formations <span className="text-[#c4622a]">en ligne</span>
+              </>
+            }
+            description="Des cours IA concrets, à suivre à votre rythme : ateliers, formations courtes ou certifiantes."
+          />
+          <CatalogSearch className="mb-8 max-w-xl border border-[#ece4d8] shadow-sm" />
 
-              <p className="animate-fade-up animate-fade-up-delay-2 mt-5 max-w-xl text-lg text-gray-200">
-                Des formations en ligne par métier, des événements en présentiel à Libreville et un diagnostic pour
-                faire monter vos équipes en compétences.
-              </p>
+          <ALaUne slides={slides} />
 
-              <CatalogSearch className="animate-fade-up animate-fade-up-delay-3 mt-8 max-w-xl shadow-2xl shadow-black/40" />
-
-              {popularCategories.length > 0 && (
-                <div className="animate-fade-up animate-fade-up-delay-4 mt-4 flex flex-wrap items-center gap-2 text-sm">
-                  <span className="text-gray-400">Populaire :</span>
-                  {popularCategories.map((c) => (
-                    <Link
-                      key={c}
-                      href={`/formations/en-ligne?secteur=${encodeURIComponent(c)}`}
-                      className="rounded-full border border-white/20 px-3 py-1 text-gray-100 transition-colors hover:border-[#f3a268] hover:text-[#f3a268]"
-                    >
-                      {c}
-                    </Link>
-                  ))}
-                </div>
-              )}
-
-              <ul className="animate-fade-up animate-fade-up-delay-4 mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-300">
-                {['Attestation en fin de parcours', 'Paiement Mobile Money', 'Accès mobile & ordinateur'].map((t) => (
-                  <li key={t} className="flex items-center gap-1.5">
-                    <CheckCircle className="h-4 w-4 text-[#f3a268]" />
-                    {t}
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            {/* Aperçu : formation à la une + prochain événement */}
-            {(featured || nextEvent) && (
-              <div className="relative hidden lg:block">
-                {featured && (
-                  <Link
-                    href={`/formations/en-ligne/${featured.slug}`}
-                    className="animate-fade-up animate-fade-up-delay-2 group block rotate-[1.5deg] overflow-hidden rounded-3xl bg-white shadow-2xl shadow-black/50 transition-transform duration-500 hover:rotate-0"
-                  >
-                    <div className="relative aspect-[16/9] bg-gradient-to-br from-[#fbe6d6] to-[#f3ede3]">
-                      {featured.cover_image && (
-                        <Image src={featured.cover_image} alt="" fill sizes="460px" className="object-cover" priority />
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
-                      <span className="absolute left-4 top-4 rounded-full bg-[#e97e42] px-3 py-1 text-xs font-bold text-white">
-                        À la une
-                      </span>
-                      <span className="absolute bottom-4 left-4 flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#e97e42] shadow-lg transition-transform group-hover:scale-110">
-                        <PlayCircle className="h-6 w-6" />
-                      </span>
-                    </div>
-                    <div className="p-5">
-                      <p className="text-xs font-bold uppercase tracking-wider text-[#a84d16]">
-                        {featured.categorie ?? 'Formation en ligne'}
-                      </p>
-                      <p className="mt-1 font-heading text-lg font-bold leading-snug text-gray-900 line-clamp-2">
-                        {featured.titre}
-                      </p>
-                      <div className="mt-3 flex items-center justify-between text-sm">
-                        <span className="text-gray-500">
-                          {[featured.niveau, featured.duree_estimee].filter(Boolean).join(' · ')}
-                        </span>
-                        <span className="font-heading font-extrabold text-gray-900">{prixLabel(featured.prix_fcfa)}</span>
-                      </div>
-                    </div>
-                  </Link>
-                )}
-
-                {nextEvent && (
-                    <Link
-                      href={nextEvent.href}
-                      className={`animate-fade-up animate-fade-up-delay-3 flex max-w-[330px] items-center gap-3 rounded-2xl border border-white/10 bg-[#1b1714]/95 p-3.5 text-white shadow-2xl backdrop-blur-md transition-transform hover:-translate-y-0.5 ${
-                        featured ? 'absolute -bottom-10 -left-10 -rotate-2' : ''
-                      }`}
-                    >
-                      <div className="flex h-14 w-14 flex-shrink-0 flex-col items-center justify-center rounded-xl bg-[#e97e42]">
-                        <span className="font-heading text-xl font-extrabold leading-none">
-                          {fmt(nextEvent.date, { day: 'numeric' })}
-                        </span>
-                        <span className="text-[10px] font-semibold uppercase">
-                          {fmt(nextEvent.date, { month: 'short' }).replace('.', '')}
-                        </span>
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-semibold uppercase tracking-wider text-[#f3a268]">
-                          Prochain événement en salle
-                        </p>
-                        <p className="font-heading text-sm font-bold leading-snug line-clamp-2">{nextEvent.titre}</p>
-                      </div>
-                    </Link>
-                  )}
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-
-        {/* ─── 3 PORTES D'ENTRÉE ─────────────────────────────────────── */}
-        <section aria-label="Nos trois offres" className="relative z-10 -mt-24 w-full px-4 sm:px-6 lg:-mt-28 lg:px-8">
-          <div className="mx-auto grid max-w-7xl gap-3 lg:grid-cols-3 lg:gap-4">
-            {pillars.map((p) => (
-              // WHY: deux lignes seulement (titre, information utile). L'orange reste un accent
-              // (liseré, information, pastille) : la carte blanche se lit sur le hero sombre comme sur le fond crème.
-              <a
-                key={p.title}
-                href={p.href}
-                className="group relative flex items-center justify-between gap-4 overflow-hidden rounded-2xl bg-white py-4 pl-6 pr-4 shadow-[0_18px_45px_-24px_rgba(15,13,11,0.55)] ring-1 ring-black/5 transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_55px_-24px_rgba(233,126,66,0.55)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e97e42]"
-              >
-                <span aria-hidden="true" className="absolute inset-y-3 left-0 w-1 rounded-r-full bg-gradient-to-b from-[#f3a268] to-[#d56a2e]" />
-                <span className="min-w-0">
-                  <span className="block truncate font-heading text-base font-extrabold leading-tight text-[#141828] sm:text-lg">{p.title}</span>
-                  <span className="mt-0.5 block truncate text-sm font-semibold text-[#a84d16]">{p.meta}</span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-[#fff1e7] text-[#d56a2e] transition-colors duration-300 group-hover:bg-[#e97e42] group-hover:text-white"
-                >
-                  <ArrowRight className="h-5 w-5 transition-transform duration-300 group-hover:translate-x-0.5" />
-                </span>
-              </a>
-            ))}
-          </div>
-        </section>
-
-        {/* ─── STUDIA LIVE : la pédagogie interactive ────────────────── */}
-        <StudiaLiveSection />
-
-        {/* ─── CONCOURS & CERTIFICATIONS LES PLUS PROCHES ─────────────── */}
-        <ConcoursProchesSection />
-
-        {/* ─── 1 · FORMATIONS EN LIGNE ───────────────────────────────── */}
-        <section id="formations" className="w-full scroll-mt-20 bg-white py-20 md:py-24">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <SectionHeader
-              eyebrow="01 · Formations en ligne"
-              title={
-                <>
-                  Nos formations, <span className="text-[#c4622a]">par format</span>
-                </>
-              }
-              description="Ateliers et masterclass, formations courtes ou certifiantes : des cours IA concrets, à suivre à votre rythme."
-              action={{ href: '/formations/en-ligne', label: 'Tout le catalogue' }}
-            />
-
-            {/* Avec le slider en hero, la recherche vit ici */}
-            {slides.length > 0 && (
-              <CatalogSearch className="mb-8 max-w-xl border border-[#ece4d8] shadow-sm" />
-            )}
-
-            {formations.length === 0 ? (
-              <div className="rounded-3xl border border-[#ece4d8] bg-[#fbf8f3] py-16 text-center">
-                <PlayCircle className="mx-auto mb-3 h-12 w-12 text-gray-300" />
-                <p className="text-gray-500">Les premières formations arrivent bientôt.</p>
+          {selection.length > 0 ? (
+            <GrilleFormations formations={selection} places={await getPlacesFormations(supabase)} />
+          ) : (
+            slides.length === 0 && (
+              <div className="rounded-3xl border border-[#ece4d8] bg-[#fbf8f3] py-12 text-center">
+                <p className="text-gray-600">Les premières formations arrivent bientôt.</p>
                 <Link href="/contact" className="mt-4 inline-block font-semibold text-[#a84d16] hover:underline">
                   Être prévenu·e
                 </Link>
               </div>
-            ) : (
-              <CourseCatalog
-                formations={formations}
-                types={TYPES_ACCUEIL}
-                places={await getPlacesFormations(supabase)}
-              />
-            )}
+            )
+          )}
 
-            {/* Préparations concours déjà créées, avec la couverture de leur formation */}
-            <PrepasGallery />
-          </div>
-        </section>
-
-        {/* ─── COLLECTION UPGRADE MÉTIER : une formation par métier ──── */}
-        <MetiersIASection />
+          <Link
+            href="/formations/en-ligne"
+            className="group mt-6 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#b8541c] px-6 py-3.5 font-semibold text-white transition-colors hover:bg-[#a84d16] sm:w-auto"
+          >
+            Tout le catalogue
+            <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+          </Link>
+        </div>
+      </section>
 
         {/* ─── 2 · ÉVÉNEMENTS EN PRÉSENTIEL : masqués tant qu'aucune date n'est publiée ── */}
         {nextEvent && (
-        <section id="evenements" className="w-full scroll-mt-20 py-20 md:py-24">
+        <section id="evenements" className="w-full scroll-mt-20 py-14 md:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <SectionHeader
-              eyebrow="02 · Agenda Studia Academy"
               title={
                 <>
                   Rendez-vous <span className="text-[#c4622a]">en salle</span>, à Libreville
@@ -625,29 +427,14 @@ export default async function HomePage() {
         </section>
       )}
 
-      {/* ─── POURQUOI STUDIA ACADEMY (sous les événements) ─────────── */}
-      <PourquoiStudiaSection />
+      {/* ─── STUDIA LIVE, en version courte ────────────────────────── */}
+      <StudiaLiveSection />
 
-      {/* ─── PARTENAIRES ───────────────────────────────────────────── */}
-      <section className="w-full py-12">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="mb-6 text-center text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">
-            Ils nous font confiance
-          </p>
-          <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
-            {['SOBRAGA', 'CAISTAB'].map(
-              (partner) => (
-                <span key={partner} className="select-none text-sm font-semibold text-gray-500 md:text-base">
-                  {partner}
-                </span>
-              ),
-            )}
-          </div>
-        </div>
-      </section>
+      {/* ─── UNE FORMATION PAR MÉTIER ──────────────────────────────── */}
+      <MetiersIASection />
 
-      {/* ─── 3 · DIAGNOSTIC ENTREPRISE ─────────────────────────────── */}
-      <section id="diagnostic" className="relative w-full scroll-mt-20 overflow-hidden bg-[#0f0d0b] py-20 text-white md:py-28">
+      {/* ─── DIAGNOSTIC ENTREPRISE ET RÉFÉRENCES ─────────────────────────────── */}
+      <section id="diagnostic" className="relative w-full scroll-mt-20 overflow-hidden bg-[#0f0d0b] py-14 text-white md:py-20">
         <div
           className="pointer-events-none absolute inset-0 opacity-[0.07]"
           style={{
@@ -658,10 +445,10 @@ export default async function HomePage() {
         />
         <div className="pointer-events-none absolute -left-32 bottom-0 h-[420px] w-[420px] rounded-full bg-[#e97e42]/20 blur-[130px]" />
 
-        <div className="relative mx-auto grid max-w-7xl gap-14 px-4 sm:px-6 lg:grid-cols-2 lg:items-center lg:px-8">
+        <div className="relative mx-auto grid max-w-7xl grid-cols-1 gap-12 px-4 sm:px-6 lg:grid-cols-2 lg:items-center lg:px-8">
           <div>
             <p className="mb-3 text-xs font-bold uppercase tracking-[0.18em] text-[#f3a268]">
-              {nextEvent ? '03' : '02'} · Diagnostic entreprise
+              Pour les entreprises
             </p>
             <h2 className="font-heading text-3xl font-extrabold leading-tight md:text-[2.6rem]">
               Où part le temps de vos équipes&nbsp;?
@@ -694,7 +481,11 @@ export default async function HomePage() {
                 <ArrowRight className="h-5 w-5" />
               </Link>
             </div>
-            <p className="mt-4 text-sm text-white/50">Gratuit · sans engagement · 8 min par salarié</p>
+            <p className="mt-4 text-sm text-white/70">Gratuit · sans engagement · 8 min par salarié</p>
+            <p className="mt-6 border-t border-white/10 pt-5 text-sm text-white/70">
+              Ils nous font confiance : <strong className="font-semibold text-white">SOBRAGA</strong> et{' '}
+              <strong className="font-semibold text-white">CAISTAB</strong>
+            </p>
           </div>
 
           {/* Aperçu de rapport (illustratif) */}
@@ -735,39 +526,11 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* ─── PARCOURS APPRENANT ────────────────────────────────────── */}
-      <section className="w-full bg-white py-20 md:py-24">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <SectionHeader
-            eyebrow="Votre parcours"
-            title="De l'inscription à l'attestation"
-            description="Une expérience d'apprentissage simple, pensée pour les connexions et les emplois du temps d'ici."
-          />
-          <ol className="grid gap-px overflow-hidden rounded-3xl border border-[#ece4d8] bg-[#ece4d8] sm:grid-cols-2 lg:grid-cols-4">
-            {parcours.map((step, i) => (
-              <li key={step.title} className="bg-white p-6 md:p-7">
-                <div className="flex items-center justify-between">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#fff7ed]">
-                    <step.icon className="h-5 w-5 text-[#e97e42]" />
-                  </div>
-                  <span aria-hidden="true" className="font-heading text-3xl font-extrabold text-[#f0e6d8]">
-                    0{i + 1}
-                  </span>
-                </div>
-                <h3 className="mt-5 font-heading font-bold text-gray-900">{step.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-gray-500">{step.description}</p>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </section>
-
-
       {/* ─── FAQ ───────────────────────────────────────────────────── */}
       <FAQSection />
 
       {/* ─── CTA FINAL ─────────────────────────────────────────────── */}
-      <section className="relative w-full overflow-hidden bg-gradient-to-br from-[#c4622a] via-[#b8541c] to-[#a84d16] py-20 md:py-24">
+      <section className="relative w-full overflow-hidden bg-gradient-to-br from-[#c4622a] via-[#b8541c] to-[#a84d16] py-14 md:py-20">
         <div className="absolute left-0 top-0 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
         <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-white/10 blur-3xl" />
 

@@ -72,7 +72,7 @@ export function FAQSection() {
             <AccordionItem
               key={idx}
               value={`faq-${idx}`}
-              className="border border-[#f0ebe3] rounded-xl px-6 data-[state=open]:border-[#e97e42]/40 data-[state=open]:shadow-sm transition-all"
+              className="border last:border-b border-[#f0ebe3] rounded-xl px-6 data-[state=open]:border-[#e97e42]/40 data-[state=open]:shadow-sm transition-all"
             >
               <AccordionTrigger className="text-left font-semibold text-gray-800 hover:text-[#a84d16] hover:no-underline py-5 text-sm md:text-base">
                 {faq.question}
