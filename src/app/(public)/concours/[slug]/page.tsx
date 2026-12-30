@@ -10,9 +10,11 @@ import { DemandeForm } from '@/components/concours/DemandeForm'
 import {
   aujourdhuiLibreville,
   categorieDe,
+  CONTENU_AIDE_INSCRIPTION,
   dateLongue,
   EXERCICES_ENTRETIEN,
   INFOS_CATEGORIES,
+  inscriptionSeule,
   LIBELLES_ECHEANCE,
   LIBELLES_FAMILLES,
   lecteurVideo,
@@ -30,6 +32,7 @@ import { codeLiveActif } from '@/lib/studia-live/lancement'
 import { lireEtapesPayees, reclamerPrepasPayees } from '@/lib/concours/acces-prepa'
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { lienWhatsApp } from '@/lib/formations-ia'
 import { formatNumber } from '@/lib/utils'
 
 type Params = { params: Promise<{ slug: string }> }
@@ -38,9 +41,10 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const { slug } = await params
   const c = await lireConcoursPublie(createAdminClient(), slug)
   if (!c) return { title: 'Concours introuvable | Studia Academy' }
+  const seule = inscriptionSeule(c)
   return {
-    title: `${c.intitule} : dates, conditions et préparation | Studia Academy`,
-    description: c.resume ?? `${c.intitule} (${c.organisme}) : conditions, pièces à fournir, calendrier et préparation en ligne.`,
+    title: `${c.intitule} : dates, conditions et ${seule ? 'aide à l’inscription' : 'préparation'} | Studia Academy`,
+    description: c.resume ?? `${c.intitule} (${c.organisme}) : conditions, pièces à fournir, calendrier et ${seule ? 'aide à l’inscription' : 'préparation en ligne'}.`,
   }
 }
 
@@ -71,7 +75,9 @@ export default async function ConcoursFichePage({ params }: Params) {
   // cette fiche est sa seule page publique, elle en reprend donc le contenu.
   const admin = createAdminClient()
   const prepas = await lirePrepasConcours(admin, c.id)
-  const prepa = fusionnerPrepa(c, prepas)
+  // Fiche « aide à l'inscription seulement » : aucun contenu de préparation, même si une formation est rattachée.
+  const seule = inscriptionSeule(c)
+  const prepa = seule ? null : fusionnerPrepa(c, prepas)
   const surLive = prepa ? codeLiveActif(prepa.principale) !== null : false
   const programme = prepa && !surLive ? await lireProgrammePrepa(admin, prepa.principale.id) : []
   // Élève déjà inscrit à l'une des formules : accès direct à sa préparation.
@@ -365,19 +371,37 @@ export default async function ConcoursFichePage({ params }: Params) {
               </a>
             )}
             <p className="text-xs font-semibold uppercase tracking-wider text-[#e97e42]">
-              {selectionParEntretien(categorie)
-                ? 'Préparation à l’entretien'
-                : categorie === 'certification'
-                  ? 'Préparation à l’examen'
-                  : categorie === 'bourse'
-                    ? 'Préparation à la bourse'
-                    : 'Préparation au concours'}
+              {seule
+                ? 'Aide à l’inscription'
+                : selectionParEntretien(categorie)
+                  ? 'Préparation à l’entretien'
+                  : categorie === 'certification'
+                    ? 'Préparation à l’examen'
+                    : categorie === 'bourse'
+                      ? 'Préparation à la bourse'
+                      : 'Préparation au concours'}
             </p>
             <p className="mt-3 rounded-2xl bg-[#faf7f2] p-4 text-sm text-gray-700">
               <span className={`mr-2 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${info.couleur}`}>{info.libelle}</span>
               {info.definition}
             </p>
-            {selectionParEntretien(categorie) ? (
+            {seule ? (
+              <>
+                <h2 className="mt-4 font-heading text-xl font-extrabold text-gray-900">Déposer un dossier complet, dans les temps</h2>
+                <ul className="mt-3 space-y-2 text-sm text-gray-700">
+                  {CONTENU_AIDE_INSCRIPTION.map((x) => (
+                    <li key={x} className="flex gap-2">
+                      <CheckSquare className="mt-0.5 h-4 w-4 flex-shrink-0 text-[#e97e42]" aria-hidden />
+                      {x}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-orange-50/70 px-4 py-3 text-sm">
+                  <span className="font-semibold text-[#a84d16]">Aide à l’inscription</span>
+                  <strong className="text-lg text-gray-900">{formatNumber(PRIX_INSCRIPTION_SEULE)} FCFA</strong>
+                </p>
+              </>
+            ) : selectionParEntretien(categorie) ? (
               <>
                 <h2 className="mt-4 font-heading text-xl font-extrabold text-gray-900">Réussir vos entretiens et tests techniques</h2>
                 <p className="mt-2 text-sm text-gray-600">{info.offre}</p>
@@ -420,7 +444,7 @@ export default async function ConcoursFichePage({ params }: Params) {
                 )}
               </>
             )}
-            {selectionParEntretien(categorie) && <p className="mt-2 text-xs text-gray-500">Prix TTC.</p>}
+            {(seule || selectionParEntretien(categorie)) && <p className="mt-2 text-xs text-gray-500">Prix TTC.</p>}
             {prepa && !connecte && !prepaSuivie && (
               <p className="mt-5 rounded-2xl bg-orange-50/70 p-4 text-sm text-gray-700">
                 <Link href={`/login?redirect=/concours/${c.slug}`} className="font-semibold text-[#a84d16] underline">
@@ -431,18 +455,33 @@ export default async function ConcoursFichePage({ params }: Params) {
               </p>
             )}
             <div className="mt-5 border-t border-[#f1ebe2] pt-5">
-              <DemandeForm
-                concoursId={c.id}
-                intitule={c.intitule}
-                sansDate={!e.date}
-                prixStandard={c.prepa_prix_fcfa}
-                parcours={cleParcours}
-                categorie={categorie}
-              />
+              {seule && statut === 'clos' ? (
+                <p className="rounded-2xl bg-[#faf7f2] p-4 text-sm text-gray-700">
+                  Les inscriptions sont closes.{' '}
+                  <a
+                    href={lienWhatsApp(`Bonjour, prévenez-moi de la prochaine session : ${c.intitule}`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-semibold text-[#a84d16] underline"
+                  >
+                    Me prévenir de la prochaine session
+                  </a>
+                </p>
+              ) : (
+                <DemandeForm
+                  concoursId={c.id}
+                  intitule={c.intitule}
+                  sansDate={!e.date}
+                  prixStandard={c.prepa_prix_fcfa}
+                  parcours={cleParcours}
+                  categorie={categorie}
+                  inscriptionSeule={seule}
+                />
+              )}
             </div>
           </div>
           <p className="mt-3 px-2 text-xs text-gray-500">
-            Préparation indépendante : Studia Academy n’est pas l’organisateur, ne recrute pas et ne délivre pas le diplôme ou la
+            {seule ? 'Service indépendant' : 'Préparation indépendante'} : Studia Academy n’est pas l’organisateur, ne recrute pas et ne délivre pas le diplôme ou la
             certification.
           </p>
         </aside>

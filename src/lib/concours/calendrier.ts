@@ -6,6 +6,7 @@ import {
   type Echeance,
   type Formule,
   formuleDeGrille,
+  inscriptionSeule,
   LIBELLES_FAMILLES,
   LIBELLES_ZONES,
   libelleMois,
@@ -23,6 +24,7 @@ export type FicheCalendrier = Pick<
   | 'id'
   | 'slug'
   | 'famille'
+  | 'offre'
   | 'zone'
   | 'intitule'
   | 'organisme'
@@ -36,8 +38,8 @@ export type FicheCalendrier = Pick<
 >
 
 export function versFicheCalendrier(c: Concours): FicheCalendrier {
-  const { id, slug, famille, zone, intitule, organisme, statut, date_ouverture, date_limite, date_epreuve, dates_note, prepa_prix_fcfa, image_url } = c
-  return { id, slug, famille, zone, intitule, organisme, statut, date_ouverture, date_limite, date_epreuve, dates_note, prepa_prix_fcfa, image_url }
+  const { id, slug, famille, offre, zone, intitule, organisme, statut, date_ouverture, date_limite, date_epreuve, dates_note, prepa_prix_fcfa, image_url } = c
+  return { id, slug, famille, offre, zone, intitule, organisme, statut, date_ouverture, date_limite, date_epreuve, dates_note, prepa_prix_fcfa, image_url }
 }
 
 // ─── Recherche ───────────────────────────────────────────────────────
@@ -128,12 +130,15 @@ export interface PrixPrepa {
   aPartirDe: boolean
 }
 
-/** Prix de la préparation annoncé pour une fiche, avec les règles de son formulaire. */
+/** Prix annoncé pour une fiche (préparation, ou aide à l'inscription si elle est seule), avec les règles de son formulaire. */
 export function prixPrepa(
-  c: Pick<Concours, 'famille' | 'statut' | 'date_limite' | 'date_epreuve' | 'prepa_prix_fcfa'>,
+  c: Pick<Concours, 'famille' | 'offre' | 'statut' | 'date_limite' | 'date_epreuve' | 'prepa_prix_fcfa'>,
   aujourdHui: string,
 ): PrixPrepa {
   const categorie: Categorie = categorieDe(c.famille)
+  if (inscriptionSeule(c)) {
+    return { prix: prixDemande(c.prepa_prix_fcfa, 'standard', 'inscription', categorie), formule: null, aPartirDe: false }
+  }
   if (selectionParEntretien(categorie)) {
     return { prix: prixDemande(c.prepa_prix_fcfa, 'standard', 'preparation', categorie), formule: null, aPartirDe: false }
   }

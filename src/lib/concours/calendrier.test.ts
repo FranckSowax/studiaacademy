@@ -78,3 +78,18 @@ describe('prixPrepa', () => {
     expect(prixPrepa(fiche({ prepa_prix_fcfa: null }), AUJ).prix).toBeNull()
   })
 })
+
+describe('aide à l’inscription seule', () => {
+  it('annonce le prix de l’aide, jamais celui d’une préparation, quelle que soit la famille', () => {
+    for (const famille of ['stage', 'bourse', 'concours_ecole'] as const) {
+      expect(prixPrepa(fiche({ famille, offre: 'inscription_seule', date_limite: '2027-01-07' }), AUJ)).toEqual({
+        prix: 10_000,
+        formule: null,
+        aPartirDe: false,
+      })
+    }
+  })
+  it('ne change rien à une fiche sans offre (base pas encore migrée)', () => {
+    expect(prixPrepa(fiche({ offre: undefined }), AUJ)).toEqual(prixPrepa(fiche({ offre: 'preparation' }), AUJ))
+  })
+})

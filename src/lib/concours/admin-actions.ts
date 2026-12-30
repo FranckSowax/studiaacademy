@@ -4,7 +4,19 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require-admin'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { ImageConcoursError, importerImageConcours, retirerImageConcours } from './images'
-import { IMAGE_TYPES, lecteurVideo, STATUTS, STATUTS_INSCRIPTION, type Statut, type StatutInscription } from './regles'
+import {
+  IMAGE_TYPES,
+  lecteurVideo,
+  type NouvelleFiche,
+  NouvelleFicheSchema,
+  type Offre,
+  OFFRES,
+  slugifier,
+  STATUTS,
+  STATUTS_INSCRIPTION,
+  type Statut,
+  type StatutInscription,
+} from './regles'
 
 /** Gestes de l'équipe sur le calendrier des concours (/admin/concours). Chaque action commence par requireAdmin(). */
 
@@ -29,6 +41,7 @@ async function majConcours(id: string, champs: Record<string, unknown>): Promise
     .from('concours')
     .update({ ...champs, updated_at: new Date().toISOString() })
     .eq('id', id)
+  if (offreAbsente(error?.code)) return SANS_OFFRE
   if (error) return IMPOSSIBLE
   revalider()
   return { ok: true }
@@ -44,7 +57,32 @@ export async function mettreEnAvant(id: string, misEnAvant: boolean): Promise<Re
   return majConcours(id, { mis_en_avant: !!misEnAvant })
 }
 
+const SANS_OFFRE: Resultat = { ok: false, error: 'Appliquez d’abord la migration 20270113120000_concours_offre.sql.' }
+/** Colonne `offre` absente de la base (42703 en lecture, PGRST204 en écriture). */
+const offreAbsente = (code?: string) => code === '42703' || code === 'PGRST204'
+
+/** Crée une fiche en brouillon ; l'offre (préparation, ou aide à l'inscription seule) se choisit ici. */
+export async function creerConcours(saisie: NouvelleFiche): Promise<Resultat & { id?: string }> {
+  await requireAdmin()
+  const p = NouvelleFicheSchema.safeParse(saisie)
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? 'Fiche invalide.' }
+  const slug = slugifier(p.data.intitule)
+  if (!slug) return { ok: false, error: 'Le nom doit contenir des lettres ou des chiffres.' }
+  const { data, error } = await createAdminClient()
+    .from('concours')
+    .insert({ ...p.data, slug, statut: p.data.date_limite ? 'ouvert' : 'a_confirmer', source: 'equipe', publie: false })
+    .select('id')
+    .single()
+  if (error?.code === '23505') return { ok: false, error: 'Une fiche porte déjà ce nom.' }
+  if (offreAbsente(error?.code)) return SANS_OFFRE
+  if (error || !data) return IMPOSSIBLE
+  revalider()
+  return { ok: true, id: data.id as string }
+}
+
 export interface ChampsModifiables {
+  /** Absente si la base n'a pas encore la colonne : elle n'est alors pas écrite. */
+  offre?: Offre | null
   statut: Statut
   date_ouverture: string | null
   date_limite: string | null
@@ -62,12 +100,14 @@ const txt = (v: string | null, max: number) => (v && v.trim() ? v.trim().slice(0
 /** Corrige les dates, le statut, le titre et le prix de la préparation d'une fiche. */
 export async function modifierConcours(id: string, c: ChampsModifiables): Promise<Resultat> {
   if (!(STATUTS as readonly string[]).includes(c.statut)) return INVALIDE
+  if (c.offre && !(OFFRES as readonly string[]).includes(c.offre)) return INVALIDE
   if (![c.date_ouverture, c.date_limite, c.date_epreuve].every(dateOk)) return INVALIDE
   const prix = c.prepa_prix_fcfa
   if (prix !== null && (!Number.isInteger(prix) || prix < 0 || prix > 50_000_000)) return INVALIDE
   const video = txt(c.prepa_video_url, 500)
   if (video && !lecteurVideo(video)) return { ok: false, error: 'Vidéo : lien YouTube, Vimeo ou fichier .mp4/.webm en https attendu.' }
   return majConcours(id, {
+    ...(c.offre ? { offre: c.offre } : {}),
     statut: c.statut,
     date_ouverture: c.date_ouverture,
     date_limite: c.date_limite,

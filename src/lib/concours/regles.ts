@@ -108,6 +108,29 @@ export const INFOS_CATEGORIES: Record<Categorie, { libelle: string; pluriel: str
     },
   }
 
+// ─── Offre de Studia sur la fiche ────────────────────────────────────
+
+export const OFFRES = ['preparation', 'inscription_seule'] as const
+export type Offre = (typeof OFFRES)[number]
+
+export const LIBELLES_OFFRES: Record<Offre, string> = {
+  preparation: 'Préparation et aide à l’inscription',
+  inscription_seule: 'Aide à l’inscription seulement (aucune préparation)',
+}
+
+/** Vrai si la fiche ne propose que l'aide à l'inscription : ni bouton, ni prix, ni contenu de préparation. */
+export function inscriptionSeule(c: { offre?: Offre | null }): boolean {
+  return c.offre === 'inscription_seule'
+}
+
+/** Ce que comprend l'aide à l'inscription, affiché sur les fiches qui ne proposent qu'elle. */
+export const CONTENU_AIDE_INSCRIPTION = [
+  'La liste des pièces à réunir, vérifiée avec vous',
+  'La relecture de votre dossier avant l’envoi',
+  'Le guide du portail officiel, étape par étape',
+  'Le suivi de votre dossier et le rappel de la date limite sur WhatsApp',
+]
+
 export const ZONES = ['afrique_centrale', 'afrique_ouest', 'europe', 'etats_unis', 'monde'] as const
 export type Zone = (typeof ZONES)[number]
 
@@ -210,6 +233,8 @@ export const FicheAgentSchema = z
       .max(80)
       .optional(),
     famille: z.enum(FAMILLES),
+    // Lue à la création seulement : ensuite, c'est l'équipe qui choisit.
+    offre: z.enum(OFFRES).optional(),
     zone: z.enum(ZONES),
     intitule: z.string().trim().min(3).max(200),
     organisme: z.string().trim().min(2).max(200),
@@ -262,6 +287,8 @@ export interface Concours {
   id: string
   slug: string
   famille: Famille
+  /** Absente tant que la migration 20270113120000 n'est pas appliquée : vaut « preparation ». */
+  offre?: Offre | null
   zone: Zone
   intitule: string
   organisme: string
@@ -617,3 +644,27 @@ export const DemandeSchema = z.object({
   formule: z.enum(['standard', 'intensif', 'commando']).optional(),
   message: z.string().trim().max(1000).optional(),
 })
+
+// ─── Fiche créée à la main (admin) ──────────────────────────────────
+
+const lignes = (max: number) =>
+  z
+    .string()
+    .max(6000)
+    .transform((v) => v.split('\n').map((l) => l.trim()).filter(Boolean))
+    .pipe(z.array(z.string().max(300, 'Une ligne dépasse 300 caractères')).max(max, `${max} lignes au maximum`))
+
+/** Formulaire « Nouvelle fiche » : l'offre se choisit dès la création ; la fiche arrive en brouillon. */
+export const NouvelleFicheSchema = z.object({
+  intitule: z.string().trim().min(3, 'Nom requis').max(200),
+  organisme: z.string().trim().min(2, 'Organisme requis').max(200),
+  famille: z.enum(FAMILLES),
+  zone: z.enum(ZONES),
+  offre: z.enum(OFFRES),
+  date_limite: z.union([z.literal('').transform(() => null), date]),
+  url_officielle: z.union([z.literal('').transform(() => null), url]),
+  resume: texte(600),
+  conditions: texte(800),
+  pieces: lignes(20),
+})
+export type NouvelleFiche = z.input<typeof NouvelleFicheSchema>
