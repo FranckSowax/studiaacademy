@@ -243,6 +243,8 @@ describe('catégories', () => {
     expect(categorieDe('test_langue')).toBe('certification')
     expect(categorieDe('recrutement')).toBe('recrutement')
     expect(categorieDe('programme_jeunes_pro')).toBe('recrutement')
+    expect(categorieDe('bourse')).toBe('bourse')
+    expect(libelleBesoin('inscription', 'bourse')).toBe('L’aide à la candidature')
   })
   it('facture la préparation à l’entretien au prix unique, quel que soit le temps restant', () => {
     expect(prixDemande(50_000, 'commando', 'preparation', 'recrutement')).toBe(PRIX_PREPA_ENTRETIEN)

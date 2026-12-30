@@ -15,6 +15,7 @@ export const FAMILLES = [
   'volontariat',
   'competition',
   'recrutement',
+  'bourse',
 ] as const
 export type Famille = (typeof FAMILLES)[number]
 
@@ -27,11 +28,12 @@ export const LIBELLES_FAMILLES: Record<Famille, string> = {
   volontariat: 'Volontariat',
   competition: 'Compétition',
   recrutement: 'Recrutement',
+  bourse: 'Bourse',
 }
 
-// ─── Trois catégories : concours, certification, recrutement ─────────
+// ─── Quatre catégories : concours, bourse, certification, recrutement ─────────
 
-export const CATEGORIES = ['concours', 'certification', 'recrutement'] as const
+export const CATEGORIES = ['concours', 'bourse', 'certification', 'recrutement'] as const
 export type Categorie = (typeof CATEGORIES)[number]
 
 /** Catégorie affichée au public pour chaque famille de fiche. */
@@ -44,6 +46,7 @@ export const CATEGORIE_DE_FAMILLE: Record<Famille, Categorie> = {
   recrutement: 'recrutement',
   programme_jeunes_pro: 'recrutement',
   volontariat: 'recrutement',
+  bourse: 'bourse',
 }
 
 export function categorieDe(famille: Famille): Categorie {
@@ -60,6 +63,14 @@ export const INFOS_CATEGORIES: Record<Categorie, { libelle: string; pluriel: str
         'Une sélection à date fixe, avec des épreuves écrites, souvent suivies d’un oral, et un nombre de places limité : banques centrales, écoles, fonction publique. Les meilleurs sont classés et retenus.',
       offre: 'Préparation en ligne calée sur le temps qu’il vous reste : Standard, Intensif ou Commando.',
       couleur: 'bg-[#b8541c] text-white',
+    },
+    bourse: {
+      libelle: 'Bourse',
+      pluriel: 'Bourses',
+      definition:
+        'Un financement pour vos études, accordé par un État, une fondation ou une école. La sélection se fait sur dossier, puis souvent en entretien.',
+      offre: 'Aide au dossier et préparation à l’entretien de sélection.',
+      couleur: 'bg-fuchsia-700 text-white',
     },
     certification: {
       libelle: 'Certification',
@@ -476,6 +487,9 @@ export function libelleBesoin(besoin: Besoin, categorie: Categorie): string {
   if (besoin === 'les_deux') return 'Les deux'
   if (categorie === 'recrutement') {
     return besoin === 'preparation' ? 'La préparation à l’entretien' : 'L’aide à la candidature (dossier, CV, lettre)'
+  }
+  if (categorie === 'bourse') {
+    return besoin === 'preparation' ? 'La préparation du dossier et de l’entretien' : 'L’aide à la candidature'
   }
   if (categorie === 'certification') {
     return besoin === 'preparation' ? 'La préparation à l’examen' : 'L’aide à l’inscription à l’examen'

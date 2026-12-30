@@ -1,9 +1,9 @@
 import Link from 'next/link'
 import { BellRing, ChevronRight } from 'lucide-react'
 import { type FicheCalendrier, phraseEcheance } from '@/lib/concours/calendrier'
-import { categorieDe, type Echeance, INFOS_CATEGORIES, prochaineEcheance, statutAffiche } from '@/lib/concours/regles'
+import { type Echeance, prochaineEcheance, statutAffiche } from '@/lib/concours/regles'
 import { lienWhatsApp } from '@/lib/formations-ia'
-import { LogoInstitution } from './ConcoursCard'
+import { BadgeCategorie, LogoInstitution } from './ConcoursCard'
 import { PrixPrepa } from './PrixPrepa'
 
 /** Une clôture à moins de 30 jours passe en rouge : c'est la seule échéance qui ferme une porte. */
@@ -63,8 +63,9 @@ export function LigneConcours({ c, aujourdHui }: { c: FicheCalendrier; aujourdHu
             {c.intitule}
           </Link>
         </h3>
-        <p className="mt-0.5 truncate text-xs text-gray-500">
-          {INFOS_CATEGORIES[categorieDe(c.famille)].libelle} · {c.organisme}
+        <p className="mt-1.5 flex items-center gap-2 text-xs text-gray-500">
+          <BadgeCategorie c={c} />
+          <span className="min-w-0 truncate">{c.organisme}</span>
         </p>
         {info && <p className={`mt-1 line-clamp-2 text-sm ${datee ? `font-semibold ${couleurEcheance(e)}` : 'text-gray-600'}`}>{info}</p>}
         <div className="mt-1 flex flex-wrap items-center gap-x-4">

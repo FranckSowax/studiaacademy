@@ -7,6 +7,7 @@ import { DefilementFrise } from './DefilementFrise'
 /** Couleur de l'épingle, la même que le badge de la catégorie. */
 const COULEUR_EPINGLE: Record<Categorie, string> = {
   concours: 'bg-[#b8541c]',
+  bourse: 'bg-fuchsia-700',
   certification: 'bg-sky-700',
   recrutement: 'bg-emerald-700',
 }
