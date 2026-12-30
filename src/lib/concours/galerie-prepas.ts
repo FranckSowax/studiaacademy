@@ -1,7 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { FORMULES, estFormule } from './preparation'
 import { lireConcoursPublies } from './service'
-import { prochaineEcheance, type Concours, type Echeance, type Formule } from './regles'
+import {
+  categorieDe,
+  formuleDeGrille,
+  parcoursConseille,
+  prixDemande,
+  prochaineEcheance,
+  type Concours,
+  type Echeance,
+  type Formule,
+} from './regles'
 
 /**
  * Galerie des préparations concours (accueil, section « 01 · Formations en ligne ») :
@@ -30,8 +39,12 @@ export interface CartePrepa {
   organisme: string
   /** Couverture de la formation Standard, sinon d'une autre formule, sinon l'affiche de la fiche. */
   cover: string | null
-  /** Prix d'appel : prix de la fiche, sinon le plus bas des formations ; null s'il n'y en a pas. */
-  prixDes: number | null
+  /** Prix annoncé, le même que dans le formulaire de la fiche ; null s'il n'y en a pas. */
+  prix: number | null
+  /** Formule conseillée à laquelle correspond `prix` ; null pour un prix unique (recrutement) ou un prix d'appel. */
+  formulePrix: Formule | null
+  /** Vrai si d'autres formules coûtent plus cher : le prix s'affiche précédé de « dès ». */
+  prixAPartirDe: boolean
   /** Formules publiées, dans l'ordre Standard, Intensif, Commando. */
   formules: Formule[]
   echeance: Echeance
@@ -41,6 +54,8 @@ type FicheGalerie = Pick<
   Concours,
   | 'id'
   | 'slug'
+  | 'famille'
+  | 'statut'
   | 'intitule'
   | 'organisme'
   | 'prepa_titre'
@@ -93,6 +108,33 @@ export async function lireConcoursAvecCouvertures(db: SupabaseClient): Promise<C
 }
 
 /**
+ * Prix d'une carte, avec les règles du formulaire de la fiche.
+ * WHY: la carte annonçait le prix Standard partout ; un recrutement (prix unique) ou une épreuve
+ * proche (Intensif, Commando) affichait donc un autre prix que sa fiche.
+ */
+function prixCarte(
+  c: FicheGalerie,
+  liees: readonly FormationPrepaGalerie[],
+  aujourdHui: string,
+): Pick<CartePrepa, 'prix' | 'formulePrix' | 'prixAPartirDe'> {
+  const categorie = categorieDe(c.famille)
+  if (categorie === 'recrutement') {
+    return { prix: prixDemande(c.prepa_prix_fcfa, 'standard', 'preparation', categorie), formulePrix: null, prixAPartirDe: false }
+  }
+  if (c.prepa_prix_fcfa !== null) {
+    const parcours = parcoursConseille(c, aujourdHui)
+    const formulePrix = formuleDeGrille(parcours) as Formule
+    return {
+      prix: prixDemande(c.prepa_prix_fcfa, parcours, 'preparation', categorie),
+      formulePrix,
+      prixAPartirDe: formulePrix === 'standard',
+    }
+  }
+  const prix = liees.map((f) => f.prix_fcfa).filter((p): p is number => typeof p === 'number' && p > 0)
+  return { prix: prix.length ? Math.min(...prix) : null, formulePrix: null, prixAPartirDe: true }
+}
+
+/**
  * Construit les cartes, triées par échéance la plus proche (les fiches sans date à venir en dernier).
  *
  * @example
@@ -108,7 +150,6 @@ export function cartesPrepas(
     if (liees.length === 0) return []
     const ordonnees = parFormule(liees)
     const principale = ordonnees[0]!
-    const prixFormations = liees.map((f) => f.prix_fcfa).filter((p): p is number => typeof p === 'number' && p > 0)
     return [
       {
         id: c.id,
@@ -119,7 +160,7 @@ export function cartesPrepas(
         cover:
           couvertureDe(liees) ??
           (c.image_type === 'affiche' ? c.image_url : null),
-        prixDes: c.prepa_prix_fcfa ?? (prixFormations.length ? Math.min(...prixFormations) : null),
+        ...prixCarte(c, liees, aujourdHui),
         formules: [...new Set(ordonnees.map(formuleDe))],
         echeance: prochaineEcheance(c, aujourdHui),
       },
@@ -143,7 +184,7 @@ export async function lireCartesPrepas(db: SupabaseClient, aujourdHui: string): 
   const ids = [...new Set((formations as FormationPrepaGalerie[]).map((f) => f.concours_id))]
   const { data: fiches, error: e2 } = await db
     .from('concours')
-    .select('id, slug, intitule, organisme, prepa_titre, prepa_prix_fcfa, image_url, image_type, date_ouverture, date_limite, date_epreuve')
+    .select('id, slug, famille, statut, intitule, organisme, prepa_titre, prepa_prix_fcfa, image_url, image_type, date_ouverture, date_limite, date_epreuve')
     .eq('publie', true)
     .in('id', ids)
   if (e2 || !fiches) return []

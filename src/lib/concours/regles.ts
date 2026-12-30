@@ -59,7 +59,7 @@ export const INFOS_CATEGORIES: Record<Categorie, { libelle: string; pluriel: str
       definition:
         'Une sélection à date fixe, avec des épreuves écrites, souvent suivies d’un oral, et un nombre de places limité : banques centrales, écoles, fonction publique. Les meilleurs sont classés et retenus.',
       offre: 'Préparation en ligne calée sur le temps qu’il vous reste : Standard, Intensif ou Commando.',
-      couleur: 'bg-[#e97e42] text-white',
+      couleur: 'bg-[#b8541c] text-white',
     },
     certification: {
       libelle: 'Certification',
@@ -67,7 +67,7 @@ export const INFOS_CATEGORIES: Record<Categorie, { libelle: string; pluriel: str
       definition:
         'Un examen que vous passez quand vous voulez, souvent en ligne, pour prouver une compétence reconnue : Microsoft, Google, AWS, gestion de projet, tests de langue. Pas de classement : il suffit d’atteindre le score demandé.',
       offre: 'Préparation à l’examen en ligne, au rythme de la date que vous choisissez.',
-      couleur: 'bg-sky-600 text-white',
+      couleur: 'bg-sky-700 text-white',
     },
     recrutement: {
       libelle: 'Recrutement',
@@ -76,7 +76,7 @@ export const INFOS_CATEGORIES: Record<Categorie, { libelle: string; pluriel: str
         'Une offre d’emploi ou un programme de recrutement : pas d’épreuve écrite commune. La sélection se fait sur dossier, puis en un ou plusieurs entretiens devant des recruteurs.',
       offre:
         'Préparation à l’entretien : vous passez plusieurs entretiens simulés face à des profils de recruteurs différents, avec des questions qui changent à chaque fois, et des tests techniques du métier visé. Prix unique, sans formule intensive.',
-      couleur: 'bg-emerald-600 text-white',
+      couleur: 'bg-emerald-700 text-white',
     },
   }
 

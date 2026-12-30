@@ -143,7 +143,7 @@ export default async function ConcoursFichePage({ params }: Params) {
                 <p className="text-xs uppercase tracking-wider text-white/50">{LIBELLES_ECHEANCE[e.quoi]}</p>
                 <p className="mt-1 font-semibold">{dateLongue(e.date)}</p>
                 <div className="mt-2">
-                  <Rebours jours={e.jours} />
+                  <Rebours jours={e.jours} sombre />
                 </div>
               </div>
             )}

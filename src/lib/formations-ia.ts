@@ -62,6 +62,9 @@ export function afficherNumeroWhatsApp(numero: string): string {
 
 export const WHATSAPP_AFFICHAGE = afficherNumeroWhatsApp(WHATSAPP_NUMBER)
 
+/** Lien qui ouvre WhatsApp avec un message déjà écrit. */
+export const lienWhatsApp = (message: string) => `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
+
 export const AIRTEL_MONEY_NUMBER =
   process.env.NEXT_PUBLIC_AIRTEL_MONEY ?? '+241 0X XX XX XX'
 export const MOOV_MONEY_NUMBER =

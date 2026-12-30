@@ -4,6 +4,8 @@ import { avecCouvertures, cartesPrepas, type FormationPrepaGalerie } from './gal
 const fiche = (p: Partial<Parameters<typeof cartesPrepas>[0][number]> = {}) => ({
   id: 'c1',
   slug: 'tcf',
+  famille: 'certification' as const,
+  statut: 'ouvert' as const,
   intitule: 'TCF Canada',
   organisme: 'Institut français',
   prepa_titre: null,
@@ -44,7 +46,8 @@ describe('cartesPrepas', () => {
     expect(c!.cover).toBe('https://x/standard.jpg')
     expect(c!.titre).toBe('Prépa TCF')
     expect(c!.formules).toEqual(['standard', 'commando'])
-    expect(c!.prixDes).toBe(50_000)
+    expect(c!.prix).toBe(50_000)
+    expect(c!.prixAPartirDe).toBe(true)
   })
 
   it('se replie sur une autre formule, puis sur l’affiche de la fiche', () => {
@@ -58,8 +61,20 @@ describe('cartesPrepas', () => {
 
   it('le prix et le titre de la fiche l’emportent', () => {
     const [c] = cartesPrepas([fiche({ prepa_prix_fcfa: 45_000, prepa_titre: 'Objectif NCLC 7' })], [formation()], '2026-12-18')
-    expect(c!.prixDes).toBe(45_000)
+    expect(c!.prix).toBe(45_000)
     expect(c!.titre).toBe('Objectif NCLC 7')
+  })
+
+  it('annonce le prix de la formule conseillée selon le temps restant', () => {
+    const carte = (date_epreuve: string) => cartesPrepas([fiche({ prepa_prix_fcfa: 50_000, date_epreuve })], [formation()], '2026-12-30')[0]!
+    expect(carte('2027-01-15')).toMatchObject({ prix: 100_000, formulePrix: 'commando', prixAPartirDe: false })
+    expect(carte('2027-02-20')).toMatchObject({ prix: 75_000, formulePrix: 'intensif', prixAPartirDe: false })
+    expect(carte('2027-04-24')).toMatchObject({ prix: 50_000, formulePrix: 'standard', prixAPartirDe: true })
+  })
+
+  it('annonce le prix unique d’un recrutement, sans formule', () => {
+    const [c] = cartesPrepas([fiche({ famille: 'recrutement', prepa_prix_fcfa: 50_000 })], [formation()], '2026-12-30')
+    expect(c).toMatchObject({ prix: 30_000, formulePrix: null, prixAPartirDe: false })
   })
 
   it('trie par échéance la plus proche, les fiches sans date en dernier', () => {

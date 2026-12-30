@@ -33,7 +33,7 @@ export async function ConcoursProchesSection() {
               Concours · Certifications · Recrutements
             </p>
             <h2 className="mt-3 font-heading text-3xl font-extrabold leading-tight md:text-5xl">
-              Préparez en ligne vos <span className="text-[#e97e42]">concours, certifications et recrutements</span>
+              Préparez en ligne vos <span className="text-[#c4622a]">concours, certifications et recrutements</span>
             </h2>
             <p className="mt-4 text-gray-600">
               Studia Academy vous prépare en ligne aux concours, aux certifications professionnelles et aux entretiens de recrutement :
@@ -43,7 +43,7 @@ export async function ConcoursProchesSection() {
           </div>
           <Link
             href="/concours"
-            className="inline-flex items-center gap-2 self-start rounded-full bg-[#e97e42] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#d56a2e] md:self-auto"
+            className="inline-flex items-center gap-2 self-start rounded-full bg-[#b8541c] px-6 py-3 font-semibold text-white transition-colors hover:bg-[#a84d16] md:self-auto"
           >
             Tout le calendrier
             <ArrowRight className="h-4 w-4" aria-hidden />

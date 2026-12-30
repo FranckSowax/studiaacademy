@@ -6,13 +6,9 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion'
+import { lienWhatsApp } from '@/lib/formations-ia'
 
 const faqs = [
-  {
-    question: 'Puis-je accéder aux universités chinoises sans parler mandarin ?',
-    answer:
-      "Oui, absolument. Notre programme inclut des cours de mandarin intensifs dès les premières semaines. Beaucoup de programmes universitaires en Chine sont disponibles en anglais ou en français pour les étudiants étrangers. Nous vous accompagnons dans le choix de l'université adaptée à votre niveau linguistique.",
-  },
   {
     question: 'Quels moyens de paiement acceptez-vous ?',
     answer:
@@ -29,9 +25,9 @@ const faqs = [
       "Oui. Notre centre de formation est situé au cœur de Libreville. Nous proposons des formations en salle de 1 à 5 jours sur des thématiques de leadership, management, digital et soft skills. Un calendrier trimestriel est disponible sur demande.",
   },
   {
-    question: "Comment fonctionne l'audit IA pour mon entreprise ?",
+    question: 'Comment fonctionne le diagnostic IA pour mon entreprise ?',
     answer:
-      "L'audit se déroule en 3 étapes : (1) Diagnostic organisationnel de 2 jours avec vos équipes, (2) Analyse des processus automatisables et rapport détaillé, (3) Plan de déploiement IA priorisé avec ROI estimé. Nous assurons également un suivi post-implémentation de 3 mois.",
+      "Il est gratuit et se fait en 3 étapes : vous décrivez votre entreprise en 2 minutes, vos collaborateurs répondent à un questionnaire de 8 minutes sur leur téléphone, puis vous recevez une synthèse à la clôture. Elle montre les heures passées par tâche et celles où l'IA peut faire gagner du temps.",
   },
   {
     question: 'Puis-je changer de module en cours de parcours ?',
@@ -47,6 +43,11 @@ const faqs = [
     question: "Comment s'inscrire depuis l'international ?",
     answer:
       "L'inscription est 100% en ligne et accessible depuis n'importe quel pays. Les formations en ligne sont accessibles immédiatement après inscription. Pour les formations présentiel à Libreville ou les programmes Universités Chinoises, notre équipe vous accompagne pour la logistique (visa, hébergement, transport).",
+  },
+  {
+    question: 'Puis-je accéder aux universités chinoises sans parler mandarin ?',
+    answer:
+      "Oui, absolument. Notre programme inclut des cours de mandarin intensifs dès les premières semaines. Beaucoup de programmes universitaires en Chine sont disponibles en anglais ou en français pour les étudiants étrangers. Nous vous accompagnons dans le choix de l'université adaptée à votre niveau linguistique.",
   },
 ]
 
@@ -73,7 +74,7 @@ export function FAQSection() {
               value={`faq-${idx}`}
               className="border border-[#f0ebe3] rounded-xl px-6 data-[state=open]:border-[#e97e42]/40 data-[state=open]:shadow-sm transition-all"
             >
-              <AccordionTrigger className="text-left font-semibold text-gray-800 hover:text-[#e97e42] hover:no-underline py-5 text-sm md:text-base">
+              <AccordionTrigger className="text-left font-semibold text-gray-800 hover:text-[#a84d16] hover:no-underline py-5 text-sm md:text-base">
                 {faq.question}
               </AccordionTrigger>
               <AccordionContent className="text-gray-600 text-sm md:text-base leading-relaxed pb-5">
@@ -89,7 +90,16 @@ export function FAQSection() {
             <a href="/contact" className="text-[#a84d16] font-semibold hover:underline">
               Contactez-nous
             </a>{' '}
-            ou rejoignez-nous sur WhatsApp.
+            ou{' '}
+            <a
+              href={lienWhatsApp('Bonjour, j’ai une question sur Studia Academy')}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-[#a84d16] font-semibold hover:underline"
+            >
+              écrivez-nous sur WhatsApp
+            </a>
+            .
           </p>
         </div>
       </div>

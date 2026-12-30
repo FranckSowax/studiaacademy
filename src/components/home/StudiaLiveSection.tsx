@@ -268,7 +268,7 @@ export function StudiaLiveSection() {
           </p>
           <h2 id="studia-live-titre" className="mt-4 font-heading text-3xl font-extrabold leading-tight text-gray-900 md:text-[2.8rem]">
             Ici, on n&apos;écoute pas un cours.{' '}
-            <span className="text-[#e97e42]">On le vit.</span>
+            <span className="text-[#c4622a]">On le vit.</span>
           </h2>
           <p className="mt-4 text-lg text-gray-500">
             Studia Live est la plateforme d&apos;apprentissage interactive de Studia Academy. En salle, chaque participant
@@ -290,7 +290,7 @@ export function StudiaLiveSection() {
         </div>
 
         {/* Deux façons d'apprendre */}
-        <div className="mt-14 grid gap-6 lg:grid-cols-2">
+        <div className="mt-14 grid grid-cols-1 gap-6 lg:grid-cols-2">
           <article className="flex flex-col rounded-3xl border border-[#ece4d8] bg-[#fbf8f3] p-6 md:p-8">
             <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#a84d16]">En salle · présentiel</p>
             <h3 className="mt-1 font-heading text-2xl font-extrabold text-gray-900">Une formation qui se joue ensemble</h3>
@@ -307,7 +307,7 @@ export function StudiaLiveSection() {
               className="group mt-8 inline-flex items-center gap-2 self-start rounded-full border border-gray-900 px-5 py-2.5 text-sm font-semibold text-gray-900 transition-colors hover:bg-gray-900 hover:text-white"
             >
               <CalendarDays className="h-4 w-4" />
-              Voir les prochaines sessions
+              Voir les formations en salle
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </a>
           </article>
@@ -325,7 +325,7 @@ export function StudiaLiveSection() {
             </ul>
             <a
               href="#formations"
-              className="group mt-8 inline-flex items-center gap-2 self-start rounded-full bg-gradient-to-r from-[#e97e42] to-[#d56a2e] px-5 py-2.5 text-sm font-semibold text-white transition-shadow hover:shadow-lg hover:shadow-[#e97e42]/30"
+              className="group mt-8 inline-flex items-center gap-2 self-start rounded-full bg-gradient-to-r from-[#b8541c] to-[#a84d16] px-5 py-2.5 text-sm font-semibold text-white transition-shadow hover:shadow-lg hover:shadow-[#e97e42]/30"
             >
               <PlayCircle className="h-4 w-4" />
               Explorer les formations en ligne

@@ -4,9 +4,9 @@ import { BadgeCategorie, LogoInstitution } from './ConcoursCard'
 
 /** Couleur de l'épingle, la même que le badge de la catégorie. */
 const COULEUR_EPINGLE: Record<Categorie, string> = {
-  concours: 'bg-[#e97e42]',
-  certification: 'bg-sky-600',
-  recrutement: 'bg-emerald-600',
+  concours: 'bg-[#b8541c]',
+  certification: 'bg-sky-700',
+  recrutement: 'bg-emerald-700',
 }
 
 const COLONNES = ['', 'md:grid-cols-1', 'md:grid-cols-2', 'md:grid-cols-3'] as const
