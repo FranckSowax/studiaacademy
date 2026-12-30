@@ -97,4 +97,23 @@ describe('dureeFormule', () => {
     expect(dureeFormule('commando')).toBe('4 semaines')
     expect(dureeFormule('intensif', { duree_estimee: null })).toBe('6 semaines')
   })
+
+  it('lit les trois durées dans la formation Standard', () => {
+    const standard = { duree_estimee: 'Standard : 5 semaines · Intensif : 3 semaines · Commando : 2 semaines' }
+    expect(dureeFormule('standard', standard, standard)).toBe('5 semaines')
+    expect(dureeFormule('intensif', undefined, standard)).toBe('3 semaines')
+    expect(dureeFormule('commando', undefined, standard)).toBe('2 semaines')
+  })
+
+  it('préfère la durée de la formation propre à la formule', () => {
+    const standard = { duree_estimee: 'Standard : 5 semaines ; Commando : 2 semaines' }
+    expect(dureeFormule('commando', { duree_estimee: 'Commando : 10 jours' }, standard)).toBe('10 jours')
+    expect(dureeFormule('intensif', undefined, standard)).toBe('6 semaines')
+  })
+
+  it('ne prête pas à une formule la durée de la Standard', () => {
+    expect(dureeFormule('commando', undefined, { duree_estimee: '12 semaines' })).toBe('4 semaines')
+    expect(dureeFormule('standard', { duree_estimee: 'Intensif : 3 semaines' })).toBe('12 semaines')
+    expect(dureeFormule('standard', { duree_estimee: 'Standard :' })).toBe('12 semaines')
+  })
 })

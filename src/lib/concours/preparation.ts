@@ -146,14 +146,39 @@ export const DUREES_FORMULES: Record<Formule, string> = {
 }
 
 /**
- * Durée affichée d'une formule : celle de sa formation (sans le nom de la formule
- * en préfixe), sinon la durée par défaut.
+ * Durée affichée d'une formule : celle de sa formation, sinon celle que la formation
+ * Standard annonce pour elle, sinon la durée par défaut.
+ *
+ * WHY: une seule formation (Standard) est créée par prépa, mais la durée suit le contenu réel.
+ * Son champ « Durée estimée » peut donc donner les trois, séparées par « · » ou « ; ».
  *
  * @example
  * dureeFormule('standard', { duree_estimee: 'Standard : 12 semaines' }) // '12 semaines'
+ * dureeFormule('commando', null, { duree_estimee: 'Standard : 5 semaines · Commando : 2 semaines' }) // '2 semaines'
  */
-export function dureeFormule(formule: Formule, prepa?: Pick<PrepaLiee, 'duree_estimee'> | null): string {
-  const brute = prepa?.duree_estimee?.trim()
-  if (!brute) return DUREES_FORMULES[formule]
-  return brute.replace(new RegExp(`^${LIBELLES_FORMULES[formule]}\\s*:\\s*`, 'i'), '') || DUREES_FORMULES[formule]
+export function dureeFormule(
+  formule: Formule,
+  prepa?: Pick<PrepaLiee, 'duree_estimee'> | null,
+  standard?: Pick<PrepaLiee, 'duree_estimee'> | null,
+): string {
+  const propre = prepa?.duree_estimee?.trim()
+  const annoncee = dureeAnnoncee(formule, propre) ?? dureeAnnoncee(formule, standard?.duree_estimee)
+  if (annoncee) return annoncee
+  // Un texte qui nomme d'autres formules mais pas celle-ci ne dit rien de sa durée.
+  const autres = FORMULES.some((f) => f !== formule && dureeAnnoncee(f, propre))
+  return propre && !autres && !dureeVide(formule, propre) ? propre : DUREES_FORMULES[formule]
+}
+
+/** Durée que le texte annonce pour la formule (« Intensif : 3 semaines ») ; null s'il ne la nomme pas. */
+function dureeAnnoncee(formule: Formule, texte?: string | null): string | null {
+  for (const morceau of (texte ?? '').split(/[·;]/)) {
+    const m = morceau.trim().match(new RegExp(`^${LIBELLES_FORMULES[formule]}\\s*:\\s*(.+)$`, 'i'))
+    if (m?.[1]) return m[1].trim()
+  }
+  return null
+}
+
+/** « Standard : » sans durée derrière. */
+function dureeVide(formule: Formule, texte: string): boolean {
+  return new RegExp(`^${LIBELLES_FORMULES[formule]}\\s*:\\s*$`, 'i').test(texte)
 }

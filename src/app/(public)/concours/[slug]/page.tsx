@@ -240,7 +240,7 @@ export default async function ConcoursFichePage({ params }: Params) {
                   <li key={formule} className="rounded-xl bg-[#faf7f2] p-3">
                     <p className="font-semibold text-gray-900">{LIBELLES_FORMULES[formule]}</p>
                     <p className="mt-0.5 text-sm text-gray-600">
-                      {dureeFormule(formule, prepa.formules.find((x) => x.formule === formule)?.prepa)}
+                      {dureeFormule(formule, prepa.formules.find((x) => x.formule === formule)?.prepa, prepa.principale)}
                     </p>
                   </li>
                 ))}
