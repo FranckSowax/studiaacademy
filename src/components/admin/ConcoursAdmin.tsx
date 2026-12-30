@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Bot, ExternalLink, ImageIcon, Pencil, Star, Upload } from 'lucide-react'
+import { Bot, ExternalLink, ImageIcon, Pencil, Plus, Star, Upload } from 'lucide-react'
 import { VignetteConcours } from '@/components/concours/ConcoursCard'
 import { ConcoursSuivi } from '@/components/admin/ConcoursSuivi'
 import { Switch } from '@/components/ui/switch'
@@ -11,6 +11,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { BadgeStatut, BadgeZone } from '@/components/concours/ConcoursCard'
 import {
   attacherImage,
+  creerConcours,
   enregistrerContacts,
   type ChampsModifiables,
   mettreEnAvant,
@@ -22,6 +23,14 @@ import {
 } from '@/lib/concours/admin-actions'
 import {
   dateLongue,
+  FAMILLES,
+  inscriptionSeule,
+  LIBELLES_FAMILLES,
+  LIBELLES_OFFRES,
+  type NouvelleFiche,
+  type Offre,
+  OFFRES,
+  PRIX_INSCRIPTION_SEULE,
   LIBELLES_BESOINS,
   LIBELLES_STATUTS,
   LIBELLES_STATUTS_INSCRIPTION,
@@ -141,6 +150,7 @@ function Fiches({
   const [zone, setZone] = useState<Zone | ''>('')
   const [vue, setVue] = useState<'toutes' | 'brouillons' | 'publiees'>('toutes')
   const [edition, setEdition] = useState<string | null>(ouverte ?? null)
+  const [creation, setCreation] = useState(false)
   const { enCours, erreur, lancer } = useAction()
 
   const liste = useMemo(
@@ -167,8 +177,33 @@ function Fiches({
           <option value="brouillons">Brouillons à relire</option>
           <option value="publiees">Publiées</option>
         </select>
-        {erreur && <span className="text-red-600">{erreur}</span>}
+        <button
+          type="button"
+          aria-expanded={creation}
+          onClick={() => setCreation(!creation)}
+          className="ml-auto inline-flex items-center gap-1 rounded-md border px-3 py-1.5 font-semibold hover:bg-gray-50"
+        >
+          <Plus className="h-4 w-4" aria-hidden /> Nouvelle fiche
+        </button>
+        {erreur && <span role="alert" className="text-red-600">{erreur}</span>}
       </div>
+      {creation && (
+        <Creation
+          enCours={enCours}
+          onCreer={(n) =>
+            lancer(async () => {
+              const r = await creerConcours(n)
+              if (r.ok && r.id) {
+                setCreation(false)
+                setZone('')
+                setVue('brouillons')
+                setEdition(r.id)
+              }
+              return r
+            })
+          }
+        />
+      )}
       {liste.length === 0 && <p className="rounded-lg border bg-white p-6 text-center text-sm text-gray-500">Aucune fiche.</p>}
       <div className="space-y-2">
         {liste.map((f) => {
@@ -204,7 +239,9 @@ function Fiches({
                     {f.organisme}
                     {e.date ? ` · prochaine échéance ${dateLongue(e.date)} (J-${e.jours})` : f.dates_note ? ` · ${f.dates_note}` : ''}
                     {f.inscriptions ? ` · ${f.inscriptions} demande${f.inscriptions > 1 ? 's' : ''}` : ''}
-                    {f.prepa_prix_fcfa !== null ? ` · prépa ${f.prepa_prix_fcfa.toLocaleString('fr-FR')} FCFA TTC` : ' · prix non fixé'}
+                    {inscriptionSeule(f)
+                      ? ` · aide à l’inscription seule, ${PRIX_INSCRIPTION_SEULE.toLocaleString('fr-FR')} FCFA TTC`
+                      : f.prepa_prix_fcfa !== null ? ` · prépa ${f.prepa_prix_fcfa.toLocaleString('fr-FR')} FCFA TTC` : ' · prix non fixé'}
                   </p>
                 </div>
                 <div className="flex items-center gap-4 text-xs">
@@ -271,6 +308,7 @@ function Edition({
   onVideoPourToutes: (url: string) => void
 }) {
   const [c, setC] = useState<ChampsModifiables>({
+    offre: f.offre,
     statut: f.statut,
     date_ouverture: f.date_ouverture,
     date_limite: f.date_limite,
@@ -296,6 +334,16 @@ function Edition({
         onValider(c)
       }}
     >
+      <label className="text-xs text-gray-600 sm:col-span-3">
+        Ce que Studia propose sur cette fiche
+        <select value={c.offre ?? 'preparation'} onChange={(e) => setC({ ...c, offre: e.target.value as Offre })} className={champ}>
+          {OFFRES.map((o) => (
+            <option key={o} value={o}>
+              {LIBELLES_OFFRES[o]}
+            </option>
+          ))}
+        </select>
+      </label>
       <label className="text-xs text-gray-600">
         Statut
         <select
@@ -322,6 +370,7 @@ function Edition({
       {date('date_ouverture', 'Ouverture')}
       {date('date_limite', 'Clôture')}
       {date('date_epreuve', 'Épreuve')}
+      {!inscriptionSeule(c) && (<>
       <label className="text-xs text-gray-600 sm:col-span-2">
         Titre de la préparation
         <input value={c.prepa_titre ?? ''} onChange={(e) => setC({ ...c, prepa_titre: e.target.value })} className={champ} />
@@ -342,6 +391,7 @@ function Edition({
           className={champ}
         />
       </label>
+      </>)}
       <label className="text-xs text-gray-600 sm:col-span-2">
         Vidéo de présentation 16:9 (YouTube, Vimeo ou .mp4)
         <input
@@ -377,6 +427,104 @@ function Edition({
           className="rounded-md bg-[#e97e42] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d56a2e] disabled:opacity-50"
         >
           Enregistrer
+        </button>
+      </div>
+    </form>
+  )
+}
+
+const FICHE_VIDE: NouvelleFiche = {
+  intitule: '',
+  organisme: '',
+  famille: 'concours_ecole',
+  zone: 'afrique_centrale',
+  offre: 'preparation',
+  date_limite: '',
+  url_officielle: '',
+  resume: '',
+  conditions: '',
+  pieces: '',
+}
+
+/** Nouvelle fiche, créée en brouillon. Le choix « aide à l'inscription seulement » évite de produire une préparation. */
+function Creation({ enCours, onCreer }: { enCours: boolean; onCreer: (n: NouvelleFiche) => void }) {
+  const [n, setN] = useState<NouvelleFiche>(FICHE_VIDE)
+  const champ = 'mt-1 w-full rounded-md border px-2 py-1.5 text-sm'
+  const maj = (k: keyof NouvelleFiche) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) =>
+    setN({ ...n, [k]: e.target.value } as NouvelleFiche)
+  return (
+    <form
+      className="grid gap-3 rounded-xl border bg-white p-4 sm:grid-cols-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onCreer(n)
+      }}
+    >
+      <label className="text-xs text-gray-600">
+        Nom du concours, de la bourse ou du stage
+        <input required minLength={3} maxLength={200} value={n.intitule} onChange={maj('intitule')} className={champ} />
+      </label>
+      <label className="text-xs text-gray-600">
+        Organisme
+        <input required minLength={2} maxLength={200} value={n.organisme} onChange={maj('organisme')} className={champ} />
+      </label>
+      <label className="text-xs text-gray-600 sm:col-span-2">
+        Ce que Studia propose sur cette fiche
+        <select value={n.offre} onChange={maj('offre')} className={champ}>
+          {OFFRES.map((o) => (
+            <option key={o} value={o}>
+              {LIBELLES_OFFRES[o]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-xs text-gray-600">
+        Type
+        <select value={n.famille} onChange={maj('famille')} className={champ}>
+          {FAMILLES.map((x) => (
+            <option key={x} value={x}>
+              {LIBELLES_FAMILLES[x]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-xs text-gray-600">
+        Zone
+        <select value={n.zone} onChange={maj('zone')} className={champ}>
+          {ZONES.map((z) => (
+            <option key={z} value={z}>
+              {LIBELLES_ZONES[z]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="text-xs text-gray-600">
+        Clôture des inscriptions (vide si inconnue)
+        <input type="date" value={n.date_limite} onChange={maj('date_limite')} className={champ} />
+      </label>
+      <label className="text-xs text-gray-600">
+        Page officielle
+        <input type="url" value={n.url_officielle} onChange={maj('url_officielle')} placeholder="https://…" className={champ} />
+      </label>
+      <label className="text-xs text-gray-600 sm:col-span-2">
+        Résumé
+        <textarea rows={2} maxLength={600} value={n.resume ?? ''} onChange={maj('resume')} className={champ} />
+      </label>
+      <label className="text-xs text-gray-600">
+        Conditions
+        <textarea rows={4} maxLength={800} value={n.conditions ?? ''} onChange={maj('conditions')} className={champ} />
+      </label>
+      <label className="text-xs text-gray-600">
+        Pièces à réunir (une par ligne)
+        <textarea rows={4} value={n.pieces} onChange={maj('pieces')} className={champ} />
+      </label>
+      <div className="sm:col-span-2">
+        <button
+          type="submit"
+          disabled={enCours}
+          className="rounded-md bg-[#e97e42] px-4 py-2 text-sm font-semibold text-white hover:bg-[#d56a2e] disabled:opacity-50"
+        >
+          Créer le brouillon
         </button>
       </div>
     </form>

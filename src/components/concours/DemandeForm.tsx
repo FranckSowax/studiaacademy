@@ -38,6 +38,7 @@ export function DemandeForm({
   prixStandard,
   parcours,
   categorie,
+  inscriptionSeule = false,
 }: {
   concoursId: string
   intitule: string
@@ -45,10 +46,12 @@ export function DemandeForm({
   prixStandard: number | null
   parcours: Parcours
   categorie: Categorie
+  /** La fiche ne propose que l'aide à l'inscription : pas de choix à faire, le formulaire s'ouvre aux informations. */
+  inscriptionSeule?: boolean
 }) {
   const conseillee = formuleDeGrille(parcours) as Formule
-  const [etape, setEtape] = useState<0 | 1 | 2>(0)
-  const [besoin, setBesoin] = useState<Besoin>('les_deux')
+  const [etape, setEtape] = useState<0 | 1 | 2>(inscriptionSeule ? 1 : 0)
+  const [besoin, setBesoin] = useState<Besoin>(inscriptionSeule ? 'inscription' : 'les_deux')
   const [formule, setFormule] = useState<Formule>(conseillee)
   const [form, setForm] = useState({ nom: '', telephone: '', email: '', pays: 'Gabon', niveau: '', message: '' })
   const [envoi, setEnvoi] = useState(false)
@@ -101,14 +104,14 @@ export function DemandeForm({
   return (
     <div>
       <ol className="mb-5 flex items-center gap-2 text-xs font-semibold" aria-label="Étapes">
-        {ETAPES.map((nom, i) => (
+        {ETAPES.map((nom, i) => i === 0 && inscriptionSeule ? null : (
           <li key={nom} className="flex flex-1 items-center gap-2" aria-current={i === etape ? 'step' : undefined}>
             <span
               className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full ${
                 i < etape ? 'bg-emerald-600 text-white' : i === etape ? 'bg-[#e97e42] text-white' : 'bg-gray-100 text-gray-500'
               }`}
             >
-              {i < etape ? '✓' : i + 1}
+              {i < etape ? '✓' : inscriptionSeule ? i : i + 1}
             </span>
             <span className={i === etape ? 'text-gray-900' : 'text-gray-500'}>{nom}</span>
           </li>
@@ -174,10 +177,12 @@ export function DemandeForm({
             </p>
           )}
           <div className="flex gap-2">
-            <Button type="button" variant="outline" onClick={() => setEtape(0)} className="rounded-xl">
-              <ArrowLeft className="mr-1 h-4 w-4" aria-hidden />
-              Retour
-            </Button>
+            {!inscriptionSeule && (
+              <Button type="button" variant="outline" onClick={() => setEtape(0)} className="rounded-xl">
+                <ArrowLeft className="mr-1 h-4 w-4" aria-hidden />
+                Retour
+              </Button>
+            )}
             <Button type="submit" disabled={envoi} className="flex-1 bg-[#e97e42] text-white hover:bg-[#d56a2e]">
               {envoi ? 'Envoi…' : 'Suivant : paiement'}
               <ArrowRight className="ml-2 h-4 w-4" aria-hidden />
@@ -196,7 +201,7 @@ export function DemandeForm({
           {resultat.lien ? (
             <>
               <p className="mt-1 text-sm">
-                Réglez {resultat.montant !== null ? <strong>{fcfa(resultat.montant)}</strong> : 'votre préparation'} par Mobile Money pour
+                Réglez {resultat.montant !== null ? <strong>{fcfa(resultat.montant)}</strong> : besoin === 'inscription' ? 'l’aide à l’inscription' : 'votre préparation'} par Mobile Money pour
                 confirmer « {intitule} ».
               </p>
               <a
@@ -210,11 +215,13 @@ export function DemandeForm({
           ) : (
             <p className="mt-1 text-sm">
               Nous vous envoyons le lien de paiement sur WhatsApp pour{' '}
-              {selectionParEntretien(categorie)
-                ? 'programmer vos entretiens simulés'
-                : sansDate
-                  ? 'caler votre préparation'
-                  : 'démarrer votre préparation'}{' '}
+              {besoin === 'inscription'
+                ? 'commencer votre dossier'
+                : selectionParEntretien(categorie)
+                  ? 'programmer vos entretiens simulés'
+                  : sansDate
+                    ? 'caler votre préparation'
+                    : 'démarrer votre préparation'}{' '}
               « {intitule} », avec la liste des pièces à réunir.
             </p>
           )}

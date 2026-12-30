@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { FORMULES, estFormule } from './preparation'
 import { lireConcoursPublies } from './service'
-import { prochaineEcheance, statutAffiche, trierCalendrier, type Concours, type Formule } from './regles'
+import { inscriptionSeule, prochaineEcheance, statutAffiche, trierCalendrier, type Concours, type Formule } from './regles'
 
 /** Couvertures des préparations rattachées aux fiches concours, et choix des fiches de l'accueil. */
 
@@ -24,12 +24,12 @@ function couvertureDe(liees: readonly Pick<FormationCouverture, 'cover_image' | 
   return parFormule(liees).map((f) => texte(f.cover_image)).find(Boolean) ?? null
 }
 
-/** Ajoute à chaque fiche la couverture de sa préparation (null sans préparation illustrée). */
-export function avecCouvertures<T extends Pick<Concours, 'id'>>(
+/** Ajoute à chaque fiche la couverture de sa préparation (null sans préparation illustrée, ou si la fiche n'en propose pas). */
+export function avecCouvertures<T extends Pick<Concours, 'id' | 'offre'>>(
   fiches: readonly T[],
   formations: readonly FormationCouverture[],
 ): Array<T & { couverture_prepa: string | null }> {
-  return fiches.map((c) => ({ ...c, couverture_prepa: couvertureDe(formations.filter((f) => f.concours_id === c.id)) }))
+  return fiches.map((c) => ({ ...c, couverture_prepa: inscriptionSeule(c) ? null : couvertureDe(formations.filter((f) => f.concours_id === c.id)) }))
 }
 
 /**

@@ -10,17 +10,21 @@ import { cheminPortail, isPaiementIntegreDisponible } from '@/lib/ebilling/clien
 import { startTargetPayment } from '@/lib/ebilling/paiement-cible'
 import { createClient } from '@/lib/supabase/server'
 import { choisirFormationPrepa, lirePrepasConcours } from './preparation'
+import { lireAvecOffre } from './service'
 import {
   aujourdhuiLibreville,
+  type Besoin,
   categorieDe,
   DemandeSchema,
   formuleDeGrille,
   formuleRetenue,
+  inscriptionSeule,
   type Formule,
   libelleBesoin,
   PARCOURS,
   parcoursConseille,
   prixDemande,
+  statutAffiche,
   type Concours,
   selectionParEntretien,
 } from './regles'
@@ -53,19 +57,27 @@ export async function demanderPreparation(input: z.input<typeof Schema>): Promis
   if (!(await consumeRateLimit(`site:ip:${await currentClientIp()}`, RATE_LIMITS.siteRequestPerIp))) {
     return { success: false, error: 'Trop de demandes. Réessayez plus tard.' }
   }
-  const d = p.data
+  let d = p.data
   const admin = createAdminClient()
-  const { data: c } = await admin
-    .from('concours')
-    .select('id, slug, intitule, famille, statut, date_limite, date_epreuve, prepa_prix_fcfa')
-    .eq('id', d.concours_id)
-    .eq('publie', true)
-    .maybeSingle()
+  const { data: c } = await lireAvecOffre((offre) =>
+    admin
+      .from('concours')
+      .select(`id, slug, intitule, famille, statut, date_limite, date_epreuve, prepa_prix_fcfa${offre}`)
+      .eq('id', d.concours_id)
+      .eq('publie', true)
+      .maybeSingle(),
+  )
   if (!c) return { success: false, error: 'Concours introuvable.' }
-  const concours = c as Pick<
+  const concours = c as unknown as Pick<
     Concours,
-    'id' | 'slug' | 'intitule' | 'famille' | 'statut' | 'date_limite' | 'date_epreuve' | 'prepa_prix_fcfa'
+    'id' | 'slug' | 'intitule' | 'famille' | 'statut' | 'date_limite' | 'date_epreuve' | 'prepa_prix_fcfa' | 'offre'
   >
+  if (inscriptionSeule(concours)) {
+    // WHY: inscriptions closes = plus rien à déposer ; ne pas encaisser une aide impossible à rendre.
+    if (statutAffiche(concours, aujourdhuiLibreville()) === 'clos') return { success: false, error: 'Les inscriptions sont closes.' }
+    // Pas de préparation sur cette fiche, quoi que demande le navigateur.
+    d = { ...d, besoin: 'inscription', formule: undefined }
+  }
   const categorie = categorieDe(concours.famille)
   // WHY: le prix vient de la fiche et de la formule choisie, jamais du navigateur.
   const parcours = formuleRetenue(d.formule, parcoursConseille(concours, aujourdhuiLibreville()))
@@ -145,14 +157,14 @@ async function lancerPaiement(
   inscriptionId: string,
   montant: number,
   intitule: string,
-  d: { nom: string; telephone: string; email?: string },
+  d: { nom: string; telephone: string; email?: string; besoin: Besoin },
 ): Promise<string | null> {
   if (!isPaiementIntegreDisponible()) return null
   const paiement = await startTargetPayment({
     cibleType: 'concours_inscription',
     cibleId: inscriptionId,
     montant,
-    description: `Préparation : ${intitule}`.slice(0, 120),
+    description: `${d.besoin === 'inscription' ? 'Aide à l’inscription' : 'Préparation'} : ${intitule}`.slice(0, 120),
     payerPhone: d.telephone,
     payerName: d.nom,
     payerEmail: d.email || null,

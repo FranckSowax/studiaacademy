@@ -16,6 +16,15 @@ const COLONNES_PUBLIQUES =
   'date_ouverture, date_limite, date_epreuve, dates_note, statut, frais, pieces, pieges, url_officielle, ' +
   'fiabilite, date_verif, prepa_titre, prepa_description, prepa_prix_fcfa, priorite, mis_en_avant, image_url, image_type, prepa_video_url'
 
+/**
+ * Lit les fiches avec leur `offre` ; sans elle si la colonne n'existe pas encore.
+ * WHY: la migration s'applique à la main après la mise en ligne ; entre les deux, le site doit rester debout.
+ */
+export async function lireAvecOffre<R extends { error: { code?: string } | null }>(lire: (offre: ', offre' | '') => PromiseLike<R>): Promise<R> {
+  const r = await lire(', offre')
+  return r.error?.code === '42703' ? lire('') : r
+}
+
 export interface ConcoursAdmin extends Concours {
   etapes: string[]
   ref_agent: string | null
@@ -49,7 +58,7 @@ export interface InscriptionConcours {
 
 /** Fiches publiées sur le site. */
 export async function lireConcoursPublies(db: SupabaseClient): Promise<Concours[] | null> {
-  const { data, error } = await db.from('concours').select(COLONNES_PUBLIQUES).eq('publie', true)
+  const { data, error } = await lireAvecOffre((offre) => db.from('concours').select(`${COLONNES_PUBLIQUES}${offre}`).eq('publie', true))
   if (error) return null
   return (data ?? []) as unknown as Concours[]
 }
@@ -57,18 +66,22 @@ export async function lireConcoursPublies(db: SupabaseClient): Promise<Concours[
 /** Une fiche publiée, par son slug. */
 export async function lireConcoursPublie(db: SupabaseClient, slug: string): Promise<Concours | null> {
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null
-  const { data, error } = await db.from('concours').select(COLONNES_PUBLIQUES).eq('slug', slug).eq('publie', true).maybeSingle()
+  const { data, error } = await lireAvecOffre((offre) =>
+    db.from('concours').select(`${COLONNES_PUBLIQUES}${offre}`).eq('slug', slug).eq('publie', true).maybeSingle(),
+  )
   if (error || !data) return null
   return data as unknown as Concours
 }
 
 /** Toutes les fiches (brouillons compris) avec le nombre de demandes, pour l'admin. */
 export async function lireTousConcours(db: SupabaseClient): Promise<ConcoursAdmin[] | null> {
-  const { data, error } = await db
-    .from('concours')
-    .select(
-      `${COLONNES_PUBLIQUES}, etapes, ref_agent, publie, source, notes_internes, source_secondaire, image_page, updated_at, concours_inscriptions(count)`,
-    )
+  const { data, error } = await lireAvecOffre((offre) =>
+    db
+      .from('concours')
+      .select(
+        `${COLONNES_PUBLIQUES}${offre}, etapes, ref_agent, publie, source, notes_internes, source_secondaire, image_page, updated_at, concours_inscriptions(count)`,
+      ),
+  )
   if (error) return null
   return ((data ?? []) as unknown as Array<ConcoursAdmin & { concours_inscriptions: Array<{ count: number }> }>).map(
     ({ concours_inscriptions, ...c }) => ({
@@ -126,7 +139,7 @@ export interface ResultatLot {
 
 /**
  * Enregistre un lot de fiches de l'agent, clé `ref_agent`. Une nouvelle fiche arrive en
- * brouillon (non publiée) ; une mise à jour garde les choix de l'équipe (publiée, mise en avant).
+ * brouillon (non publiée) ; une mise à jour garde les choix de l'équipe (publiée, mise en avant, offre).
  */
 export async function enregistrerFichesAgent(db: SupabaseClient, fiches: unknown[]): Promise<ResultatLot> {
   const res: ResultatLot = { enregistrees: [], refusees: [] }
@@ -154,7 +167,7 @@ export async function enregistrerFichesAgent(db: SupabaseClient, fiches: unknown
 
   for (const { index, fiche } of valides) {
     const existante = parRef.get(fiche.ref_agent)
-    const { image, ...champs } = fiche
+    const { image, offre, ...champs } = fiche
     const ligne = {
       ...champs,
       // WHY: le slug d'une fiche déjà publiée ne change pas, sinon les liens partagés cassent.
@@ -170,7 +183,7 @@ export async function enregistrerFichesAgent(db: SupabaseClient, fiches: unknown
       ? db.from('concours').update(ligne).eq('id', existante.id).select('id, slug').single()
       : db
           .from('concours')
-          .insert({ ...ligne, publie: false })
+          .insert({ ...ligne, ...(offre ? { offre } : {}), publie: false })
           .select('id, slug')
           .single()
     const { data, error } = await requete

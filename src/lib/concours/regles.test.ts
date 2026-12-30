@@ -22,6 +22,8 @@ import {
   slugifier,
   statutAffiche,
   trierCalendrier,
+  inscriptionSeule,
+  NouvelleFicheSchema,
 } from './regles'
 
 const AUJ = '2026-12-17'
@@ -266,5 +268,37 @@ describe('formule choisie', () => {
     expect(formuleRetenue('intensif', 'standard')).toBe('intensif')
     expect(formuleRetenue(undefined, 'derniere_ligne_droite')).toBe('commando')
     expect(formuleRetenue(undefined, 'a_la_carte')).toBe('standard')
+  })
+})
+
+describe('offre de la fiche', () => {
+  const saisie = {
+    intitule: 'Stage UNOPS à Dakar',
+    organisme: 'UNOPS',
+    famille: 'stage',
+    zone: 'afrique_ouest',
+    offre: 'inscription_seule',
+    date_limite: '',
+    url_officielle: '',
+    resume: '',
+    conditions: '',
+    pieces: 'CV\n\n  Lettre de motivation \n',
+  } as const
+  it('reconnaît une fiche sans préparation ; une offre absente vaut préparation', () => {
+    expect(inscriptionSeule({ offre: 'inscription_seule' })).toBe(true)
+    expect(inscriptionSeule({ offre: 'preparation' })).toBe(false)
+    expect(inscriptionSeule({})).toBe(false)
+  })
+  it('accepte une nouvelle fiche et découpe les pièces par ligne', () => {
+    expect(NouvelleFicheSchema.parse(saisie)).toMatchObject({
+      offre: 'inscription_seule',
+      date_limite: null,
+      url_officielle: null,
+      pieces: ['CV', 'Lettre de motivation'],
+    })
+  })
+  it('refuse une offre inconnue et un lien qui n’est pas http(s)', () => {
+    expect(NouvelleFicheSchema.safeParse({ ...saisie, offre: 'autre' }).success).toBe(false)
+    expect(NouvelleFicheSchema.safeParse({ ...saisie, url_officielle: 'javascript:alert(1)' }).success).toBe(false)
   })
 })

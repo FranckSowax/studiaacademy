@@ -21,7 +21,7 @@ const ETAPES = [
   },
   {
     titre: 'Préparez-vous',
-    texte: 'Concours et certifications : préparation en ligne selon le temps restant. Bourses, stages et recrutements : dossier et entretien.',
+    texte: 'Concours et certifications : préparation en ligne selon le temps restant. Bourses, stages et recrutements : dossier et entretien. Certaines fiches proposent seulement l’aide à l’inscription.',
   },
   {
     titre: 'Candidatez sans erreur',
