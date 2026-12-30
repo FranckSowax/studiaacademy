@@ -1,9 +1,15 @@
 import Link from 'next/link'
-import { ArrowRight } from 'lucide-react'
+import { ArrowRight, CheckCircle2 } from 'lucide-react'
 import { ConcoursCard } from '@/components/concours/ConcoursCard'
 import { FriseEcheances } from '@/components/concours/FriseEcheances'
 import { type Concours, echeancesSurMois } from '@/lib/concours/regles'
 import { concoursAccueil } from '@/lib/concours/galerie-prepas'
+
+/** Promesse faite au visiteur : toute fiche publiée doit la respecter (nationalités et lieu précisés sur la fiche). */
+const CRITERES_SELECTION = [
+  'Inscription ou examen en ligne, ou sur place dans un centre agréé au Gabon.',
+  'Ouverts aux Gabonais et, sauf mention contraire sur la fiche, aux étudiants de la CEMAC.',
+]
 
 /**
  * Accueil — la seule section concours : prochaines dates, puis une carte par fiche avec le prix de sa préparation.
@@ -25,6 +31,15 @@ export function ConcoursProchesSection({ concours, aujourdHui }: { concours: Con
             <p className="mt-3 text-gray-600">
               Une préparation en ligne adaptée au temps qu’il vous reste, et une aide pour votre dossier d’inscription.
             </p>
+            <p className="mt-4 font-semibold text-gray-900">Nous les sélectionnons selon deux critères :</p>
+            <ul className="mt-2 space-y-2 text-gray-700">
+              {CRITERES_SELECTION.map((critere) => (
+                <li key={critere} className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#b8541c]" aria-hidden />
+                  <span>{critere}</span>
+                </li>
+              ))}
+            </ul>
           </div>
           <Link
             href="/concours"
