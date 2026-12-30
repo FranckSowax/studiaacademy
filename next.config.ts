@@ -7,6 +7,12 @@ const nextConfig: NextConfig = {
     // de 10 Mo et son enveloppe multipart (envoi des ressources de formation, un fichier par requête).
     proxyClientMaxBodySize: "12mb",
   },
+  async redirects() {
+    return [
+      // Programme retiré du site (30/12/2026) : les anciens liens et Google mènent aux formations.
+      { source: "/modules/universites-chinoises", destination: "/formations", permanent: true },
+    ];
+  },
   images: {
     remotePatterns: [
       {

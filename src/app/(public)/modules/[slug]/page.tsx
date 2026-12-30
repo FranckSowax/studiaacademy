@@ -18,7 +18,6 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { modules, getModuleBySlug } from '@/lib/modules'
-import { ChinaPassDetail } from '@/components/sections/ChinaPassDetail'
 import { AuditIADetail } from '@/components/sections/AuditIADetail'
 import type { Metadata } from 'next'
 import { WHATSAPP_NUMBER } from '@/lib/formations-ia'
@@ -164,9 +163,7 @@ export default async function ModulePage({ params }: Props) {
       </section>
 
       {/* Contenu détaillé : bloc dédié par module phare, sinon liste de features générique */}
-      {mod.slug === 'universites-chinoises' ? (
-        <ChinaPassDetail couleur={mod.couleur} />
-      ) : mod.slug === 'audit-ia-entreprises' ? (
+      {mod.slug === 'audit-ia-entreprises' ? (
         <AuditIADetail couleur={mod.couleur} />
       ) : (
         <section className="w-full py-16 bg-[#fbf8f3]">
