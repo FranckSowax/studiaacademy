@@ -117,7 +117,7 @@ export default async function ConcoursFichePage({ params }: Params) {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <Link href="/concours" className="inline-flex items-center gap-2 text-sm text-white/60 hover:text-[#f3a268]">
             <ArrowLeft className="h-4 w-4" aria-hidden />
-            Concours, certifications et recrutements
+            Concours, bourses, certifications et recrutements
           </Link>
           <div className="mt-6 flex flex-wrap items-center gap-2">
             <BadgeCategorie c={c} />
@@ -366,7 +366,9 @@ export default async function ConcoursFichePage({ params }: Params) {
                 ? 'Préparation à l’entretien'
                 : categorie === 'certification'
                   ? 'Préparation à l’examen'
-                  : 'Préparation au concours'}
+                  : categorie === 'bourse'
+                    ? 'Préparation à la bourse'
+                    : 'Préparation au concours'}
             </p>
             <p className="mt-3 rounded-2xl bg-[#faf7f2] p-4 text-sm text-gray-700">
               <span className={`mr-2 inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold ${info.couleur}`}>{info.libelle}</span>

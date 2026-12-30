@@ -20,7 +20,7 @@ export function ConcoursProchesSection({ concours, aujourdHui }: { concours: Con
         <div className="flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-2xl">
             <h2 className="font-heading text-3xl font-extrabold leading-tight md:text-[2.6rem]">
-              Prochains <span className="text-[#c4622a]">concours, certifications et recrutements</span>
+              Prochains <span className="text-[#c4622a]">concours, bourses, certifications et recrutements</span>
             </h2>
             <p className="mt-3 text-gray-600">
               Une préparation en ligne adaptée au temps qu’il vous reste, et une aide pour votre dossier d’inscription.
