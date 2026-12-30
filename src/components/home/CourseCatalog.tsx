@@ -129,7 +129,7 @@ export function LigneFormations({
       <div className="mb-4 flex items-baseline justify-between gap-3">
         <h3 id={`titre-${groupe.type}`} className="font-heading text-xl font-bold text-gray-900 md:text-2xl">
           {groupe.libelle}
-          <span className="ml-2 whitespace-nowrap align-middle text-sm font-medium text-gray-400">
+          <span className="ml-2 whitespace-nowrap align-middle text-sm font-medium text-gray-500">
             {n} formation{n > 1 ? 's' : ''}
           </span>
         </h3>

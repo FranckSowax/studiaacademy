@@ -54,22 +54,20 @@ function CartePrepaConcours({ p }: { p: CartePrepa }) {
             {LIBELLES_ECHEANCE[e.quoi]} : <span className="font-semibold text-gray-700">{dateLongue(e.date)}</span>
           </p>
         )}
-        {p.formules.length > 0 && (
-          <p className="mt-2 flex flex-wrap gap-1.5">
-            {p.formules.map((f) => (
-              <span key={f} className="rounded-full bg-[#f3ede3] px-2 py-0.5 text-[11px] font-semibold text-gray-700">
-                {LIBELLES_FORMULES[f]}
-              </span>
-            ))}
+        {p.formulePrix && (
+          <p className="mt-2">
+            <span className="rounded-full bg-[#f3ede3] px-2 py-0.5 text-xs font-semibold text-gray-700">
+              Formule {LIBELLES_FORMULES[p.formulePrix]} conseillée
+            </span>
           </p>
         )}
 
         <div className="mt-auto flex items-center justify-between border-t border-[#f3ede3] pt-3">
           <span className="font-heading text-base font-extrabold text-gray-900">
-            {p.prixDes !== null && p.prixDes > 0 ? (
+            {p.prix !== null && p.prix > 0 ? (
               <>
-                <span className="text-xs font-semibold text-gray-500">dès </span>
-                {formatNumber(p.prixDes)} <span className="text-xs font-semibold text-gray-500">FCFA</span>
+                {p.prixAPartirDe && <span className="text-xs font-semibold text-gray-500">dès </span>}
+                {formatNumber(p.prix)} <span className="text-xs font-semibold text-gray-500">FCFA</span>
               </>
             ) : (
               <span className="text-sm text-gray-500">Voir les formules</span>
@@ -103,9 +101,9 @@ export async function PrepasGallery() {
   return (
     <section id="categorie-preparation_concours" aria-labelledby="titre-galerie-prepas" className="mt-12 scroll-mt-24">
       <div className="mb-4 flex items-baseline justify-between gap-3">
-        <h3 id="titre-galerie-prepas" className="font-heading text-xl font-bold text-gray-900 md:text-2xl">
+        <h3 id="titre-galerie-prepas" className="min-w-0 break-words font-heading text-xl font-bold text-gray-900 md:text-2xl">
           {LIBELLES_TYPE_FORMATION.preparation_concours}
-          <span className="ml-2 whitespace-nowrap align-middle text-sm font-medium text-gray-400">
+          <span className="ml-2 whitespace-nowrap align-middle text-sm font-medium text-gray-500">
             {n} préparation{n > 1 ? 's' : ''}
           </span>
         </h3>

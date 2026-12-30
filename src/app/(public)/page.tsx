@@ -19,12 +19,13 @@ import {
   Users,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { BoutonWhatsApp } from '@/components/layout/BoutonWhatsApp'
 import { FAQSection } from '@/components/sections/FAQSection'
 import { MetiersIASection } from '@/components/sections/MetiersIASection'
 import { getFormationsParSecteur } from '@/lib/formations/secteur-formations'
 import { horsCollectionMetier } from '@/lib/formations/secteur-link'
 import { CourseCatalog, type CatalogFormation } from '@/components/home/CourseCatalog'
-import { TYPES_ACCUEIL } from '@/lib/formations/type-formation'
+import { regrouperParType, TYPES_ACCUEIL } from '@/lib/formations/type-formation'
 import { getPlacesFormations } from '@/lib/formations/places-data'
 import { HomeHeroSlider } from '@/components/home/HomeHeroSlider'
 import { ConcoursProchesSection } from '@/components/home/ConcoursProchesSection'
@@ -138,7 +139,7 @@ function CatalogSearch({ className = '' }: { className?: string }) {
       />
       <button
         type="submit"
-        className="flex-shrink-0 rounded-xl bg-gradient-to-r from-[#e97e42] to-[#d56a2e] px-5 py-3 text-sm font-bold text-white transition-shadow hover:shadow-lg hover:shadow-[#e97e42]/40"
+        className="flex-shrink-0 rounded-xl bg-gradient-to-r from-[#b8541c] to-[#a84d16] px-5 py-3 text-sm font-bold text-white transition-shadow hover:shadow-lg hover:shadow-[#e97e42]/40"
       >
         Rechercher
       </button>
@@ -297,21 +298,29 @@ export default async function HomePage() {
   events.sort((a, b) => a.date.getTime() - b.date.getTime())
   const agenda = events.slice(0, reglages.max)
   const nextEvent = agenda[0]
+  // Agenda vide : on ne montre que les journées IA, dont les dates se fixent sur demande.
+  const journeesSeules = !nextEvent && reglages.journeesIa
+
+  // Le nombre annoncé est celui des cartes visibles plus bas, pas celui de toutes les formations publiées.
+  const nbFormations = regrouperParType(formations, { types: TYPES_ACCUEIL }).reduce((n, g) => n + g.items.length, 0)
 
   const pillars = [
     {
       title: 'Formations en ligne',
       meta:
-        formations.length > 0
-          ? `${formations.length} formation${formations.length > 1 ? 's' : ''} disponible${formations.length > 1 ? 's' : ''}`
+        nbFormations > 0
+          ? `${nbFormations} formation${nbFormations > 1 ? 's' : ''} disponible${nbFormations > 1 ? 's' : ''}`
           : 'Catalogue en ouverture',
       href: '#formations',
     },
-    {
-      title: 'Événements Studia Academy',
-      meta: nextEvent ? `Prochaine date : ${fmt(nextEvent.date, { day: 'numeric', month: 'long' })}` : 'Prochaines dates à venir',
-      href: '#evenements',
-    },
+    // Sans date programmée, la porte mène aux concours plutôt qu'à un agenda vide.
+    nextEvent
+      ? {
+          title: 'Événements Studia Academy',
+          meta: `Prochaine date : ${fmt(nextEvent.date, { day: 'numeric', month: 'long' })}`,
+          href: '#evenements',
+        }
+      : { title: 'Concours et recrutements', meta: 'Dates, préparation, aide au dossier', href: '/concours' },
     {
       title: 'Diagnostic entreprise',
       // WHY: le diagnostic IA ne promet plus de rapport en 48 h ; il tient en un questionnaire de 8 minutes
@@ -344,7 +353,7 @@ export default async function HomePage() {
           <div className="absolute inset-0 bg-gradient-to-t from-[#0f0d0b] via-transparent to-[#0f0d0b]/60" />
           <div className="pointer-events-none absolute -right-24 top-16 h-[480px] w-[480px] rounded-full bg-[#e97e42]/20 blur-[120px]" />
 
-          <div className="relative mx-auto grid w-full max-w-7xl gap-12 px-4 pb-36 pt-32 sm:px-6 md:pt-40 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:px-8 lg:pb-44">
+          <div className="relative mx-auto grid grid-cols-1 w-full max-w-7xl gap-12 px-4 pb-36 pt-32 sm:px-6 md:pt-40 lg:grid-cols-[1.15fr_0.85fr] lg:items-center lg:px-8 lg:pb-44">
             <div>
               <p className="animate-fade-up inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-1.5 text-sm font-medium text-white backdrop-blur-md">
                 <Sparkles className="h-4 w-4 text-[#f3a268]" />
@@ -497,7 +506,7 @@ export default async function HomePage() {
             eyebrow="01 · Formations en ligne"
             title={
               <>
-                Nos formations, <span className="text-[#e97e42]">par format</span>
+                Nos formations, <span className="text-[#c4622a]">par format</span>
               </>
             }
             description="Ateliers et masterclass, formations courtes ou certifiantes : des cours IA concrets, à suivre à votre rythme."
@@ -540,35 +549,45 @@ export default async function HomePage() {
             eyebrow="02 · Agenda Studia Academy"
             title={
               <>
-                Rendez-vous <span className="text-[#e97e42]">en salle</span>, à Libreville
+                Rendez-vous <span className="text-[#c4622a]">en salle</span>, à Libreville
               </>
             }
-            description="Formations en présentiel, masterclass, présentations et événements : réservez votre place en ligne, les places sont limitées."
-            action={{ href: '/formations/presentiel', label: 'Tout l’agenda' }}
+            description={
+              journeesSeules
+                ? 'Des journées de formation à l’IA en présentiel, à la date qui vous convient.'
+                : 'Formations en présentiel, masterclass, présentations et événements : réservez votre place en ligne, les places sont limitées.'
+            }
+            action={
+              journeesSeules
+                ? { href: '/contact?sujet=presentiel', label: 'Demander une date' }
+                : { href: '/formations/presentiel', label: 'Tout l’agenda' }
+            }
           />
 
-          <div className={`grid gap-8 ${reglages.journeesIa ? 'lg:grid-cols-[1.1fr_0.9fr]' : ''}`}>
+          <div className={`grid grid-cols-1 gap-8 ${reglages.journeesIa && !journeesSeules ? 'lg:grid-cols-[1.1fr_0.9fr]' : ''}`}>
             {/* Agenda */}
-            <div>
-              <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-gray-500">
-                <CalendarDays className="h-4 w-4 text-[#e97e42]" />
-                Prochaines dates
-              </h3>
-              {agenda.length === 0 ? (
-                <div className="rounded-2xl border border-[#ece4d8] bg-white p-8 text-center">
-                  <p className="text-gray-500">Aucune date programmée pour le moment.</p>
-                  <Link href="/contact" className="mt-3 inline-block font-semibold text-[#a84d16] hover:underline">
-                    Être informé·e des prochaines dates
-                  </Link>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {agenda.map((e) => (
-                    <EventRow key={e.id} event={e} />
-                  ))}
-                </div>
-              )}
-            </div>
+            {!journeesSeules && (
+              <div>
+                <h3 className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-gray-500">
+                  <CalendarDays className="h-4 w-4 text-[#e97e42]" />
+                  Prochaines dates
+                </h3>
+                {agenda.length === 0 ? (
+                  <div className="rounded-2xl border border-[#ece4d8] bg-white p-8 text-center">
+                    <p className="text-gray-500">Aucune date programmée pour le moment.</p>
+                    <Link href="/contact" className="mt-3 inline-block font-semibold text-[#a84d16] hover:underline">
+                      Être informé·e des prochaines dates
+                    </Link>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {agenda.map((e) => (
+                      <EventRow key={e.id} event={e} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* Programmes des journées IA (masquables depuis /admin/accueil) */}
             {reglages.journeesIa && (
@@ -577,7 +596,7 @@ export default async function HomePage() {
                 <Users className="h-4 w-4 text-[#e97e42]" />
                 Les journées IA
               </h3>
-              <div className="grid grid-cols-2 gap-3">
+              <div className={`grid grid-cols-2 gap-3 ${journeesSeules ? 'lg:grid-cols-4' : ''}`}>
                 {formationsIA.map((f) => {
                   const next = nextFiaDate[f.slug]
                   return (
@@ -631,13 +650,13 @@ export default async function HomePage() {
       {/* ─── PARTENAIRES ───────────────────────────────────────────── */}
       <section className="w-full py-12">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <p className="mb-6 text-center text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
+          <p className="mb-6 text-center text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">
             Ils nous font confiance
           </p>
           <div className="flex flex-wrap items-center justify-center gap-x-10 gap-y-4">
             {['SOBRAGA', 'CAISTAB'].map(
               (partner) => (
-                <span key={partner} className="select-none text-sm font-semibold text-gray-400 md:text-base">
+                <span key={partner} className="select-none text-sm font-semibold text-gray-500 md:text-base">
                   {partner}
                 </span>
               ),
@@ -688,7 +707,7 @@ export default async function HomePage() {
             <div className="mt-9 flex flex-col gap-3 sm:flex-row">
               <Link
                 href="/entreprise/diagnostic"
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#e97e42] to-[#d56a2e] px-7 py-4 font-bold text-white transition-shadow hover:shadow-xl hover:shadow-[#e97e42]/30"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-[#b8541c] to-[#a84d16] px-7 py-4 font-bold text-white transition-shadow hover:shadow-xl hover:shadow-[#e97e42]/30"
               >
                 Lancer mon diagnostic gratuit
                 <ArrowRight className="h-5 w-5" />
@@ -767,7 +786,7 @@ export default async function HomePage() {
       <FAQSection />
 
       {/* ─── CTA FINAL ─────────────────────────────────────────────── */}
-      <section className="relative w-full overflow-hidden bg-gradient-to-br from-[#e97e42] via-[#d56a2e] to-[#c45a20] py-20 md:py-24">
+      <section className="relative w-full overflow-hidden bg-gradient-to-br from-[#c4622a] via-[#b8541c] to-[#a84d16] py-20 md:py-24">
         <div className="absolute left-0 top-0 h-64 w-64 rounded-full bg-white/10 blur-3xl" />
         <div className="absolute bottom-0 right-0 h-96 w-96 rounded-full bg-white/10 blur-3xl" />
 
@@ -776,8 +795,8 @@ export default async function HomePage() {
             Votre prochaine compétence commence ici
           </h2>
           <p className="mx-auto mt-5 max-w-xl text-lg text-white/90">
-            Créez votre compte, choisissez une formation et commencez dès aujourd&apos;hui — ou réservez votre place à
-            notre prochain événement.
+            Créez votre compte, choisissez une formation et commencez dès aujourd&apos;hui
+            {nextEvent ? ', ou réservez votre place à notre prochain événement.' : '.'}
           </p>
 
           <div className="mt-8 flex flex-col justify-center gap-4 sm:flex-row">
@@ -807,6 +826,8 @@ export default async function HomePage() {
           </div>
         </div>
       </section>
+
+      <BoutonWhatsApp message="Bonjour, je souhaite en savoir plus sur les formations Studia Academy" />
     </div>
   )
 }

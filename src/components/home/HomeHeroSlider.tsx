@@ -10,7 +10,7 @@ const SWIPE_THRESHOLD_PX = 48
 
 function Cta({ href, label }: { href: string; label: string }) {
   const className =
-    'group inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#e97e42] to-[#d56a2e] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#e97e42]/30 transition-shadow hover:shadow-xl hover:shadow-[#e97e42]/40 sm:px-8 sm:py-4 sm:text-base'
+    'group inline-flex items-center gap-2 rounded-2xl bg-gradient-to-r from-[#b8541c] to-[#a84d16] px-6 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#e97e42]/30 transition-shadow hover:shadow-xl hover:shadow-[#e97e42]/40 sm:px-8 sm:py-4 sm:text-base'
   const content = (
     <>
       {label}

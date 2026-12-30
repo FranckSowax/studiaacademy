@@ -51,9 +51,9 @@ export function BadgeStatut({ statut }: { statut: Statut }) {
 }
 
 /** Compte à rebours compact : « J-29 », « Aujourd'hui ». */
-export function Rebours({ jours }: { jours: number }) {
+export function Rebours({ jours, sombre = false }: { jours: number; sombre?: boolean }) {
   return (
-    <span className="font-heading text-2xl font-extrabold tabular-nums text-[#e97e42]">{jours === 0 ? 'Aujourd’hui' : `J-${jours}`}</span>
+    <span className={`font-heading text-2xl font-extrabold tabular-nums ${sombre ? 'text-[#f3a268]' : 'text-[#c4622a]'}`}>{jours === 0 ? 'Aujourd’hui' : `J-${jours}`}</span>
   )
 }
 
@@ -167,7 +167,7 @@ export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; a
         <BadgeZone zone={c.zone} />
         {/* La famille ne s'affiche que si elle précise la catégorie (sinon « Certification » deux fois). */}
         {LIBELLES_FAMILLES[c.famille] !== INFOS_CATEGORIES[categorieDe(c.famille)].libelle && (
-          <span className={`text-[11px] font-semibold uppercase tracking-wider ${sombre ? 'text-white/50' : 'text-gray-400'}`}>
+          <span className={`text-[11px] font-semibold uppercase tracking-wider ${sombre ? 'text-white/50' : 'text-gray-500'}`}>
             {LIBELLES_FAMILLES[c.famille]}
           </span>
         )}
@@ -195,7 +195,7 @@ export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; a
           )}
         </div>
         <div className="flex flex-shrink-0 items-center gap-2">
-          {e.jours !== null && <Rebours jours={e.jours} />}
+          {e.jours !== null && <Rebours jours={e.jours} sombre={sombre} />}
           <ArrowUpRight
             className="h-5 w-5 text-[#e97e42] transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5"
             aria-hidden

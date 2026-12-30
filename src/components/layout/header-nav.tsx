@@ -95,7 +95,7 @@ export function HeaderNav({ userEmail, fondClair = false }: HeaderNavProps) {
                     </Button>
                   </Link>
                   <Link href="/signup">
-                    <Button className="bg-gradient-to-r from-[#e97e42] to-[#d56a2e] hover:from-[#d56a2e] hover:to-[#c45a20] text-white text-sm shadow-md shadow-[#e97e42]/20 rounded-xl">
+                    <Button className="bg-gradient-to-r from-[#b8541c] to-[#a84d16] hover:from-[#a84d16] hover:to-[#8a3d12] text-white text-sm shadow-md shadow-[#e97e42]/20 rounded-xl">
                       S'inscrire
                       <ArrowRight className="ml-1.5 w-3.5 h-3.5" />
                     </Button>
@@ -103,7 +103,7 @@ export function HeaderNav({ userEmail, fondClair = false }: HeaderNavProps) {
                 </>
               ) : (
                 <Link href="/dashboard">
-                  <Button className="bg-gradient-to-r from-[#e97e42] to-[#d56a2e] text-white text-sm rounded-xl">
+                  <Button className="bg-gradient-to-r from-[#b8541c] to-[#a84d16] text-white text-sm rounded-xl">
                     Mon espace
                   </Button>
                 </Link>
@@ -177,7 +177,7 @@ export function HeaderNav({ userEmail, fondClair = false }: HeaderNavProps) {
                 </Button>
               </Link>
               <Link href="/signup" onClick={() => setMobileOpen(false)}>
-                <Button className="w-full bg-gradient-to-r from-[#e97e42] to-[#d56a2e] text-white rounded-xl">
+                <Button className="w-full bg-gradient-to-r from-[#b8541c] to-[#a84d16] text-white rounded-xl">
                   S'inscrire gratuitement
                   <ArrowRight className="ml-2 w-4 h-4" />
                 </Button>
@@ -185,7 +185,7 @@ export function HeaderNav({ userEmail, fondClair = false }: HeaderNavProps) {
             </>
           ) : (
             <Link href="/dashboard" onClick={() => setMobileOpen(false)}>
-              <Button className="w-full bg-gradient-to-r from-[#e97e42] to-[#d56a2e] text-white rounded-xl">
+              <Button className="w-full bg-gradient-to-r from-[#b8541c] to-[#a84d16] text-white rounded-xl">
                 Mon espace
               </Button>
             </Link>

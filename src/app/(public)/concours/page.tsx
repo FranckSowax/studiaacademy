@@ -2,6 +2,7 @@ export const dynamic = 'force-dynamic'
 
 import type { Metadata } from 'next'
 import { CalendarDays, FileCheck2, Timer } from 'lucide-react'
+import { BoutonWhatsApp } from '@/components/layout/BoutonWhatsApp'
 import { CalendrierConcours } from '@/components/concours/CalendrierConcours'
 import { aujourdhuiLibreville, type Categorie, CATEGORIES, trierCalendrier, type Zone, ZONES } from '@/lib/concours/regles'
 import { lireConcoursAvecCouvertures } from '@/lib/concours/galerie-prepas'
@@ -82,6 +83,7 @@ export default async function ConcoursPage({ searchParams }: { searchParams: Pro
           sources officielles : seule l’information publiée par l’organisateur fait foi.
         </p>
       </div>
+      <BoutonWhatsApp message="Bonjour, j’ai une question sur un concours, une certification ou un recrutement" />
     </div>
   )
 }

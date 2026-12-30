@@ -141,7 +141,7 @@ export function CalendrierConcours({ concours, aujourdHui, zoneInitiale = null, 
           {CATEGORIES.map((k) => (
             <button key={k} type="button" className={puce(categorie === k)} onClick={() => setCategorie(k)} aria-pressed={categorie === k}>
               {INFOS_CATEGORIES[k].pluriel}
-              <span className="ml-1.5 text-xs opacity-60">{parCategorie(k)}</span>
+              <span className="ml-1.5 text-xs opacity-80">{parCategorie(k)}</span>
             </button>
           ))}
         </div>
@@ -152,7 +152,7 @@ export function CalendrierConcours({ concours, aujourdHui, zoneInitiale = null, 
           {ZONES.map((z) => (
             <button key={z} type="button" className={puce(zone === z)} onClick={() => setZone(z)} aria-pressed={zone === z}>
               {LIBELLES_ZONES[z]}
-              <span className="ml-1.5 text-xs opacity-60">{parZone(z)}</span>
+              <span className="ml-1.5 text-xs opacity-80">{parZone(z)}</span>
             </button>
           ))}
         </div>
@@ -175,7 +175,7 @@ export function CalendrierConcours({ concours, aujourdHui, zoneInitiale = null, 
               <h2 id={`mois-${cle}`} className="mb-4 flex items-center gap-3 font-heading text-xl font-extrabold text-gray-900">
                 <span className="h-2 w-2 rounded-full bg-[#e97e42]" aria-hidden />
                 {cle === 'clos' ? 'Sessions closes' : libelleMois(cle)}
-                <span className="text-sm font-medium text-gray-400">{liste.length}</span>
+                <span className="text-sm font-medium text-gray-500">{liste.length}</span>
               </h2>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {liste.map((c) => (
