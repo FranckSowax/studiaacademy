@@ -111,7 +111,7 @@ export default async function MesFormationsPage() {
       .eq('is_published', true)
       .order('ordre', { ascending: true })
       .limit(6)
-    // Hors collection « Upgrade Métier », réservée à sa section de l'accueil.
+    // Hors ateliers métier.
     suggestions = ((data ?? []) as Formation[]).filter((f) => !estFormationMetier(f))
   }
 

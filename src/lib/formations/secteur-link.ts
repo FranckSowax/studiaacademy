@@ -23,8 +23,8 @@ export function estSecteurValide(valeur: string): boolean {
 }
 
 /**
- * Retire d'une liste les formations de la collection « Upgrade Métier » (celles rattachées à
- * un secteur) : elles ne s'affichent que dans leur section de l'accueil, jamais mêlées aux autres.
+ * Retire d'une liste les formations de la collection des ateliers métier (celles rattachées à
+ * un secteur) : sur l'accueil, elles ont leur propre section.
  */
 export function horsCollectionMetier<T extends { slug: string }>(
   formations: T[],
@@ -33,6 +33,24 @@ export function horsCollectionMetier<T extends { slug: string }>(
   if (collection.size === 0) return formations
   const slugs = new Set([...collection.values()].map((f) => f.slug))
   return formations.filter((f) => !slugs.has(f.slug))
+}
+
+/**
+ * Catalogue de /formations : les formations métier y sont des ateliers, rangés après les autres.
+ * Sans thématique saisie, l'atelier porte le nom de son secteur (affichage, recherche, filtre).
+ */
+export function avecAteliersMetier<T extends { slug: string; titre: string; categorie: string | null; type_formation?: string | null }>(
+  formations: readonly T[],
+  collection: Map<string, FormationSecteur>,
+): T[] {
+  const secteurs = new Map([...collection].map(([secteur, f]) => [f.slug, SECTEURS.find((s) => s.slug === secteur)?.label ?? null]))
+  const estAtelier = (f: T) => secteurs.has(f.slug) || estFormationMetier(f)
+  return [
+    ...formations.filter((f) => !estAtelier(f)),
+    ...formations
+      .filter(estAtelier)
+      .map((f) => ({ ...f, type_formation: 'atelier_masterclass', categorie: f.categorie?.trim() || (secteurs.get(f.slug) ?? null) })),
+  ]
 }
 
 /** Titre comparable : sans accents, sans ponctuation, en minuscules. */
@@ -47,7 +65,7 @@ function cleTitre(titre: string): string {
 
 const SECTEUR_PAR_TITRE = new Map(SECTEURS.map((s) => [cleTitre(s.formation.titre), s.slug]))
 
-/** Vrai si la formation fait partie de la collection « Upgrade Métier » (rattachée ou reconnue à son titre). */
+/** Vrai si la formation fait partie de la collection des ateliers métier (rattachée ou reconnue à son titre). */
 export function estFormationMetier(f: { titre: string; secteur_slug?: string | null }): boolean {
   return Boolean(f.secteur_slug) || SECTEUR_PAR_TITRE.has(cleTitre(f.titre))
 }

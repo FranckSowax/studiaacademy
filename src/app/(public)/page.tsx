@@ -227,7 +227,7 @@ export default async function HomePage() {
 
   // Mises en avant de /admin/accueil, montrées avec les formations.
   const slides = (slidesRes.data ?? []) as HomeSlide[]
-  // La collection « Upgrade Métier » ne se montre que dans sa section, pas dans le catalogue.
+  // Les ateliers métier ont leur propre section sur l'accueil.
   const formations = horsCollectionMetier(
     (formationsRes.data ?? []) as CatalogFormation[],
     await getFormationsParSecteur(),
@@ -430,7 +430,7 @@ export default async function HomePage() {
       {/* ─── STUDIA LIVE, en version courte ────────────────────────── */}
       <StudiaLiveSection />
 
-      {/* ─── UNE FORMATION PAR MÉTIER ──────────────────────────────── */}
+      {/* ─── ATELIERS PAR MÉTIER ───────────────────────────────────── */}
       <MetiersIASection />
 
       {/* ─── DIAGNOSTIC ENTREPRISE ET RÉFÉRENCES ─────────────────────────────── */}

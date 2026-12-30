@@ -1,7 +1,7 @@
 // ============================================
 // Offres proposables depuis la messagerie (pur — partagé serveur / interface)
 // ============================================
-// Formations en ligne, collection « Upgrade Métier » et événements à venir.
+// Formations en ligne, ateliers métier et événements à venir.
 // Les textes envoyés sont toujours reconstruits côté serveur à partir de la
 // base : ni titre ni prix ne viennent du navigateur.
 
@@ -35,7 +35,7 @@ export interface Offer {
 
 export const OFFER_GROUPS: { group: OfferGroup; label: string }[] = [
   { group: 'formation', label: 'Formations en ligne' },
-  { group: 'metier', label: 'Upgrade Métier' },
+  { group: 'metier', label: 'Ateliers métier' },
   { group: 'evenement', label: 'Événements' },
 ]
 
@@ -64,7 +64,7 @@ export function offerDate(iso: string | null): string | null {
 
 const KIND_LINE: Record<OfferGroup, string> = {
   formation: '🖥️ Formation en ligne, à votre rythme',
-  metier: '💼 Upgrade Métier — formation en ligne par secteur',
+  metier: '💼 Atelier en ligne, par métier',
   evenement: '🎟️ Événement en présentiel',
 }
 

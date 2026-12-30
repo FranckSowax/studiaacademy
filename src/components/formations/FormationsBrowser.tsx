@@ -161,9 +161,9 @@ export function FormationsBrowser({
           <PlayCircle className="mx-auto mb-3 h-12 w-12 text-gray-300" aria-hidden />
           <p className="text-gray-600">Aucune formation ne correspond à ces critères.</p>
           <p className="mt-2 text-sm text-gray-600">
-            Vous cherchez une formation IA pour votre métier ?{' '}
+            Vous cherchez un atelier IA pour votre métier ?{' '}
             <Link href="/#metiers" className="font-semibold text-[#a84d16] hover:underline">
-              Voir la collection Upgrade Métier
+              Voir les ateliers par métier
             </Link>
           </p>
         </div>

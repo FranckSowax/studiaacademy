@@ -35,8 +35,8 @@ describe('offerCard', () => {
     expect(card).not.toContain('⏱️')
   })
 
-  it('Upgrade Métier a sa propre ligne', () => {
-    expect(offerCard(offer({ group: 'metier' }))).toContain('💼 Upgrade Métier')
+  it('un atelier métier a sa propre ligne', () => {
+    expect(offerCard(offer({ group: 'metier' }))).toContain('💼 Atelier en ligne, par métier')
     expect(offerPrice({ price: 0 })).toBe('Gratuit')
   })
 })

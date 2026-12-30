@@ -11,7 +11,7 @@ const COLONNES = [
     titre: 'Formations',
     liens: [
       { label: 'Formations en ligne', href: '/formations' },
-      { label: 'Collection Upgrade Métier', href: '/#metiers' },
+      { label: 'Ateliers par métier', href: '/#metiers' },
       { label: 'Événements en présentiel', href: '/formations/presentiel' },
       { label: 'Studia Live', href: '/#studia-live' },
       { label: 'Devenir formateur', href: '/formateurs' },

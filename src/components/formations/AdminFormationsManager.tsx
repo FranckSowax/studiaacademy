@@ -138,7 +138,7 @@ export function AdminFormationsManager({
           <h2 className="text-3xl font-bold tracking-tight">Formations en ligne</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {chiffres.total} formation{chiffres.total > 1 ? 's' : ''} · {chiffres.publiees} publiée{chiffres.publiees > 1 ? 's' : ''} ·{' '}
-            {chiffres.brouillons} brouillon{chiffres.brouillons > 1 ? 's' : ''} · {chiffres.metier} Upgrade Métier
+            {chiffres.brouillons} brouillon{chiffres.brouillons > 1 ? 's' : ''} · {chiffres.metier} atelier{chiffres.metier > 1 ? 's' : ''} métier
           </p>
         </div>
         <div className="flex gap-2">
@@ -197,7 +197,7 @@ export function AdminFormationsManager({
               onChange={(e) => set('collection', e.target.value as CollectionFilter)}>
               <option value="all">Toutes les collections</option>
               <option value="catalogue">Catalogue</option>
-              <option value="metier">Upgrade Métier</option>
+              <option value="metier">Ateliers métier</option>
             </select>
             <select aria-label="Catégorie" value={filtres.categorie} className={SELECT}
               onChange={(e) => set('categorie', e.target.value)}>

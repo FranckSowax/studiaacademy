@@ -291,8 +291,8 @@ export function AdminFormationEditor({
 
           <Champ
             id="f-secteur"
-            label="Formation métier du secteur"
-            aide="Rattache cette formation à la fiche du secteur et à sa carte « Boostez votre métier » de l'accueil. Une seule formation par secteur : la précédente est détachée."
+            label="Atelier métier du secteur"
+            aide="Rattache cette formation à la fiche du secteur et à sa carte « Ateliers » de l'accueil. Une seule formation par secteur : la précédente est détachée."
           >
             <select
               id="f-secteur"

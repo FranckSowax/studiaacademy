@@ -1,23 +1,22 @@
 import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowRight, MessageCircle } from 'lucide-react'
-import { COLLECTION_METIER } from '@/components/formations/UpgradeMetierSticker'
 import { SECTEURS } from '@/lib/secteurs'
 
 const TUILE =
   'group flex h-full items-center gap-3 rounded-2xl border border-[#ece4d8] bg-white p-2.5 transition-colors hover:border-[#b8541c] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#e97e42] sm:p-3'
 
 /**
- * Section d'accueil « une formation par métier » : la liste des métiers, chacun menant à sa page
+ * Section d'accueil des ateliers métier : la liste des métiers, chacun menant à sa page
  * (programme, outils et tarif y sont détaillés).
  */
 export function MetiersIASection() {
   return (
     <section id="metiers" className="w-full scroll-mt-20 border-y border-[#f0ebe3] bg-[#fbf8f3] py-14 md:py-20">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <h2 className="font-heading text-3xl font-extrabold text-gray-900 md:text-4xl">L&apos;IA pour votre métier</h2>
+        <h2 className="font-heading text-3xl font-extrabold text-gray-900 md:text-4xl">Ateliers : l&apos;IA pour votre métier</h2>
         <p className="mt-3 max-w-2xl text-gray-600">
-          Collection {COLLECTION_METIER} : une formation par métier, à partir de situations réelles de votre travail.
+          Un atelier par métier, à partir de situations réelles de votre travail.
         </p>
 
         <ul className="mt-7 grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 sm:gap-3 lg:grid-cols-3">

@@ -56,7 +56,7 @@ interface OffersPanelProps {
 }
 
 /**
- * Catalogue de la messagerie : formations en ligne, Upgrade Métier et
+ * Catalogue de la messagerie : formations en ligne, ateliers métier et
  * événements. Chaque offre se propose dans le brouillon ou s'ajoute à une
  * sélection (le panier), envoyée ensuite au client par WhatsApp.
  */

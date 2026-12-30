@@ -100,7 +100,7 @@ export function DashboardFormations() {
           .eq('is_published', true)
           .order('ordre', { ascending: true })
           .limit(8)
-        // Hors collection « Upgrade Métier », réservée à sa section de l'accueil.
+        // Hors ateliers métier.
         if (active) setSuggestions(((data ?? []) as Formation[]).filter((f) => !estFormationMetier(f)))
       }
 

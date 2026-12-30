@@ -155,7 +155,8 @@ describe('catégories', () => {
   it('offerCategory : rubrique, sinon collection', () => {
     expect(offerCategory({ group: 'formation', category: 'Langues' })).toBe('Langues')
     expect(offerCategory({ group: 'formation', category: null })).toBe('Formations en ligne')
-    expect(offerCategory({ group: 'metier', category: 'Langues' })).toBe('Upgrade Métier')
+    expect(normalizeDripConfig({ categories: ['Langues', 'Upgrade Métier'] }).categories).toEqual(['Langues', 'Ateliers métier'])
+    expect(offerCategory({ group: 'metier', category: 'Langues' })).toBe('Ateliers métier')
     expect(offerCategory({ group: 'evenement' })).toBe('Événements')
   })
   it('publishableCategories : sans couverture → exclue ; ordre formations, métier, événements', () => {
@@ -166,7 +167,7 @@ describe('catégories', () => {
       offer(4, { coverUrl: null, category: 'Vide' }),
       offer(5),
     ]
-    expect(publishableCategories(list).map((c) => c.name)).toEqual(['Langues', 'Bureautique', 'Upgrade Métier', 'Événements'])
+    expect(publishableCategories(list).map((c) => c.name)).toEqual(['Langues', 'Bureautique', 'Ateliers métier', 'Événements'])
     expect(publishableCategories(list, ['bureautique']).map((c) => c.name)).toEqual(['Bureautique'])
   })
   it('pickIndex : curseur négatif, supérieur au total, liste vide', () => {

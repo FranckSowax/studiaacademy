@@ -38,7 +38,7 @@ export type RecommendationsResult =
 
 const GROUP_LABEL: Record<Offer['group'], string> = {
   formation: 'Formation en ligne',
-  metier: 'Upgrade Métier (en ligne)',
+  metier: 'Atelier métier (en ligne)',
   evenement: 'Événement en présentiel',
 }
 
