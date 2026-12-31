@@ -180,16 +180,6 @@ export default async function ConcoursFichePage({ params }: Params) {
 
       <div className="mx-auto grid max-w-7xl grid-cols-1 gap-8 px-4 py-12 sm:px-6 lg:grid-cols-[1fr_420px] lg:px-8">
         <div className="space-y-5">
-          {alerte && (
-            <AlerteDate
-              concoursId={c.id}
-              slug={c.slug}
-              verifieeLe={verifieeLe}
-              connecte={connecte}
-              alerte={alerte}
-              lienSecours={lienWhatsApp(`Bonjour, prévenez-moi quand les dates seront publiées : ${c.intitule}`)}
-            />
-          )}
           {prepa?.cover && (
             <div className="relative aspect-[16/9] w-full overflow-hidden rounded-2xl border border-[#ece4d8] bg-white">
               <Image
@@ -339,6 +329,17 @@ export default async function ConcoursFichePage({ params }: Params) {
                 </p>
               )}
             </Bloc>
+          )}
+
+          {alerte && (
+            <AlerteDate
+              concoursId={c.id}
+              slug={c.slug}
+              verifieeLe={verifieeLe}
+              connecte={connecte}
+              alerte={alerte}
+              lienSecours={lienWhatsApp(`Bonjour, prévenez-moi quand les dates seront publiées : ${c.intitule}`)}
+            />
           )}
 
           {c.pieces.length > 0 && (
