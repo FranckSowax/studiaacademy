@@ -167,8 +167,8 @@ export default async function ConcoursFichePage({ params }: Params) {
             )}
             {alerte && (
               <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-6 py-5">
-                <p className="font-semibold text-red-400">Date pas encore publiée</p>
-                {verifieeLe && <p className="mt-1 text-sm text-red-400">Vérifiée le {verifieeLe}</p>}
+                <p className="font-semibold">Date pas encore publiée</p>
+                {verifieeLe && <p className="mt-1 text-sm font-semibold text-red-400">Vérifiée le {verifieeLe}</p>}
                 <a href="#alerte" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-[#f3a268] underline underline-offset-4">
                   Me prévenir sur WhatsApp
                 </a>
@@ -244,9 +244,9 @@ export default async function ConcoursFichePage({ params }: Params) {
               ))}
             </ul>
             {note && (
-              <p className={`mt-3 ${alerte ? 'font-semibold text-red-700' : ''}`}>
+              <p className="mt-3">
                 {note}
-                {alerte && verifieeLe && ` Vérifié le ${verifieeLe}.`}
+                {alerte && verifieeLe && <span className="font-semibold text-red-700"> Vérifié le {verifieeLe}.</span>}
               </p>
             )}
           </Bloc>

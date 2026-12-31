@@ -44,8 +44,8 @@ export function AlerteDate({ concoursId, slug, verifieeLe, connecte, alerte, lie
 
   return (
     <section id="alerte" aria-labelledby="alerte-titre" className="scroll-mt-24 rounded-2xl border-2 border-[#e97e42] bg-white p-6">
-      <h2 id="alerte-titre" className="flex items-center gap-2 font-heading text-lg font-extrabold text-red-700">
-        <CalendarSearch className="h-5 w-5 shrink-0" aria-hidden />
+      <h2 id="alerte-titre" className="flex items-center gap-2 font-heading text-lg font-extrabold text-gray-900">
+        <CalendarSearch className="h-5 w-5 shrink-0 text-[#c4622a]" aria-hidden />
         Date pas encore publiée
       </h2>
       {verifieeLe && <p className="mt-1 text-sm font-semibold text-red-700">Vérifiée le {verifieeLe}</p>}
