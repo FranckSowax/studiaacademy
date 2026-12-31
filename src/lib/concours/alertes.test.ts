@@ -5,7 +5,7 @@ const envoi = vi.hoisted(() => ({ sendSiteFollowUp: vi.fn() }))
 vi.mock('@/lib/inbox/site-request', () => envoi)
 
 import { enregistrerVerifications, passerAlertesConcours } from './alertes'
-import { attendDate, dateAnnoncable, messageDatePubliee, VerificationSchema } from './alertes-regles'
+import { attendDate, dateAnnoncable, messageDatePubliee, noteSansVerification, VerificationSchema } from './alertes-regles'
 
 const JOUR = '2026-12-31'
 const MIDI = new Date('2026-12-31T11:00:00Z')
@@ -28,6 +28,17 @@ describe('dateAnnoncable', () => {
     expect(dateAnnoncable({ ...datee, statut: 'a_confirmer' }, JOUR)).toBe(false)
     expect(dateAnnoncable({ ...datee, date_ouverture: null }, JOUR)).toBe(false)
     expect(dateAnnoncable({ ...datee, statut: 'ouvert', date_limite: '2026-12-01' }, JOUR)).toBe(false)
+  })
+})
+
+describe('noteSansVerification', () => {
+  it('retire la date figée et garde le reste', () => {
+    expect(noteSansVerification("L'avis n'est pas encore publié (vérifié le 21/12/2026). Préparez-vous dès maintenant.")).toBe(
+      "L'avis n'est pas encore publié. Préparez-vous dès maintenant.",
+    )
+    expect(noteSansVerification('Avis publiés au fil de l’eau (site officiel).')).toBe('Avis publiés au fil de l’eau (site officiel).')
+    expect(noteSansVerification('(vérifiée le 21 décembre 2026)')).toBeNull()
+    expect(noteSansVerification(null)).toBeNull()
   })
 })
 

@@ -28,7 +28,7 @@ import {
   selectionParEntretien,
 } from '@/lib/concours/regles'
 import { lireAlerte } from '@/lib/concours/alertes'
-import { attendDate } from '@/lib/concours/alertes-regles'
+import { attendDate, noteSansVerification } from '@/lib/concours/alertes-regles'
 import { lireConcoursPublie } from '@/lib/concours/service'
 import { dureeFormule, dureesPrepa, FORMULES, fusionnerPrepa, LIBELLES_FORMULES, lirePrepasConcours, lireProgrammePrepa } from '@/lib/concours/preparation'
 import { codeLiveActif } from '@/lib/studia-live/lancement'
@@ -116,6 +116,7 @@ export default async function ConcoursFichePage({ params }: Params) {
   // Concours sans date : dernière vérification de l'agent, et alerte WhatsApp pour les inscrits.
   const alerte = attendDate(c, aujourdHui) ? await lireAlerte(admin, c.id, user?.id ?? null) : null
   const verifieeLe = c.date_verif ? dateLongue(c.date_verif) : null
+  const note = noteSansVerification(c.dates_note)
 
   const video = lecteurVideo(prepa?.videoUrl ?? c.prepa_video_url)
   const categorie = categorieDe(c.famille)
@@ -166,8 +167,8 @@ export default async function ConcoursFichePage({ params }: Params) {
             )}
             {alerte && (
               <div className="rounded-2xl border border-white/10 bg-white/[0.05] px-6 py-5">
-                <p className="font-semibold">Date pas encore publiée</p>
-                {verifieeLe && <p className="mt-1 text-sm text-white/70">Vérifiée le {verifieeLe}</p>}
+                <p className="font-semibold text-red-400">Date pas encore publiée</p>
+                {verifieeLe && <p className="mt-1 text-sm text-red-400">Vérifiée le {verifieeLe}</p>}
                 <a href="#alerte" className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-[#f3a268] underline underline-offset-4">
                   Me prévenir sur WhatsApp
                 </a>
@@ -242,7 +243,12 @@ export default async function ConcoursFichePage({ params }: Params) {
                 </li>
               ))}
             </ul>
-            {c.dates_note && <p className="mt-3">{c.dates_note}</p>}
+            {note && (
+              <p className={`mt-3 ${alerte ? 'font-semibold text-red-700' : ''}`}>
+                {note}
+                {alerte && verifieeLe && ` Vérifié le ${verifieeLe}.`}
+              </p>
+            )}
           </Bloc>
 
           {prepa && (

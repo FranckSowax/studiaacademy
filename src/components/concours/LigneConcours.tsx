@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { BellRing, ChevronRight } from 'lucide-react'
 import { type FicheCalendrier, phraseEcheance } from '@/lib/concours/calendrier'
-import { attendDate } from '@/lib/concours/alertes-regles'
+import { attendDate, noteSansVerification } from '@/lib/concours/alertes-regles'
 import { dateLongue, type Echeance, prochaineEcheance, statutAffiche } from '@/lib/concours/regles'
 import { BadgeCategorie, LogoInstitution } from './ConcoursCard'
 import { PrixPrepa } from './PrixPrepa'
@@ -52,7 +52,7 @@ export function LigneConcours({ c, aujourdHui }: { c: FicheCalendrier; aujourdHu
   const datee = ouverte && e.date !== null
   const aPrevenir = attendDate(c, aujourdHui)
   // Le titre du groupe dit déjà « Dates pas encore publiées » : la note ne s'affiche que si elle ajoute quelque chose.
-  const note = c.dates_note?.startsWith('Dates pas encore publiées') ? null : c.dates_note
+  const note = c.dates_note?.startsWith('Dates pas encore publiées') ? null : noteSansVerification(c.dates_note)
   const info = !ouverte ? 'Session close' : datee ? phraseEcheance(e) : statut === 'permanent' ? 'Examen toute l’année, à la date de votre choix' : note
   return (
     <li className="group relative flex items-start gap-3.5 rounded-2xl border border-[#ece4d8] bg-white p-3.5 transition-colors focus-within:border-[#b8541c] hover:border-[#b8541c]">
@@ -67,9 +67,9 @@ export function LigneConcours({ c, aujourdHui }: { c: FicheCalendrier; aujourdHu
           <BadgeCategorie c={c} />
           <span className="min-w-0 truncate">{c.organisme}</span>
         </p>
-        {info && <p className={`mt-1 line-clamp-2 text-sm ${datee ? `font-semibold ${couleurEcheance(e)}` : 'text-gray-600'}`}>{info}</p>}
+        {info && <p className={`mt-1 line-clamp-2 text-sm ${datee ? `font-semibold ${couleurEcheance(e)}` : aPrevenir ? 'text-red-700' : 'text-gray-600'}`}>{info}</p>}
         {aPrevenir && c.date_verif && (
-          <p className="mt-1 text-sm text-gray-600">Date pas encore publiée, vérifiée le {dateLongue(c.date_verif)}</p>
+          <p className="mt-1 text-sm font-semibold text-red-700">Date pas encore publiée, vérifiée le {dateLongue(c.date_verif)}</p>
         )}
         <div className="mt-1 flex flex-wrap items-center gap-x-4">
           <p className="text-sm font-semibold text-[#a84d16]">

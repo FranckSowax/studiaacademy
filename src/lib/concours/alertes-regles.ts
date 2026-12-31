@@ -25,6 +25,17 @@ export function dateAnnoncable(c: Dates & Pick<Concours, 'fiabilite'>, aujourdHu
   return c.fiabilite === 'officiel' && (s === 'ouvert' || s === 'prevu') && prochaineEcheance(c, aujourdHui).date !== null
 }
 
+/**
+ * Note de dates sans la mention « (vérifié le …) » écrite à la main.
+ * WHY: la date de vérification s'affiche à côté et change chaque jour ; une date figée dans le texte la contredirait.
+ *
+ * @example
+ * noteSansVerification('Avis pas encore publié (vérifié le 21/12/2026). Préparez-vous.') // 'Avis pas encore publié. Préparez-vous.'
+ */
+export function noteSansVerification(note: string | null): string | null {
+  return note?.replace(/\s*\((?:date\s+)?vérifiée?s?\s+le\s+[^)]*\)/giu, '').trim() || null
+}
+
 /** Message WhatsApp envoyé quand la date est publiée. */
 export function messageDatePubliee(
   c: Pick<Concours, 'intitule' | 'slug' | 'date_ouverture' | 'date_limite' | 'date_epreuve'>,
