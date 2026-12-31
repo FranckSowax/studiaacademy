@@ -16,6 +16,7 @@ import {
   type Statut,
   type Zone,
 } from '@/lib/concours/regles'
+import { attendDate, noteSansVerification } from '@/lib/concours/alertes-regles'
 import { PrixPrepa } from './PrixPrepa'
 
 const TONS_STATUT: Record<Statut, string> = {
@@ -155,6 +156,8 @@ export function LogoInstitution({ c }: { c: Pick<Concours, 'image_url' | 'organi
 export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; aujourdHui: string; sombre?: boolean }) {
   const e = prochaineEcheance(c, aujourdHui)
   const statut = statutAffiche(c, aujourdHui)
+  const note = noteSansVerification(c.dates_note)
+  const tonNote = attendDate(c, aujourdHui) ? (sombre ? 'text-red-400' : 'text-red-700') : sombre ? 'text-white/50' : 'text-gray-500'
   return (
     <Link
       href={`/concours/${c.slug}`}
@@ -192,8 +195,8 @@ export function ConcoursCard({ c, aujourdHui, sombre = false }: { c: Concours; a
           ) : (
             <>
               <BadgeStatut statut={statut} />
-              {c.dates_note && (
-                <p className={`mt-1.5 line-clamp-2 text-xs ${sombre ? 'text-white/50' : 'text-gray-500'}`}>{c.dates_note}</p>
+              {note && (
+                <p className={`mt-1.5 line-clamp-2 text-xs ${tonNote}`}>{note}</p>
               )}
             </>
           )}
