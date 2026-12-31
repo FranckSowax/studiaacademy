@@ -19,6 +19,7 @@ import {
   statutAffiche,
   type Concours,
 } from '@/lib/concours/regles'
+import { attendDate } from '@/lib/concours/alertes-regles'
 import { formatNumber } from '@/lib/utils'
 import { DATES_ALERT_REPEAT_TEXT, DATES_ALERT_TEXT } from './prompt'
 import { jadeTextProblem, type ThreadLine } from './rules'
@@ -34,6 +35,9 @@ const plat = (t: string) =>
     .toLowerCase()
     .replace(/[\s\u00a0\u202f]+/g, ' ')
     .trim()
+
+/** Encart de la page où l'on s'inscrit à l'alerte « date publiée » (AlerteDate.tsx). */
+const pageAlerte = (page: string) => `${page}#alerte`
 
 export const pageConcours = (c: Pick<Concours, 'slug'>, siteUrl: string) => `${siteUrl}/concours/${c.slug}`
 
@@ -88,6 +92,7 @@ export function ficheEnTexte(c: Concours, siteUrl: string, now: Date): string {
         : `Standard ${fcfa(c.prepa_prix_fcfa)}, Intensif ${fcfa(prixParcours(c.prepa_prix_fcfa, 'intensif') ?? 0)}, Commando ${fcfa(prixParcours(c.prepa_prix_fcfa, 'commando') ?? 0)} ; aide à l'inscription seule : ${fcfa(PRIX_INSCRIPTION_SEULE)}`
   const lignes: Array<[string, string | null]> = [
     ['Page', pageConcours(c, siteUrl)],
+    ['Alerte WhatsApp', attendDate(c, jour) ? pageAlerte(pageConcours(c, siteUrl)) : null],
     ['Organisme', c.organisme],
     ['Présentation', c.resume],
     ['Statut', LIBELLES_STATUTS[statutAffiche(c, jour)]],
@@ -122,6 +127,11 @@ export function reponseAlerte(c: Concours | null, repete: boolean, siteUrl: stri
     return `${salut}${c.intitule} : ${dates.join(', ')}.${reserve}\n\nLes conditions et les pièces à réunir sont ici : ${page}`
   }
   if (statut === 'permanent') return `${salut}${c.intitule} : c’est ouvert toute l’année, vous choisissez votre date. Les détails sont ici : ${page}`
+  if (attendDate(c, jour)) {
+    return repete
+      ? `${c.intitule} : les dates ne sont pas encore publiées. Pour l’alerte WhatsApp, c’est ici : ${pageAlerte(page)}`
+      : `Bonjour. ${c.intitule} : les dates ne sont pas encore publiées, nous les vérifions tous les jours.\n\nPour recevoir un message WhatsApp dès leur publication, créez un compte gratuit et indiquez votre numéro ici : ${pageAlerte(page)}\n\nNous les annoncerons aussi sur nos réseaux sociaux.`
+  }
   const etat =
     statut === 'clos'
       ? 'les inscriptions sont closes et les dates de la prochaine session ne sont pas encore publiées.'

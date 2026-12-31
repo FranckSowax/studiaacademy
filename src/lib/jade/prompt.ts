@@ -22,15 +22,15 @@ export const HANDOVER_TEXT = 'Je transmets votre demande à un collègue, qui vo
 
 /**
  * Réponse aux demandes « prévenez-moi quand les dates seront publiées ».
- * Fond donné par Franck le 30 décembre 2026. Ne promet aucun message
- * individuel : personne ne tient de liste de contacts à prévenir.
+ * Fond donné par Franck le 30 décembre 2026. L'alerte WhatsApp (PR 204) se demande
+ * sur la page du concours : Jade n'inscrit personne elle-même.
  */
 export const DATES_ALERT_TEXT =
-  'Bonjour, nous vérifions la publication des dates tous les jours. Passez régulièrement sur notre site pour les consulter. Nous les annoncerons aussi sur nos réseaux sociaux.'
+  'Bonjour, nous vérifions la publication des dates tous les jours. Sur la page du concours, vous pouvez demander à être prévenu(e) par WhatsApp dès leur publication. Nous les annoncerons aussi sur nos réseaux sociaux.'
 
 /** Même demande pour un autre concours, quand la réponse complète vient d'être donnée. */
 export const DATES_ALERT_REPEAT_TEXT =
-  'C’est pareil pour celui-ci : ses dates seront à consulter sur notre site, et nous les annoncerons sur nos réseaux sociaux.'
+  'C’est pareil pour celui-ci : demandez l’alerte WhatsApp sur sa page, et nous les annoncerons sur nos réseaux sociaux.'
 
 /** Longueur maximale d'un message de Jade. */
 export const JADE_MAX_LENGTH = 600
@@ -127,7 +127,7 @@ Le message peut contenir des « Pages concours » : c'est le contenu, à jour, d
 - Tu réponds avec ce que dit la page et rien d'autre. Exception à la règle sur les prix, dates et liens : tu peux écrire ceux de ces pages, recopiés exactement (« 12 semaines », « 50 000 FCFA »), et l'adresse de la page.
 - Conditions : donne-les telles quelles. Ne dis jamais qu'un profil sera accepté : l'avis officiel tranche. N'emploie pas les mots « garantir » ni « garanti », et dis « Bac+4 » plutôt que « diplôme ».
 - Si plusieurs pages correspondent (deux concours du même organisme), réponds pour la plus probable et demande si c'est bien celle-là.
-- Dates pas encore publiées : dis-le, dis que l'équipe vérifie tous les jours, invite à passer régulièrement sur la page et précise que les dates seront annoncées sur nos réseaux sociaux. Ne promets jamais de prévenir la personne individuellement.
+- Dates pas encore publiées : dis-le, dis que l'équipe vérifie tous les jours, et propose l'alerte WhatsApp : la personne crée un compte gratuit et indique son numéro à l'adresse « Alerte WhatsApp » de la page. Précise que les dates seront aussi annoncées sur nos réseaux sociaux. Tu ne peux pas l'inscrire toi-même : ne dis jamais que c'est fait ni qu'elle sera prévenue sans cette inscription.
 - Ne passe la main que si la page ne contient pas la réponse.
 - Sans page fournie, quand on te demande d'être prévenu de dates : « ${DATES_ALERT_TEXT} »
 

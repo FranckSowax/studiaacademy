@@ -201,7 +201,7 @@ describe('Jade — de bout en bout (fausse base)', () => {
     tables.wa_messages.splice(0, 1, alerte('a1', '2026-12-20T14:59:30.000Z', beac.intitule))
     const d = deps(db, { action: 'none' })
     await jadeOnClientMessage('conv', 'a1', d)
-    expect(d.sendText.mock.calls[0]).toEqual(['241@c.us', expect.stringMatching(/pas encore publiées.*tous les jours.*réseaux sociaux[^]*\/concours\/concours-beac-aes$/)])
+    expect(d.sendText.mock.calls[0]).toEqual(['241@c.us', expect.stringMatching(/pas encore publiées.*tous les jours[^]*\/concours\/concours-beac-aes#alerte[^]*réseaux sociaux/)])
     tables.concours[0].date_limite = '2027-02-15'
     await jadeOnClientMessage('conv', 'a1', d)
     expect(d.sendText.mock.calls[1]).toEqual(['241@c.us', expect.stringContaining('clôture des inscriptions le 15 février 2027')])
