@@ -67,9 +67,11 @@ export function LigneConcours({ c, aujourdHui }: { c: FicheCalendrier; aujourdHu
           <BadgeCategorie c={c} />
           <span className="min-w-0 truncate">{c.organisme}</span>
         </p>
-        {info && <p className={`mt-1 line-clamp-2 text-sm ${datee ? `font-semibold ${couleurEcheance(e)}` : aPrevenir ? 'text-red-700' : 'text-gray-600'}`}>{info}</p>}
+        {info && <p className={`mt-1 line-clamp-2 text-sm ${datee ? `font-semibold ${couleurEcheance(e)}` : 'text-gray-600'}`}>{info}</p>}
         {aPrevenir && c.date_verif && (
-          <p className="mt-1 text-sm font-semibold text-red-700">Date pas encore publiée, vérifiée le {dateLongue(c.date_verif)}</p>
+          <p className="mt-1 text-sm text-gray-600">
+            Date pas encore publiée, <span className="font-semibold text-red-700">vérifiée le {dateLongue(c.date_verif)}</span>
+          </p>
         )}
         <div className="mt-1 flex flex-wrap items-center gap-x-4">
           <p className="text-sm font-semibold text-[#a84d16]">
