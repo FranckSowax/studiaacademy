@@ -18,6 +18,11 @@ export const JADE_IDENTITY: InboxIdentity = { id: 'jade', name: 'Jade', role: 'c
 /** Attente avant de répondre : le client écrit souvent en plusieurs messages. */
 export const JADE_DEBOUNCE_MS = 8_000
 
+/** Le client attend depuis ce délai sans réponse de l'équipe : Jade reprend la conversation. */
+export const JADE_RESUME_MS = 30 * 60_000
+/** Au-delà, Jade ne reprend plus d'elle-même : la conversation est restée trop longtemps sans suite. */
+export const JADE_RESUME_MAX_MS = 6 * 3_600_000
+
 /** Arrêt d'urgence par variable d'environnement : JADE_DISABLED=true. */
 export function jadeForcedOff(env: Record<string, string | undefined> = process.env): boolean {
   return /^(1|true|yes|oui)$/i.test(env.JADE_DISABLED?.trim() ?? '')
@@ -36,6 +41,37 @@ export const HANDOVER_REASONS = [
   'autre',
 ] as const
 export type HandoverReason = (typeof HANDOVER_REASONS)[number]
+
+/** Motifs réservés à l'équipe : Jade ne reprend pas tant qu'une personne n'a pas répondu. */
+const TEAM_ONLY = new Set<string>(['plainte', 'paiement', 'remise', 'entreprise', 'prise_en_charge', 'demande_humain'] satisfies HandoverReason[])
+
+/** Dernière transmission à l'équipe, par Jade ou par l'agent du Terminal. */
+export interface Handover {
+  at: string
+  teamOnly: boolean
+}
+
+export interface JournalEntry {
+  action: string
+  at: string
+  details: Record<string, unknown>
+}
+
+/**
+ * Ce que le journal d'une conversation dit à Jade : dernière transmission,
+ * dernière reprise suivie d'une réponse, dernière tentative de reprise.
+ * L'agent du Terminal ne transmet que des sujets réservés à l'équipe.
+ */
+export function readJournal(entries: readonly JournalEntry[]): { handover: Handover | null; resumedAt: string | null; resumeTriedAt: string | null } {
+  const sorted = [...entries].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+  const handover = sorted.find((e) => e.action === 'jade.handover' || e.action === 'agent.handover')
+  const resumes = sorted.filter((e) => e.action === 'jade.resume')
+  return {
+    handover: handover ? { at: handover.at, teamOnly: handover.action === 'agent.handover' || TEAM_ONLY.has(String(handover.details.reason)) } : null,
+    resumedAt: resumes.find((e) => e.details.result === 'replied')?.at ?? null,
+    resumeTriedAt: resumes[0]?.at ?? null,
+  }
+}
 
 export type JadeDecision =
   | { action: 'reply'; text: string; offers: string[] }
@@ -134,6 +170,8 @@ export function answersAlertDirectly(messageId: string, lines: readonly ThreadLi
   return true
 }
 
+const AUTOMATED = new Set<string | null>([JADE_IDENTITY.id, AGENT_TERMINAL.id])
+
 export interface TurnInput {
   /** Message du client qui a déclenché Jade. */
   messageId: string
@@ -142,8 +180,12 @@ export interface TurnInput {
   now: Date
   /** Heures de silence de Jade après un message d'un humain de l'équipe ou un passage de main. */
   quietHours: number
-  /** Dernier passage de main de Jade dans la conversation (ISO), ou null. */
-  lastHandoverAt: string | null
+  /** Dernière transmission à l'équipe dans la conversation, ou null. */
+  handover: Handover | null
+  /** Dernière reprise par Jade (ISO) : ce qui la faisait taire avant ne compte plus. */
+  resumedAt?: string | null
+  /** Passage de reprise : le client attend depuis JADE_RESUME_MS sans réponse de l'équipe. */
+  resume?: boolean
   /** Le client a demandé à ne plus être contacté. */
   stopped: boolean
   /** Réponses de Jade dans les dernières 24 h, et plafond. */
@@ -166,11 +208,17 @@ export function turnSkipReason(input: TurnInput): SkipReason | null {
   const after = sorted.slice(sorted.indexOf(lastClient) + 1)
   if (after.some((l) => l.fromMe)) return 'already_answered'
 
-  const quietSince = input.now.getTime() - input.quietHours * 3_600_000
+  const time = (iso: string) => new Date(iso).getTime()
+  const resumedAt = input.resumedAt ? time(input.resumedAt) : 0
+  const silences = (at: number) => at >= input.now.getTime() - input.quietHours * 3_600_000 && at > resumedAt
   // Un humain de l'équipe (interface ou téléphone) a écrit récemment : il a la main.
   // L'agent du Terminal n'est pas un humain : si le Mac s'arrête, Jade doit pouvoir reprendre.
-  if (sorted.some((l) => l.fromMe && l.sentBy !== JADE_IDENTITY.id && l.sentBy !== AGENT_TERMINAL.id && new Date(l.sentAt).getTime() >= quietSince)) return 'human_active'
-  if (input.lastHandoverAt && new Date(input.lastHandoverAt).getTime() >= quietSince) return 'handed_over'
+  const humanAt = Math.max(0, ...sorted.filter((l) => l.fromMe && !AUTOMATED.has(l.sentBy)).map((l) => time(l.sentAt)))
+  if (!input.resume && silences(humanAt)) return 'human_active'
+  if (input.handover && silences(time(input.handover.at))) {
+    // À la reprise, seul un sujet réservé à l'équipe et resté sans réponse d'une personne arrête Jade.
+    if (!input.resume || (input.handover.teamOnly && humanAt < time(input.handover.at))) return 'handed_over'
+  }
 
   if (!lastClient.text?.trim()) return 'no_text'
   const previous = sorted.slice(0, sorted.indexOf(lastClient)).reverse().find((l) => l.fromMe)

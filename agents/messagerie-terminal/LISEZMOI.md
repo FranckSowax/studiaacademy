@@ -24,7 +24,7 @@ Relève toutes les 3 minutes aux heures de pointe, 5 ou 10 sinon, pause de 1 h 3
 
 ## Ce qu'il ne fait pas
 
-- Il n'écrit pas si un collègue a écrit il y a moins de 30 minutes, ou moins de 24 h quand la conversation lui est attribuée.
+- Il n'écrit pas si un collègue a écrit il y a moins de 30 minutes, ou moins de 24 h quand la conversation lui est attribuée (sauf si le client attend depuis 45 minutes : Jade tente d'abord de reprendre à 30).
 - Il transmet réclamations, paiements, remises, entreprises et vocaux : notification sur le Mac, note dans la conversation, qui reste ouverte.
 - Un prix, une date ou un lien absent de la page ou de l'offre citée est bloqué par le serveur.
 - Une seule réponse par message du client. Rien aux clients silencieux depuis plus de 7 jours.

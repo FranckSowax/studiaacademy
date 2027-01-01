@@ -16,8 +16,9 @@ vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: vi.fn() }))
 import { fakeDb } from '@/lib/copilot/test-fake-db'
 import { forbiddenReason } from '@/lib/copilot/reply-strategies'
 import { DATES_ALERT_REPEAT_TEXT, DATES_ALERT_TEXT, HANDOVER_TEXT, jadeSystemPrompt, jadeUserMessage, RYTHME_EN_LIGNE, STUDIA_LIVE_AVANTAGES } from './prompt'
-import { handoverText, isDatesAlertRequest, jadeForcedOff, parseJadeDecision, turnSkipReason, type ThreadLine } from './rules'
-import { jadeOnClientMessage } from './service'
+import { handoverText, readJournal, isDatesAlertRequest, jadeForcedOff, parseJadeDecision, turnSkipReason, type ThreadLine } from './rules'
+import { idEnvoi } from '@/lib/agent-messagerie/regles'
+import { jadeOnClientMessage, jadeResumeWaiting } from './service'
 
 const NOW = new Date('2026-12-20T15:00:00.000Z')
 const line = (id: string, fromMe: boolean, minutesAgo: number, text: string | null = 'Bonjour', sentBy: string | null = null): ThreadLine => ({
@@ -27,7 +28,7 @@ const line = (id: string, fromMe: boolean, minutesAgo: number, text: string | nu
   text,
   sentAt: new Date(NOW.getTime() - minutesAgo * 60_000).toISOString(),
 })
-const base = { messageId: 'c2', now: NOW, quietHours: 24, lastHandoverAt: null, stopped: false, repliesToday: 0, maxRepliesPerDay: 40 }
+const base = { messageId: 'c2', now: NOW, quietHours: 24, handover: null, stopped: false, repliesToday: 0, maxRepliesPerDay: 40 }
 
 describe('Jade — quand répondre', () => {
   it('répond au dernier message du client', () => {
@@ -48,11 +49,36 @@ describe('Jade — quand répondre', () => {
   })
   it('se tait après un passage de main récent, un STOP, un vocal, une politesse, le plafond', () => {
     const lines = [line('j', true, 5, 'Voici', 'jade'), line('c2', false, 1, 'Merci')]
-    expect(turnSkipReason({ ...base, lines, lastHandoverAt: NOW.toISOString() })).toBe('handed_over')
+    expect(turnSkipReason({ ...base, lines, handover: { at: NOW.toISOString(), teamOnly: false } })).toBe('handed_over')
     expect(turnSkipReason({ ...base, lines, stopped: true })).toBe('stopped')
     expect(turnSkipReason({ ...base, lines: [line('c2', false, 1, null)] })).toBe('no_text')
     expect(turnSkipReason({ ...base, lines })).toBe('politeness')
     expect(turnSkipReason({ ...base, lines: [line('c2', false, 1)], repliesToday: 40 })).toBe('capped')
+  })
+})
+
+describe('Jade — reprise après 30 minutes sans réponse de l’équipe', () => {
+  const at = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString()
+  const human = [line('h', true, 90, 'Souhaitez-vous commencer ?', 'user-uuid'), line('c2', false, 31, 'Oui')]
+  it('lève le silence dû à un collègue, puis garde la main jusqu’à ce qu’il réécrive', () => {
+    expect(turnSkipReason({ ...base, lines: human })).toBe('human_active')
+    expect(turnSkipReason({ ...base, lines: human, resume: true })).toBeNull()
+    const suite = [...human, line('j', true, 20, 'Voici', 'jade'), line('c3', false, 1, 'Et le prix ?')]
+    expect(turnSkipReason({ ...base, messageId: 'c3', lines: suite, resumedAt: at(20) })).toBeNull()
+    expect(turnSkipReason({ ...base, messageId: 'c3', lines: [...suite, line('h2', true, 10, 'Je prends', 'user-uuid')], resumedAt: at(20) })).toBe('human_active')
+  })
+  it('laisse à l’équipe ce qui lui est réservé, tant qu’une personne n’a pas répondu', () => {
+    const lines = [line('j', true, 90, 'Je transmets', 'jade'), line('c2', false, 31, 'Alors ?')]
+    expect(turnSkipReason({ ...base, lines, resume: true, handover: { at: at(90), teamOnly: true } })).toBe('handed_over')
+    expect(turnSkipReason({ ...base, lines, resume: true, handover: { at: at(90), teamOnly: false } })).toBeNull()
+    expect(turnSkipReason({ ...base, lines: [...lines, line('h', true, 60, 'C’est réglé', 'user-uuid')], resume: true, handover: { at: at(90), teamOnly: true } })).toBeNull()
+  })
+  it('lit le journal : motif de Jade, transmission de l’agent du Terminal, reprise', () => {
+    const e = (action: string, min: number, details = {}) => ({ action, at: at(min), details })
+    expect(readJournal([e('jade.handover', 50, { reason: 'incertain' })]).handover).toEqual({ at: at(50), teamOnly: false })
+    expect(readJournal([e('jade.handover', 50, { reason: 'paiement' })]).handover?.teamOnly).toBe(true)
+    expect(readJournal([e('jade.handover', 50, { reason: 'incertain' }), e('agent.handover', 40)]).handover).toEqual({ at: at(40), teamOnly: true })
+    expect(readJournal([e('jade.resume', 20, { result: 'none' }), e('jade.resume', 30, { result: 'replied' })])).toMatchObject({ resumedAt: at(30), resumeTriedAt: at(20) })
   })
 })
 
@@ -226,5 +252,65 @@ describe('Jade — de bout en bout (fausse base)', () => {
     expect(await jadeOnClientMessage('conv', 'c2', d)).toEqual({ status: 'stop' })
     tables.wa_messages.push({ id: 'c3', public_ref: 'r3', conversation_id: 'conv', from_me: false, sent_by: null, type: 'chat', text: 'Encore là ?', sent_at: '2026-12-20T14:59:30.000Z' })
     expect(await jadeOnClientMessage('conv', 'c3', d)).toEqual({ status: 'skipped', reason: 'stopped' })
+  })
+  describe('passage de reprise', () => {
+    const waiting = (inboundMin = 31) => {
+      const at = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString()
+      const { db, tables } = fakeDb(
+        {
+          wa_settings: [],
+          wa_copilot_audit: [],
+          wa_send_requests: [],
+          wa_conversations: [{ id: 'conv', chat_id: '241@c.us', status: 'open', unread_count: 1, last_inbound_at: at(inboundMin) }],
+          wa_messages: [
+            { id: 'h', public_ref: 'rh', conversation_id: 'conv', from_me: true, sent_by: 'user-uuid', type: 'chat', text: 'Souhaitez-vous commencer ?', sent_at: at(inboundMin + 7) },
+            { id: 'c2', public_ref: 'r2', conversation_id: 'conv', from_me: false, sent_by: null, type: 'chat', text: 'Oui je souhaite me préparer', sent_at: at(inboundMin) },
+          ],
+        },
+        { wa_send_requests: 'request_id' },
+      )
+      return { db, tables }
+    }
+    const oui = { action: 'reply', text: 'Voici la fiche.', offers: [] }
+
+    it('répond une fois au client laissé sans réponse par un collègue', async () => {
+      const { db, tables } = waiting()
+      const d = deps(db, oui)
+      expect(await jadeResumeWaiting(d)).toBe(1)
+      expect(JSON.stringify(d.chat.mock.calls)).toContain('Reprise :')
+      expect(tables.wa_copilot_audit.map((a) => a.action)).toEqual(['jade.reply', 'jade.resume'])
+      await jadeResumeWaiting(d)
+      expect(d.sendText).toHaveBeenCalledTimes(1)
+    })
+    it('pas avant 30 minutes, ni après 6 heures', async () => {
+      for (const min of [29, 361]) {
+        const d = deps(waiting(min).db, oui)
+        expect(await jadeResumeWaiting(d)).toBe(0)
+        expect(d.chat).not.toHaveBeenCalled()
+      }
+    })
+    it('n’envoie rien si l’agent du Terminal répond à ce message, ou l’a transmis', async () => {
+      const a = waiting()
+      a.tables.wa_send_requests.push({ request_id: idEnvoi('conv', 'r2'), conversation_id: 'conv', kind: 'text', status: 'sent', updated_at: NOW.toISOString() })
+      const d = deps(a.db, oui)
+      expect(await jadeResumeWaiting(d)).toBe(0)
+      const b = waiting()
+      b.tables.wa_copilot_audit.push({ conversation_id: 'conv', action: 'agent.handover', details: {}, created_at: new Date(NOW.getTime() - 10 * 60_000).toISOString() })
+      const e = deps(b.db, oui)
+      expect(await jadeResumeWaiting(e)).toBe(0)
+      expect(e.chat).not.toHaveBeenCalled()
+      expect(d.sendText).not.toHaveBeenCalled()
+      expect(e.sendText).not.toHaveBeenCalled()
+    })
+    it('sujet à transmettre : aucun message, conversation toujours à traiter, pas de nouvel essai', async () => {
+      const { db, tables } = waiting()
+      const d = deps(db, { action: 'handover', text: 'Je transmets.', reason: 'paiement' })
+      expect(await jadeResumeWaiting(d)).toBe(0)
+      for (const a of tables.wa_copilot_audit) a.created_at = NOW.toISOString() // la fausse base horodate au 17 décembre
+      await jadeResumeWaiting(d)
+      expect(d.chat).toHaveBeenCalledTimes(1)
+      expect(d.sendText).not.toHaveBeenCalled()
+      expect(tables.wa_conversations[0].status).toBe('open')
+    })
   })
 })

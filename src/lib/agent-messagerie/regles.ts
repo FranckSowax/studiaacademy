@@ -6,15 +6,20 @@
 // peut prendre, et quand il doit s'abstenir. Le serveur revérifie à l'envoi.
 
 import { createHash } from 'node:crypto'
-import { JADE_IDENTITY, type ThreadLine } from '@/lib/jade/rules'
+import { JADE_IDENTITY, JADE_RESUME_MS, type ThreadLine } from '@/lib/jade/rules'
 import { AGENT_TERMINAL } from './identite'
 
 /** Jade répond en moins d'une minute : on lui laisse la priorité. */
 export const ATTENTE_JADE_MS = 3 * 60_000
 /** Un humain vient d'écrire : il est encore dans la conversation. */
 export const HUMAIN_RECENT_MS = 30 * 60_000
-/** Conversation attribuée à une personne qui a écrit récemment : c'est la sienne. */
+/**
+ * Conversation attribuée à une personne qui a écrit récemment : c'est la sienne,
+ * sauf si le client attend depuis ATTENTE_REPRISE_MS.
+ */
 export const HUMAIN_ATTRIBUE_MS = 24 * 3_600_000
+/** Jade reprend à 30 minutes ; ce qu'elle laisse alors revient à l'agent, pour que rien ne reste sans suite. */
+export const ATTENTE_REPRISE_MS = JADE_RESUME_MS + 15 * 60_000
 /** Au-delà, on ne réécrit pas à un client resté silencieux. */
 export const CLIENT_SILENCIEUX_MS = 7 * 24 * 3_600_000
 
@@ -64,7 +69,7 @@ export function raisonAttente(s: Situation): RaisonAttente | null {
   if (t - recu < ATTENTE_JADE_MS) return 'jade_d_abord'
   const humain = Math.max(0, ...s.lignes.filter((l) => l.fromMe && !AUTOMATES.has(l.sentBy)).map((l) => ms(l.sentAt)))
   if (humain > recu) return 'rien_a_repondre'
-  if (t - humain < HUMAIN_RECENT_MS || (s.attribueeA && t - humain < HUMAIN_ATTRIBUE_MS)) return 'humain_actif'
+  if (t - humain < HUMAIN_RECENT_MS || (s.attribueeA && t - humain < HUMAIN_ATTRIBUE_MS && t - recu < ATTENTE_REPRISE_MS)) return 'humain_actif'
   if (s.transmisLe && ms(s.transmisLe) >= recu) return 'deja_transmis'
   return null
 }
