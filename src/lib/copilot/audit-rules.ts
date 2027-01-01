@@ -26,6 +26,9 @@ export const AUDIT_ACTIONS = {
   'jade.handover': 'Jade a passé la main',
   'jade.stop': 'Le client ne veut plus être contacté (Jade)',
   'jade.blocked': 'Réponse de Jade bloquée par le filtre',
+  'agent.reply': 'L’agent du Terminal a répondu',
+  'agent.handover': 'L’agent du Terminal a transmis à l’équipe',
+  'agent.close': 'L’agent du Terminal a classé sans répondre',
 } as const
 
 export type AuditAction = keyof typeof AUDIT_ACTIONS

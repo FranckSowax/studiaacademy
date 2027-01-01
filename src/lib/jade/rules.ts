@@ -9,6 +9,7 @@
 import { isPoliteness } from '@/lib/inbox/politeness'
 import { forbiddenReason, type RejectionReason } from '@/lib/copilot/reply-strategies'
 import type { InboxIdentity } from '@/lib/inbox/identity'
+import { AGENT_TERMINAL } from '@/lib/agent-messagerie/identite'
 import { HANDOVER_TEXT, JADE_MAX_LENGTH, JADE_MAX_OFFERS } from './prompt'
 
 /** Auteur des messages de Jade dans wa_messages.sent_by et le journal. */
@@ -167,7 +168,8 @@ export function turnSkipReason(input: TurnInput): SkipReason | null {
 
   const quietSince = input.now.getTime() - input.quietHours * 3_600_000
   // Un humain de l'équipe (interface ou téléphone) a écrit récemment : il a la main.
-  if (sorted.some((l) => l.fromMe && l.sentBy !== JADE_IDENTITY.id && new Date(l.sentAt).getTime() >= quietSince)) return 'human_active'
+  // L'agent du Terminal n'est pas un humain : si le Mac s'arrête, Jade doit pouvoir reprendre.
+  if (sorted.some((l) => l.fromMe && l.sentBy !== JADE_IDENTITY.id && l.sentBy !== AGENT_TERMINAL.id && new Date(l.sentAt).getTime() >= quietSince)) return 'human_active'
   if (input.lastHandoverAt && new Date(input.lastHandoverAt).getTime() >= quietSince) return 'handed_over'
 
   if (!lastClient.text?.trim()) return 'no_text'
