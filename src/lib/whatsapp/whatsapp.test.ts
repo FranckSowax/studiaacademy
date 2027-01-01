@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ancienNumeroGabon, isValidPhone, normalizePhone, sendWhatsApp, toChatId, trouverAncienChat } from './index'
+import { ancienNumeroGabon, isValidPhone, normalizePhone, sendWhatsApp, toChatId, trouverAutreChat } from './index'
 import { isFreshEvent, verifyWahaSignature } from './webhook'
 
 describe('normalizePhone / isValidPhone', () => {
@@ -82,14 +82,51 @@ describe('sendWhatsApp', () => {
     expect(JSON.parse(fetchMock.mock.calls[3][1].body).chatId).toBe('123@lid')
   })
 
-  it("ne renvoie rien si le numéro actuel a un compte, si l'ancien n'en a pas ou si WhatsApp ne répond pas", async () => {
-    fetchMock.mockResolvedValueOnce(existe('9@lid'))
-    await expect(trouverAncienChat('24177123456@c.us')).resolves.toBeNull()
+  it("premier message refusé (« No LID for user ») : renvoie à l'adresse donnée par WhatsApp", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('No LID for user', { status: 500 }))
+      .mockResolvedValueOnce(existe('987@lid'))
+      .mockResolvedValueOnce(new Response('{}', { status: 201 }))
+    await expect(sendWhatsApp('077 12 34 56', 'x')).resolves.toBe(true)
+    expect(JSON.parse(fetchMock.mock.calls[2][1].body).chatId).toBe('987@lid')
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('même adresse : un seul nouvel essai, et seulement si WhatsApp ne la connaissait pas', async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response('No LID for user', { status: 500 }))
+      .mockResolvedValueOnce(existe('24177123456@c.us'))
+      .mockResolvedValueOnce(new Response('No LID for user', { status: 500 }))
+    await expect(sendWhatsApp('077 12 34 56', 'x')).resolves.toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    fetchMock.mockReset()
+    fetchMock
+      .mockResolvedValueOnce(new Response('down', { status: 500 }))
+      .mockResolvedValueOnce(existe('24177123456@c.us'))
+    await expect(sendWhatsApp('077 12 34 56', 'x')).resolves.toBe(false)
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('garde le numéro que WhatsApp connaît au compte', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ numberExists: true, chatId: '987@lid', pn: '24107123456@c.us' }), { status: 200 }),
+    )
+    await expect(trouverAutreChat('24177123456@c.us')).resolves.toEqual({ chatId: '987@lid', phone: '24107123456' })
+    fetchMock.mockResolvedValueOnce(existe('24107123456@c.us'))
+    await expect(trouverAutreChat('24177123456@c.us')).resolves.toEqual({
+      chatId: '24107123456@c.us',
+      phone: '24107123456',
+    })
+  })
+
+  it("aucun second envoi sans autre adresse, sans compte ou si WhatsApp ne répond pas", async () => {
+    fetchMock.mockResolvedValueOnce(existe('24177123456@c.us'))
+    await expect(trouverAutreChat('24177123456@c.us')).resolves.toBeNull()
     fetchMock.mockResolvedValueOnce(absent()).mockResolvedValueOnce(absent())
-    await expect(trouverAncienChat('24177123456@c.us')).resolves.toBeNull()
+    await expect(trouverAutreChat('24177123456@c.us')).resolves.toBeNull()
     fetchMock.mockReset()
     fetchMock.mockResolvedValueOnce(new Response('down', { status: 500 }))
-    await expect(trouverAncienChat('24177123456@c.us')).resolves.toBeNull()
+    await expect(trouverAutreChat('24177123456@c.us')).resolves.toBeNull()
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 

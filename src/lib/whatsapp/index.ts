@@ -90,8 +90,14 @@ export function ancienNumeroGabon(normalized: string): string | null {
   return RENUMEROTES_GABON.test(normalized) ? `2410${normalized.slice(4)}` : null
 }
 
+/** Adresse d'une discussion, avec le numéro que WhatsApp lui connaît. */
+export interface ChatTrouve {
+  chatId: string
+  phone: string
+}
+
 /** Discussion d'un numéro d'après WhatsApp ; null si pas de compte, undefined si la réponse est inconnue. */
-async function chatDuNumero(config: WahaConfig, phone: string): Promise<string | null | undefined> {
+async function chatDuNumero(config: WahaConfig, phone: string): Promise<ChatTrouve | null | undefined> {
   const params = new URLSearchParams({ phone, session: config.session })
   try {
     const res = await fetch(`${config.baseUrl}/api/contacts/check-exists?${params}`, {
@@ -99,28 +105,45 @@ async function chatDuNumero(config: WahaConfig, phone: string): Promise<string |
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
     if (!res.ok) return undefined
-    const data = (await res.json()) as { numberExists?: unknown; chatId?: unknown }
+    const data = (await res.json()) as { numberExists?: unknown; chatId?: unknown; pn?: unknown }
     if (data.numberExists === false) return null
     if (data.numberExists !== true) return undefined
-    return typeof data.chatId === 'string' && data.chatId ? data.chatId : `${phone}@c.us`
+    const chatId = typeof data.chatId === 'string' && data.chatId ? data.chatId : `${phone}@c.us`
+    // Le numéro du compte peut différer de celui demandé (ancienne écriture).
+    const connu = [data.pn, chatId].find((v): v is string => typeof v === 'string' && /^\d+@c\.us$/.test(v))
+    return { chatId, phone: connu ? connu.slice(0, -'@c.us'.length) : phone }
   } catch {
     return undefined
   }
 }
 
 /**
- * Après un envoi refusé : la discussion du même numéro sous son ancienne
- * écriture. Null sauf si WhatsApp confirme que le numéro actuel n'a pas de
- * compte ET que l'ancien en a un — jamais de second envoi sur un doute.
+ * Après un envoi refusé : l'adresse sous laquelle WhatsApp connaît ce numéro.
+ *
+ * WHY: pour un contact à qui l'on n'a jamais écrit, WhatsApp refuse souvent
+ * « numéro@c.us » (« No LID for user ») alors que le compte existe ; il faut
+ * écrire à l'adresse que renvoie check-exists (xxx@lid, ou l'ancien numéro).
+ * Si le numéro actuel n'a pas de compte, on essaie son ancienne écriture.
+ *
+ * Null si WhatsApp ne répond pas clairement : jamais de second envoi sur un doute.
+ * La même adresse n'est rendue que si `adresseInconnue` : ce refus a lieu avant
+ * tout envoi, et la recherche du numéro peut suffire à le lever.
  */
-export async function trouverAncienChat(chatId: string): Promise<{ chatId: string; phone: string } | null> {
+export async function trouverAutreChat(chatId: string, adresseInconnue = false): Promise<ChatTrouve | null> {
   const config = getConfig()
   if (!config || !chatId.endsWith('@c.us')) return null
   const actuel = chatId.slice(0, -'@c.us'.length)
-  const ancien = ancienNumeroGabon(actuel)
-  if (!ancien || (await chatDuNumero(config, actuel)) !== null) return null
-  const trouve = await chatDuNumero(config, ancien)
-  return trouve ? { chatId: trouve, phone: ancien } : null
+  let trouve = await chatDuNumero(config, actuel)
+  if (trouve === null) {
+    const ancien = ancienNumeroGabon(actuel)
+    if (ancien) trouve = await chatDuNumero(config, ancien)
+  }
+  return trouve && (adresseInconnue || trouve.chatId !== chatId) ? trouve : null
+}
+
+/** Vrai si WhatsApp a refusé faute de connaître l'adresse. Le corps n'est jamais journalisé (il contient le numéro). */
+async function estAdresseInconnue(res: Response): Promise<boolean> {
+  return (await res.text().catch(() => '')).includes('No LID for user')
 }
 
 async function wahaRequest(
@@ -165,8 +188,8 @@ export async function sendWhatsApp(phone: string, message: string): Promise<bool
     const chatId = `${normalized}@c.us`
     let response = await wahaRequest(config, 'POST', '/api/sendText', { chatId, text: message })
     if (!response.ok) {
-      const ancien = await trouverAncienChat(chatId)
-      if (ancien) response = await wahaRequest(config, 'POST', '/api/sendText', { chatId: ancien.chatId, text: message })
+      const autre = await trouverAutreChat(chatId, await estAdresseInconnue(response))
+      if (autre) response = await wahaRequest(config, 'POST', '/api/sendText', { chatId: autre.chatId, text: message })
     }
     if (!response.ok) {
       // WHY: ne pas journaliser le corps (peut contenir le numéro du destinataire).
@@ -211,6 +234,8 @@ export class WahaSendError extends Error {
   constructor(
     message: string,
     readonly status: number | null,
+    /** WhatsApp ne connaissait pas l'adresse : rien n'est parti (voir trouverAutreChat). */
+    readonly adresseInconnue = false,
   ) {
     super(message)
     this.name = 'WahaSendError'
@@ -231,7 +256,9 @@ async function postAndReturnMessage(path: string, body: Record<string, unknown>,
   } catch {
     throw new WahaSendError('Service WhatsApp injoignable', null)
   }
-  if (!res.ok) throw new WahaSendError(`Envoi refusé par WhatsApp (code ${res.status})`, res.status)
+  if (!res.ok) {
+    throw new WahaSendError(`Envoi refusé par WhatsApp (code ${res.status})`, res.status, await estAdresseInconnue(res))
+  }
   return res.json().catch(() => null)
 }
 

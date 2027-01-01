@@ -81,13 +81,13 @@ export async function submitContactRequest(input: z.input<typeof ContactSchema>)
     details,
     page: data.page,
   })
-  // WHY: ces formulaires n'ont pas de table propre ; si l'accusé échoue, la
-  // demande serait perdue en silence. On le dit au visiteur pour qu'il écrive
-  // directement sur WhatsApp.
-  if (!ack.sent) {
+  // WHY: ces formulaires n'ont pas de table propre ; si la demande n'est ni
+  // accusée ni inscrite dans /messagerie, elle serait perdue en silence. On le
+  // dit au visiteur pour qu'il écrive directement sur WhatsApp.
+  if (!ack.sent && !ack.inscrite) {
     return { success: false, error: "Votre message n'a pas pu être transmis. Écrivez-nous directement sur WhatsApp." }
   }
-  return { success: true, acknowledged: true }
+  return { success: true, acknowledged: ack.sent }
 }
 
 /** Demande de devis / entretien entreprise (Formations IA). */
