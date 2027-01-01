@@ -3,7 +3,7 @@
 // ============================================
 
 import { createAdminClient } from '@/lib/supabase/admin'
-import { WahaSendError, markChatSeen, sendMediaToChat, sendTextToChat, trouverAncienChat } from '@/lib/whatsapp'
+import { WahaSendError, markChatSeen, sendMediaToChat, sendTextToChat, trouverAutreChat } from '@/lib/whatsapp'
 import { toThreadMessage, type ThreadMessageDto } from './dto'
 import type { InboxIdentity } from './identity'
 import { ingestMessage } from './ingest'
@@ -63,6 +63,43 @@ async function sendTextWithLinkPreview(chatId: string, text: string): Promise<un
 }
 
 /**
+ * Envoie dans une conversation ; si WhatsApp refuse le numéro, réessaie à
+ * l'adresse sous laquelle il connaît ce compte (voir trouverAutreChat).
+ * Lève l'erreur d'origine s'il n'y en a pas d'autre.
+ *
+ * @returns le message WAHA créé et la conversation où il s'inscrit.
+ */
+export async function envoyerAvecRepli(
+  conv: { id: string; chat_id: string },
+  envoyer: (chatId: string) => Promise<unknown>,
+): Promise<{ raw: unknown; conversationId: string }> {
+  try {
+    return { raw: await envoyer(conv.chat_id), conversationId: conv.id }
+  } catch (error) {
+    // WHY: sans statut HTTP (délai dépassé), le message a pu partir : on ne renvoie pas.
+    const autre =
+      error instanceof WahaSendError && error.status !== null
+        ? await trouverAutreChat(conv.chat_id, error.adresseInconnue)
+        : null
+    if (!autre) throw error
+    // La conversation suit le compte trouvé AVANT l'envoi, pour que l'écho et les
+    // réponses du client retombent dans le même fil. Si ce compte a déjà sa propre
+    // conversation, la base refuse la mise à jour et le message s'inscrit là-bas.
+    const admin = createAdminClient()
+    const { error: refus } = await admin
+      .from('wa_conversations')
+      .update({ chat_id: autre.chatId, phone: autre.phone })
+      .eq('id', conv.id)
+    let conversationId = conv.id
+    if (refus) {
+      const { data: fil } = await admin.from('wa_conversations').select('id').eq('chat_id', autre.chatId).maybeSingle()
+      if (fil) conversationId = fil.id as string
+    }
+    return { raw: await envoyer(autre.chatId), conversationId }
+  }
+}
+
+/**
  * Envoie un texte ou un fichier de la médiathèque dans une conversation,
  * l'inscrit avec son auteur, et attribue la conversation à la personne
  * si personne ne s'en occupait encore.
@@ -98,19 +135,7 @@ export async function sendFromInbox(
     envoyer = (chatId) => sendMediaToChat(chatId, mediaKindForMime(file.mime), media, legende)
   }
 
-  let raw: unknown
-  try {
-    raw = await envoyer(conv.chat_id)
-  } catch (error) {
-    // WHY: sans statut HTTP (délai dépassé), le message a pu partir : on ne renvoie pas.
-    const ancien = error instanceof WahaSendError && error.status !== null ? await trouverAncienChat(conv.chat_id) : null
-    if (!ancien) throw error
-    // La conversation suit le compte trouvé AVANT l'envoi, pour que l'écho et les
-    // réponses du client retombent dans le même fil. Si ce compte a déjà sa propre
-    // conversation, la base refuse la mise à jour et le message s'inscrit là-bas.
-    await admin.from('wa_conversations').update({ chat_id: ancien.chatId, phone: ancien.phone }).eq('id', conv.id)
-    raw = await envoyer(ancien.chatId)
-  }
+  const { raw } = await envoyerAvecRepli(conv, envoyer)
 
   const messageId = await recordSentMessage(raw, me)
 

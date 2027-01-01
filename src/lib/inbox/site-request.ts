@@ -5,19 +5,26 @@
 // l'inscrit dans le fil, marqué « venu du site ». L'équipe répond ensuite dans
 // la même conversation.
 
+import { randomUUID } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { consumeRateLimit, RATE_LIMITS } from '@/lib/security/rate-limit'
-import { isValidPhone, normalizePhone, sendTextToChat, toChatId } from '@/lib/whatsapp'
+import { ancienNumeroGabon, isValidPhone, normalizePhone, sendTextToChat, toChatId } from '@/lib/whatsapp'
 import { phonesMatch } from './phones'
-import { recordSentMessage } from './send'
-import { buildSiteRequestAck, type SiteRequest, siteSource } from './site-request-rules'
+import { ingestMessage } from './ingest'
+import { envoyerAvecRepli, recordSentMessage } from './send'
+import { buildSiteRequestAck, buildSiteRequestNote, type SiteRequest, siteSource } from './site-request-rules'
 
 /** Auteur affiché dans le fil pour les accusés automatiques. */
 const SITE_AUTHOR = { id: 'site', name: 'Site Studia' } as const
 
 export type SiteRequestAckResult =
   | { sent: true; conversationId: string }
-  | { sent: false; reason: 'numéro invalide' | 'numéro Studia' | 'quota atteint' | 'envoi impossible' }
+  | {
+      sent: false
+      reason: 'numéro invalide' | 'numéro Studia' | 'quota atteint' | 'envoi impossible'
+      /** Vrai si la demande est tout de même lisible par l'équipe dans /messagerie. */
+      inscrite?: boolean
+    }
 
 function isOwnNumber(phone: string): boolean {
   return [process.env.STUDIA_TEAM_PHONE, process.env.NEXT_PUBLIC_WHATSAPP_NUMBER].some(
@@ -36,11 +43,13 @@ async function upsertSiteConversation(
   const admin = createAdminClient()
   const source = siteSource(request)
   const name = request.name?.trim() || null
+  const ancien = ancienNumeroGabon(phone)
 
   const { data: existing, error } = await admin
     .from('wa_conversations')
     .select('id, chat_id, name')
-    .eq('phone', phone)
+    // WHY: un client connu sous l'ancienne écriture de son numéro garde son fil.
+    .in('phone', ancien ? [phone, ancien] : [phone])
     .order('last_message_at', { ascending: false, nullsFirst: false })
     .limit(1)
     .maybeSingle()
@@ -72,9 +81,42 @@ async function upsertSiteConversation(
 }
 
 /**
+ * Inscrit la demande elle-même dans le fil quand l'accusé n'est pas parti.
+ * WHY: une conversation sans message n'a ni date ni aperçu ; elle tombe tout en
+ * bas de la liste et la demande passe inaperçue.
+ */
+async function inscrireDemande(conv: { id: string; chat_id: string }, request: SiteRequest): Promise<boolean> {
+  const text = buildSiteRequestNote(request)
+  try {
+    await ingestMessage({
+      id: `site:${randomUUID()}`,
+      chatId: conv.chat_id,
+      fromMe: false,
+      type: 'text',
+      rawType: null,
+      text,
+      mediaPath: null,
+      mediaKind: null,
+      mediaMimetype: null,
+      filename: null,
+      sentAt: new Date(),
+      status: null,
+      senderName: request.name?.trim() || null,
+      context: {},
+      preview: text,
+    })
+    return true
+  } catch (error) {
+    console.error('[site-request] demande non inscrite:', error instanceof Error ? error.message : 'erreur')
+    return false
+  }
+}
+
+/**
  * Accuse réception d'une demande faite sur le site : message WhatsApp au
  * client + conversation visible dans /messagerie, à traiter par l'équipe.
- * Ne lève jamais : la demande est déjà enregistrée, l'accusé est un plus.
+ * Si WhatsApp refuse l'accusé, la demande est inscrite dans le fil à sa place.
+ * Ne lève jamais.
  *
  * @example
  * await acknowledgeSiteRequest('07 12 34 56', { kind: 'formation', name: 'Marie', title: 'L’IA pour recruter' })
@@ -90,21 +132,23 @@ export async function acknowledgeSiteRequest(
     return { sent: false, reason: 'quota atteint' }
   }
 
+  let conv: { id: string; chat_id: string } | null = null
   try {
-    const conv = await upsertSiteConversation(phone, request)
+    conv = await upsertSiteConversation(phone, request)
     if (!conv) return { sent: false, reason: 'envoi impossible' }
 
-    const raw = await sendTextToChat(conv.chat_id, buildSiteRequestAck(request))
+    const texte = buildSiteRequestAck(request)
+    const { raw, conversationId } = await envoyerAvecRepli(conv, (chatId) => sendTextToChat(chatId, texte))
     await recordSentMessage(raw, SITE_AUTHOR)
 
     // WHY: l'accusé est un envoi « de notre part » qui marquerait la conversation
     // comme répondue (ou la laisserait close) ; une nouvelle demande attend
     // pourtant une réponse humaine.
-    await createAdminClient().from('wa_conversations').update({ status: 'open' }).eq('id', conv.id)
-    return { sent: true, conversationId: conv.id }
+    await createAdminClient().from('wa_conversations').update({ status: 'open' }).eq('id', conversationId)
+    return { sent: true, conversationId }
   } catch (error) {
     console.error('[site-request] accusé non envoyé:', error instanceof Error ? error.message : 'erreur')
-    return { sent: false, reason: 'envoi impossible' }
+    return { sent: false, reason: 'envoi impossible', inscrite: conv ? await inscrireDemande(conv, request) : false }
   }
 }
 
@@ -128,9 +172,9 @@ export async function sendSiteFollowUp(
   try {
     const conv = await upsertSiteConversation(phone, request)
     if (!conv) return { sent: false, reason: 'envoi impossible' }
-    const raw = await sendTextToChat(conv.chat_id, text)
+    const { raw, conversationId } = await envoyerAvecRepli(conv, (chatId) => sendTextToChat(chatId, text))
     await recordSentMessage(raw, author)
-    return { sent: true, conversationId: conv.id }
+    return { sent: true, conversationId }
   } catch (error) {
     console.error('[site-request] suivi non envoyé:', error instanceof Error ? error.message : 'erreur')
     return { sent: false, reason: 'envoi impossible' }

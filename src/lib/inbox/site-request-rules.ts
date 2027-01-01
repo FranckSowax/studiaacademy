@@ -107,6 +107,29 @@ export function buildSiteRequestAck(request: SiteRequest): string {
   return lines.join('\n')
 }
 
+/**
+ * Texte inscrit dans le fil de /messagerie quand l'accusé WhatsApp n'a pas pu
+ * partir : l'équipe y lit la demande et sait que le client n'a rien reçu.
+ *
+ * @example
+ * buildSiteRequestNote({ kind: 'contact', name: 'Marie', details: 'Un devis ?' })
+ * // « 📩 Demande du site (formulaire de contact)\nDe : Marie\n« Un devis ? »… »
+ */
+export function buildSiteRequestNote(request: SiteRequest): string {
+  const name = clean(request.name, MAX_FIELD_LENGTH)
+  const title = clean(request.title, MAX_FIELD_LENGTH)
+  const details = clean(request.details, MAX_DETAILS_LENGTH)
+  return [
+    `📩 Demande du site (${SITE_KIND_SHORT[request.kind]})${title ? ` : ${title}` : ''}`,
+    name ? `De : ${name}` : null,
+    details ? `« ${details} »` : null,
+    request.lienSuivi ? `Dossier : ${request.lienSuivi}` : null,
+    '⚠️ L’accusé WhatsApp n’a pas pu être envoyé : le client n’a rien reçu. Contactez-le, par appel si WhatsApp refuse encore.',
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
 /** Origine à enregistrer sur la conversation. */
 export function siteSource(request: SiteRequest): SiteSource {
   const page = clean(request.page, MAX_FIELD_LENGTH)
