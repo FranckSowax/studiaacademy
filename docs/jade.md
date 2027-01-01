@@ -23,11 +23,27 @@ Ses messages portent l'auteur `jade`. Elle ne devient jamais responsable d'une c
 ## Quand elle se tait
 
 - un humain de l'équipe a écrit dans la conversation depuis moins de 24 h (interface ou téléphone) ;
-- elle a passé la main depuis moins de 24 h, ou le client a dit STOP ;
+- elle ou l'agent du Terminal a passé la main depuis moins de 24 h, ou le client a dit STOP ;
 - le message n'a pas de texte (vocal, image seule) : l'équipe le traite ;
 - un message plus récent du client est arrivé (c'est lui qui déclenche la réponse) ;
 - 40 réponses dans la conversation en 24 h ;
 - réclamation reconnue par le copilote : passage de main direct, sans modèle.
+
+## Quand elle reprend après 30 minutes
+
+Toutes les 5 minutes (`src/lib/jade/reprise-planifiee.ts`, sur Railway en production seulement), Jade reprend les conversations « ouvertes » dont le dernier message du client attend depuis 30 minutes à 6 heures sans réponse, même si un collègue avait la main. Ensuite elle garde la main jusqu'à ce qu'un collègue réécrive.
+
+- **Réservé à l'équipe** : plainte, paiement, remise, entreprise, prise en charge, demande d'une personne, et tout ce que l'agent du Terminal a transmis. Jade ne reprend pas tant qu'une personne n'a pas répondu (24 h).
+- Si elle juge à la reprise qu'il faut transmettre, elle n'écrit rien au client : la conversation reste à traiter.
+- Une tentative par message du client. L'envoi porte le même identifiant que celui de l'agent du Terminal (`idEnvoi`) : un seul des deux part.
+
+| Situation | Qui répond |
+|---|---|
+| Nouveau message, personne n'a la main | Jade, tout de suite |
+| Un collègue a écrit, le client répond | le collègue ; sinon Jade à 30 minutes |
+| Jade a transmis (hors sujets réservés), le client réécrit | l'agent du Terminal après 3 minutes ; sinon Jade à 30 minutes |
+| Sujet réservé à l'équipe | l'agent du Terminal prévient l'équipe ; une personne répond |
+| Vocal, image, ou ce que Jade laisse à la reprise | l'agent du Terminal (après 45 minutes si la conversation est attribuée) |
 
 ## Ce que l'agent du Terminal reprend
 
@@ -46,7 +62,7 @@ Ses messages portent l'auteur `jade`. Elle ne devient jamais responsable d'une c
 
 ## Journal
 
-`wa_copilot_audit` : `jade.reply`, `jade.handover` (motif), `jade.stop`, `jade.blocked` (motif du filtre). Aucun texte de message.
+`wa_copilot_audit` : `jade.reply`, `jade.handover` (motif), `jade.stop`, `jade.resume` (résultat de la reprise), `jade.blocked` (motif du filtre). Aucun texte de message.
 
 ## Avantages de Studia Live
 

@@ -39,6 +39,9 @@ describe('agent du Terminal — quelles conversations prendre', () => {
     expect(raisonAttente({ ...base, lignes: [ligne('h', true, 20, null), ligne('c', false, 10)] })).toBe('humain_actif')
     expect(raisonAttente({ ...base, lignes: [ligne('h', true, 120, 'u1'), ligne('c', false, 10)] })).toBeNull()
     expect(raisonAttente({ ...base, attribueeA: 'u1', lignes: [ligne('h', true, 120, 'u1'), ligne('c', false, 10)] })).toBe('humain_actif')
+    // Ni la personne, ni Jade à 30 minutes n'ont répondu : l'agent prend.
+    expect(raisonAttente({ ...base, attribueeA: 'u1', lignes: [ligne('h', true, 120, 'u1'), ligne('c', false, 44)] })).toBe('humain_actif')
+    expect(raisonAttente({ ...base, attribueeA: 'u1', lignes: [ligne('h', true, 120, 'u1'), ligne('c', false, 46)] })).toBeNull()
   })
   it('s’abstient : répondue, STOP, trop ancien, déjà transmise (jusqu’au message suivant)', () => {
     const lignes = [ligne('c', false, 10)]
@@ -50,7 +53,7 @@ describe('agent du Terminal — quelles conversations prendre', () => {
   })
   it('Jade ne se tait pas à cause de l’agent', () => {
     const lines = [ligne('a', true, 30, 'agent-terminal'), ligne('c', false, 1)]
-    expect(turnSkipReason({ messageId: 'c', lines, now: NOW, quietHours: 24, lastHandoverAt: null, stopped: false, repliesToday: 0, maxRepliesPerDay: 40 })).toBeNull()
+    expect(turnSkipReason({ messageId: 'c', lines, now: NOW, quietHours: 24, handover: null, stopped: false, repliesToday: 0, maxRepliesPerDay: 40 })).toBeNull()
   })
   it('un envoi par message du client ; la note de l’équipe est gardée', () => {
     expect(idEnvoi('a', 'r1')).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)

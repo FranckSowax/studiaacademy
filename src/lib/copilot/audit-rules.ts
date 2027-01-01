@@ -24,6 +24,7 @@ export const AUDIT_ACTIONS = {
   transfer: 'Conversation transférée',
   'jade.reply': 'Jade a répondu',
   'jade.handover': 'Jade a passé la main',
+  'jade.resume': 'Jade a repris une conversation restée sans réponse',
   'jade.stop': 'Le client ne veut plus être contacté (Jade)',
   'jade.blocked': 'Réponse de Jade bloquée par le filtre',
   'agent.reply': 'L’agent du Terminal a répondu',

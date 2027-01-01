@@ -32,6 +32,11 @@ export const DATES_ALERT_TEXT =
 export const DATES_ALERT_REPEAT_TEXT =
   'C’est pareil pour celui-ci : demandez l’alerte WhatsApp sur sa page, et nous les annoncerons sur nos réseaux sociaux.'
 
+/** Ajouté au message quand Jade reprend après un silence de l'équipe. */
+export const RESUME_NOTE = `Reprise : le client attend depuis plus de 30 minutes et personne de l'équipe n'a répondu. Un collègue a pu écrire avant toi.
+Réponds à son dernier message en suivant ce que le collègue a dit : ne te présente pas, ne le contredis pas, ne t'excuse pas de l'attente plus d'une fois.
+Si la réponse dépend d'une vérification ou d'une promesse du collègue, ou d'un sujet à transmettre, choisis « handover » : rien ne sera envoyé au client.`
+
 /** Longueur maximale d'un message de Jade. */
 export const JADE_MAX_LENGTH = 600
 
