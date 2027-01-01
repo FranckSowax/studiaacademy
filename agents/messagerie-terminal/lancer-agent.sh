@@ -2,6 +2,7 @@
 # Agent messagerie Studia Academy, depuis le Terminal.
 #   zsh lancer-agent.sh installer   → crée la clé d'accès (une seule fois)
 #   zsh lancer-agent.sh test        → un passage à blanc : rien n'est envoyé
+#   zsh lancer-agent.sh rejeu       → essai sur les derniers messages reçus : rien n'est envoyé
 #   zsh lancer-agent.sh releve      → répond en continu (Ctrl+C pour arrêter)
 #   zsh lancer-agent.sh surveiller  → tableau en direct, sans Claude
 #   zsh lancer-agent.sh parler      → discuter avec l'agent (« réponds au 07 … »)
@@ -15,12 +16,16 @@ MODELE="${MODELE:-sonnet}"
 DUREE_MAX=900                       # un passage est arrêté après 15 minutes
 export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.claude/local:/opt/homebrew/bin:/usr/local/bin:$PATH"
 
+# L'agent utilise l'abonnement claude.ai du Mac. Une clé API présente dans le Terminal passerait
+# avant lui et serait facturée à l'usage ; UTILISER_CLE_API=1 la garde.
+[ -n "${UTILISER_CLE_API:-}" ] || unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL
+
 # L'agent n'a que la messagerie : pas d'autre commande, pas de web, pas de connecteurs.
 OPTIONS=(
   --model "$MODELE" --append-system-prompt-file consignes.md
   --setting-sources project --strict-mcp-config
   --tools "Bash,Read,Write"
-  --allowedTools "Bash($PY messagerie.py:*)" "Read(./decisions-franck.md)" "Edit(./brouillons/**)" "Write(./brouillons/**)"
+  --allowedTools "Bash($PY messagerie.py:*)" "Read(./decisions-franck.md)" "Edit(./brouillons/**)"
 )
 
 # Minutes avant la prochaine relève, heure de Libreville (0 = pause de nuit, 1 h 30 à 7 h).
@@ -77,6 +82,12 @@ AGENT_MESSAGERIE_KEY=$(openssl rand -hex 32)" > "$REGLAGES" )
     export MESSAGERIE_ESSAI=1
     tour "ESSAI à blanc. Traite les conversations en attente selon tes consignes ; les commandes d'envoi sont simulées. Termine par un compte rendu : pour chaque conversation, le texte que tu aurais envoyé ou la raison de la transmission."
     tail -n 80 "logs/passages-$(date +%F).log" ;;
+  rejeu)
+    pret; claude_present
+    echo "Essai sur les derniers messages reçus (rien ne sera envoyé)…"
+    export MESSAGERIE_ESSAI=1 MESSAGERIE_REJEU=1
+    tour "ESSAI sur d'anciens messages, sans aucun envoi. Traite chaque conversation de a-traiter selon tes consignes, comme si le client venait d'écrire ; les commandes d'envoi sont simulées. Termine par un compte rendu en texte simple : pour chaque conversation, le nom, le message du client, puis ta réponse mot pour mot ou la raison de la transmission."
+    tail -n 120 "logs/passages-$(date +%F).log" ;;
   releve)
     pret; claude_present
     echo "Réponse en continu (pointe : toutes les $POLL_MINUTES min, pause 1 h 30 – 7 h). Ctrl+C pour arrêter."
@@ -105,5 +116,5 @@ AGENT_MESSAGERIE_KEY=$(openssl rand -hex 32)" > "$REGLAGES" )
   parler)
     pret; claude_present
     exec claude "${OPTIONS[@]}" ;;
-  *) sed -n '2,7p' "$0"; exit 1 ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
 esac

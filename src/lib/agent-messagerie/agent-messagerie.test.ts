@@ -22,7 +22,7 @@ import { POST as AGIR } from '@/app/api/agent/messagerie/[id]/route'
 import { fakeDb } from '@/lib/copilot/test-fake-db'
 import { turnSkipReason, type ThreadLine } from '@/lib/jade/rules'
 import { idEnvoi, noteAvec, raisonAttente } from './regles'
-import { ActionAgentSchema, agir, chercher, dossier, relever } from './service'
+import { ActionAgentSchema, agir, chercher, dossier, rejouer, relever } from './service'
 
 const NOW = new Date('2027-01-01T12:00:00.000Z')
 const il_y_a = (min: number) => new Date(NOW.getTime() - min * 60_000).toISOString()
@@ -116,6 +116,26 @@ describe('agent du Terminal — de bout en bout (fausse base)', () => {
     expect(wa.sendTextToChat).not.toHaveBeenCalled()
   })
 
+  it('essai sur un ancien message : fil coupé avant la réponse, filtre appliqué, rien d’envoyé ni modifié', async () => {
+    const { db, tables } = preparer({ status: 'replied' })
+    tables.wa_messages.push(
+      { id: 'm2', public_ref: 'r2', conversation_id: ID, from_me: true, type: 'text', text: 'Réponse donnée', sent_at: il_y_a(8) },
+      { id: 'm3', public_ref: 'r3', conversation_id: ID, from_me: false, type: 'text', text: 'Merci', sent_at: il_y_a(6) },
+    )
+    const d = db as unknown as Db
+    expect((await rejouer(d, NOW)).a_traiter).toMatchObject([{ id: ID, dernier_message: 'r1', a_traiter: true }])
+    expect((await dossier(ID, [], d, NOW, 'r1'))?.fil).toMatchObject([{ ref: 'r1' }])
+    expect(await dossier(ID, [], d, NOW, 'inconnu')).toBeNull()
+    const avant = JSON.stringify(tables)
+    const a = (x: unknown) => agir(ID, action(x), d, NOW, true)
+    expect(await a({ action: 'repondre', dernier_message: 'r1', texte: 'C’est à 50 000 FCFA.', offres: ['formation:1'] })).toEqual({ ok: true, essai: true })
+    expect(await a({ action: 'repondre', dernier_message: 'r1', texte: 'C’est à 40 000 FCFA.' })).toMatchObject({ status: 422 })
+    for (const autre of ['classer', 'stop']) expect(await a({ action: autre, dernier_message: 'r1' })).toEqual({ ok: true, essai: true })
+    expect(await a({ action: 'transmettre', dernier_message: 'r1', motif: 'Remise' })).toEqual({ ok: true, essai: true })
+    expect(JSON.stringify(tables)).toBe(avant)
+    expect(wa.sendTextToChat).not.toHaveBeenCalled()
+  })
+
   it('un échec des fiches ne fait pas renvoyer le texte', async () => {
     offres.sendOffersFromInbox.mockRejectedValueOnce(new Error('panne'))
     const db = preparer().db as unknown as Db
@@ -153,5 +173,6 @@ describe('agent du Terminal — accès', () => {
     expect((await AGIR(new Request(url, { ...autre, method: 'POST', body: '{}' }), ctx)).status).toBe(401)
     const bonne = { method: 'POST', body: '{}', headers: { authorization: `Bearer ${'m'.repeat(40)}` } }
     expect((await AGIR(new Request(url, bonne), ctx)).status).toBe(400)
+    expect((await AGIR(new Request(url, { ...bonne, body: '{"action":"essai"}' }), ctx)).status).toBe(400)
   })
 })

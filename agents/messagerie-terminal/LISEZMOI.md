@@ -8,6 +8,7 @@ Même principe que l'agent Oh My Gab : un script tourne sur le Mac, regarde s'il
 2. `zsh lancer-agent.sh installer` : crée la clé d'accès et la copie.
 3. Sur Railway, service studiaacademy, Variables : ajouter `AGENT_MESSAGERIE_KEY` et coller. Attendre la fin du redéploiement.
 4. `zsh lancer-agent.sh test` : passage à blanc. Lire ce que l'agent aurait répondu.
+5. `zsh lancer-agent.sh rejeu` : même essai sur les 8 derniers messages reçus, utile quand personne n'attend.
 
 Claude Code doit être installé et connecté (`claude --version`).
 
@@ -32,4 +33,5 @@ Relève toutes les 3 minutes aux heures de pointe, 5 ou 10 sinon, pause de 1 h 3
 
 - Consignes : `consignes.md`. Décisions datées : `decisions-franck.md`. Pris en compte au passage suivant.
 - Journaux : `logs/`, gardés 30 jours. Ils contiennent des messages de clients.
+- Compte Claude : l'abonnement claude.ai du Mac. Pour passer par une clé API facturée à l'usage : `UTILISER_CLE_API=1` devant la commande.
 - Couper l'accès : supprimer `AGENT_MESSAGERIE_KEY` sur Railway.
