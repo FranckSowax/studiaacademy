@@ -12,7 +12,8 @@
   classer ID --ref R          rien à répondre (« merci », « ok »)
   stop ID --ref R             le client ne veut plus être contacté
 
-MESSAGERIE_ESSAI=1 : rien n'est envoyé ni modifié, l'action est seulement affichée.
+MESSAGERIE_ESSAI=1 : rien n'est envoyé ni modifié ; le serveur passe le texte au filtre.
+MESSAGERIE_REJEU=1 : en plus, a-traiter donne les derniers messages reçus, même répondus.
 """
 import argparse
 import datetime
@@ -30,6 +31,7 @@ ICI = os.path.dirname(os.path.abspath(__file__))
 # La clé vit hors du dossier de l'agent : Claude ne peut pas la lire.
 REGLAGES = os.path.expanduser("~/.config/studia-messagerie/env")
 ETAT = os.path.join(ICI, ".etat.json")
+REJEU = os.path.join(ICI, ".rejeu.json")  # message rejoué par conversation
 RELANCE_S = 3600  # travail inchangé : on relance l'agent au plus une fois par heure
 ID = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 RAISONS = {
@@ -156,8 +158,9 @@ def agir(a):
         else:
             corps["motif"] = texte
     if os.environ.get("MESSAGERIE_ESSAI"):
+        appel("/" + a.id, {"action": "essai", "proposition": corps})  # lève une erreur si le filtre refuse
         journal("ESSAI %s %s %s" % (a.commande, a.id[:8], texte))
-        print("ESSAI, rien n'est parti : %s" % json.dumps(corps, ensure_ascii=False))
+        print("ESSAI accepté, rien n'est parti : %s" % json.dumps(corps, ensure_ascii=False))
     else:
         r = appel("/" + a.id, corps)
         journal("%s %s %s" % (a.commande, a.id[:8], texte))
@@ -192,11 +195,20 @@ def main():
     elif a.commande == "nouveau":
         return nouveau()
     elif a.commande == "a-traiter":
-        print(json.dumps(appel("")["a_traiter"], ensure_ascii=False, indent=1))
+        rejeu = bool(os.environ.get("MESSAGERIE_REJEU"))
+        vues = appel("?rejeu=1" if rejeu else "")["a_traiter"]
+        if rejeu:
+            with open(REJEU, "w") as f:
+                json.dump({c["id"]: c["dernier_message"] for c in vues}, f)
+        print(json.dumps(vues, ensure_ascii=False, indent=1))
     elif a.commande == "chercher":
         print(json.dumps(appel("", {"recherche": a.texte})["conversations"], ensure_ascii=False, indent=1))
     elif a.commande == "lire":
-        print(json.dumps(appel("/%s?concours=%s" % (a.id, urllib.parse.quote(a.concours))), ensure_ascii=False, indent=1))
+        q = {"concours": a.concours}
+        if os.environ.get("MESSAGERIE_REJEU"):
+            with open(REJEU) as f:
+                q["jusqua"] = json.load(f).get(a.id, "")
+        print(json.dumps(appel("/%s?%s" % (a.id, urllib.parse.urlencode(q))), ensure_ascii=False, indent=1))
     else:
         agir(a)
     return 0

@@ -14,6 +14,7 @@ import { formatPhone, normalizeSearch } from '@/lib/inbox/list'
 import { loadOffers, sendOffersFromInbox } from '@/lib/inbox/offers'
 import type { Offer } from '@/lib/inbox/offers-rules'
 import { envoyerAvecRepli, InboxSendError, recordSentMessage } from '@/lib/inbox/send'
+import { isPoliteness } from '@/lib/inbox/politeness'
 import { onceErrorStatus, runOnce } from '@/lib/inbox/send-requests'
 import { ficheEnTexte, fichesCitees, pageConcours, problemeAvecFiches } from '@/lib/jade/concours'
 import { jadeForcedOff, type ThreadLine } from '@/lib/jade/rules'
@@ -21,7 +22,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { formatNumber } from '@/lib/utils'
 import { markChatSeen, sendTextToChat, WahaSendError } from '@/lib/whatsapp'
 import { AGENT_TERMINAL } from './identite'
-import { dernierDuClient, idEnvoi, noteAvec, raisonAttente, type RaisonAttente } from './regles'
+import { CLIENT_SILENCIEUX_MS, dernierDuClient, idEnvoi, noteAvec, raisonAttente, type RaisonAttente } from './regles'
 
 type Db = ReturnType<typeof createAdminClient>
 type Row = Record<string, unknown>
@@ -123,6 +124,26 @@ export async function relever(db: Db = createAdminClient(), maintenant = new Dat
   }
 }
 
+/** Conversations rejouées au plus par un essai. */
+const REJEU_MAX = 8
+
+/**
+ * Derniers échanges, même déjà répondus, pour un essai sans envoi : le dernier
+ * vrai message de chaque client (ni « merci », ni vocal), à lire avec `jusqua`.
+ */
+export async function rejouer(db: Db = createAdminClient(), maintenant = new Date()) {
+  const { data, error } = await db.from('wa_conversations').select('*').order('last_message_at', { ascending: false }).limit(LUES_MAX)
+  if (error) throw new Error('lecture des conversations')
+  const vues = await Promise.all(
+    ((data ?? []) as Row[]).map(async (c) => {
+      const lignes = await lireFil(db, String(c.id), 20)
+      const client = dernierDuClient(lignes.filter((l) => l.text && !isPoliteness(l.text)))
+      return client && maintenant.getTime() - new Date(client.sentAt).getTime() < CLIENT_SILENCIEUX_MS ? resume(c, [client], null, maintenant) : null
+    }),
+  )
+  return { a_traiter: vues.filter((v) => v !== null).slice(0, REJEU_MAX) }
+}
+
 /** Recherche par numéro ou par nom. */
 export async function chercher(recherche: string, db: Db = createAdminClient(), maintenant = new Date()) {
   const r = normalizeSearch(recherche)
@@ -164,19 +185,27 @@ async function lireConv(db: Db, id: string): Promise<Row | null> {
 
 const siteUrl = () => getAppConfig().brand.siteUrl
 
-/** Tout ce qu'il faut pour répondre : le fil, les pages concours citées (ou demandées) et le catalogue. */
-export async function dossier(id: string, slugs: readonly string[] = [], db: Db = createAdminClient(), maintenant = new Date()) {
+/**
+ * Tout ce qu'il faut pour répondre : le fil, les pages concours citées (ou demandées) et le catalogue.
+ * `jusqua` (essai) : le fil s'arrête à ce message du client, sans la réponse donnée depuis.
+ */
+export async function dossier(id: string, slugs: readonly string[] = [], db: Db = createAdminClient(), maintenant = new Date(), jusqua: string | null = null) {
   const conv = await lireConv(db, id)
   if (!conv) return null
-  const [{ lignes, raison }, concours, offres] = await Promise.all([
+  const [examen, concours, offres] = await Promise.all([
     examiner(db, conv, maintenant),
     lireConcoursPublies(db).then((c) => c ?? []),
     loadOffers().catch((): Offer[] => []),
   ])
+  // Du plus récent au plus ancien : on retire ce qui suit le message rejoué.
+  const debut = jusqua ? examen.lignes.findIndex((l) => l.ref === jusqua) : 0
+  if (debut < 0) return null
+  const lignes = examen.lignes.slice(debut)
+  const raison = jusqua ? null : examen.raison
   const dits = lignes.filter((l) => !l.fromMe && l.text).slice(0, 6).map((l) => l.text ?? '')
   const citees: Concours[] = slugs.length ? concours.filter((c) => slugs.includes(c.slug)) : fichesCitees(dits, concours)
   return {
-    conversation: { ...resume(conv, lignes, raison, maintenant), note_interne: s(conv.note), attribuee_a: s(conv.assigned_name) },
+    conversation: { ...resume(conv, lignes, raison, maintenant), note_interne: jusqua ? null : s(conv.note), attribuee_a: s(conv.assigned_name) },
     fil: [...lignes].reverse().map((l) => ({
       ref: l.ref,
       de: l.fromMe ? (l.auteur ?? 'Équipe (téléphone)') : 'Client',
@@ -215,13 +244,17 @@ export type Resultat = { ok: true; [k: string]: unknown } | { ok: false; status:
 const STOP_TEXTE = 'C’est noté, vous ne recevrez plus de message de notre part.'
 const refus = (status: number, error: string): Resultat => ({ ok: false, status, error })
 
-/** Exécute une action de l'agent, après avoir revérifié que la conversation l'attend toujours. */
-export async function agir(id: string, a: ActionAgent, db: Db = createAdminClient(), maintenant = new Date()): Promise<Resultat> {
+/**
+ * Exécute une action de l'agent, après avoir revérifié que la conversation l'attend toujours.
+ * `essai` : passe le texte au filtre, sans rien envoyer ni modifier.
+ */
+export async function agir(id: string, a: ActionAgent, db: Db = createAdminClient(), maintenant = new Date(), essai = false): Promise<Resultat> {
   const conv = await lireConv(db, id)
   if (!conv) return refus(404, 'Conversation introuvable.')
   const { lignes, raison } = await examiner(db, conv, maintenant)
-  if (raison) return refus(409, `Conversation laissée : ${raison}.`)
-  if (dernierDuClient(lignes)?.ref !== a.dernier_message) return refus(409, 'Le client a écrit depuis : relire la conversation.')
+  if (essai && a.action !== 'repondre') return { ok: true, essai: true }
+  if (raison && !essai) return refus(409, `Conversation laissée : ${raison}.`)
+  if (!essai && dernierDuClient(lignes)?.ref !== a.dernier_message) return refus(409, 'Le client a écrit depuis : relire la conversation.')
 
   const envoyer = async (texte: string) => {
     const chat = { id, chat_id: String(conv.chat_id) }
@@ -275,6 +308,7 @@ export async function agir(id: string, a: ActionAgent, db: Db = createAdminClien
           [...pages.map((c) => pageConcours(c, siteUrl())), ...citees.map((o) => o.url)],
         )
         if (probleme) return refus(422, `Texte refusé par le filtre : ${REJECTION_REASONS[probleme]}.`)
+        if (essai) return { ok: true, essai: true }
 
         const fait = await unique(async () => {
           await envoyer(a.texte)

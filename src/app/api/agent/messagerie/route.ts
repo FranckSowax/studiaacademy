@@ -1,16 +1,20 @@
 import { z } from 'zod'
-import { chercher, relever } from '@/lib/agent-messagerie/service'
+import { chercher, rejouer, relever } from '@/lib/agent-messagerie/service'
 import { corpsJson, json } from '@/lib/prospection/agent-acces'
 import { echec, refusMessagerie } from './acces'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
 
-/** GET /api/agent/messagerie — conversations à traiter par l'agent du Terminal, et celles laissées (avec la raison). */
+/**
+ * GET /api/agent/messagerie — conversations à traiter par l'agent du Terminal, et celles laissées (avec la raison).
+ * ?rejeu=1 : derniers messages reçus, même répondus, pour un essai sans envoi.
+ */
 export async function GET(request: Request) {
   const refus = refusMessagerie(request)
   if (refus) return refus
-  return relever().then((r) => json(r), echec)
+  const rejeu = new URL(request.url).searchParams.has('rejeu')
+  return (rejeu ? rejouer() : relever()).then((r) => json(r), echec)
 }
 
 const Recherche = z.object({ recherche: z.string().trim().min(3).max(60) })
