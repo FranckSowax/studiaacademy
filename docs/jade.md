@@ -29,6 +29,10 @@ Ses messages portent l'auteur `jade`. Elle ne devient jamais responsable d'une c
 - 40 réponses dans la conversation en 24 h ;
 - réclamation reconnue par le copilote : passage de main direct, sans modèle.
 
+## Ce que l'agent du Terminal reprend
+
+`agents/messagerie-terminal` (Mac de l'équipe) passe par `/api/agent/messagerie`, clé `AGENT_MESSAGERIE_KEY`. Il ne prend une conversation ouverte qu'après 3 minutes, si aucun humain n'y est actif. Ses messages (auteur `agent-terminal`) ne comptent pas comme ceux d'un humain : Jade peut reprendre. Règles : `src/lib/agent-messagerie/regles.ts`.
+
 ## Garde-fous
 
 - Le filtre du copilote (`reply-strategies.ts`) relit chaque texte : montant, date, durée chiffrée, lien, places, promesse de diplôme, d'emploi, de prise en charge ou de remboursement. Un texte refusé n'est jamais envoyé ; Jade passe la main.
